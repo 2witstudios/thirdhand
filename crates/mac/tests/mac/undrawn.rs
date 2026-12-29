@@ -129,7 +129,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         began,
     };
     t.until("\"Buy 100\"");
-    let rows: [(&str, &dyn Fn()); 8] = [
+    let rows: [(&str, &dyn Fn()); 9] = [
         ("looks", &|| t.looks()),
         ("back", &|| t.back(port)),
         ("unread", &|| t.unread(port)),
@@ -138,6 +138,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         ("typing", &|| t.typing(port)),
         ("ahead", &|| t.ahead(port)),
         ("often", &|| t.often(port)),
+        ("unnamed", &|| t.unnamed(port)),
     ];
     // What macOS says of each kind of touch: a key, the mouse's buttons, scrolling, and two numbers for gestures.
     let source = objc2_core_graphics::CGEventSourceStateID::HIDSystemState;
@@ -152,6 +153,9 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     for (name, row) in rows.iter().filter(|(name, _)| only.is_empty() || only.split(' ').any(|o| o == *name))
     {
         if browser == "Safari" && ["looks", "ahead"].contains(name) {
+            continue;
+        }
+        if browser != "Safari" && *name == "unnamed" {
             continue;
         }
         t.wrong.set(0);

@@ -113,12 +113,10 @@ impl Drawn {
                     let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
                     if let Some(number) = root.window() {
                         let tab = tab.and_then(|tab| el(tab.id));
-                        // Safari doesn't answer for a page while its script is busy, so it goes by the tab alone. It shows none if there is
-                        // only one, unless its bar is out of sight.
-                        let by_tab = in_safari
-                            && (tab.is_some()
-                                || root.get("AXFullScreen", until).is_ok_and(|is| is.flag() == Some(false)));
-                        sight::shows(number, Shown { tab, way: if by_tab { Vec::new() } else { way } });
+                        // Safari shows no tab if there is only one, and in full screen also if there are more.
+                        let one = || root.get("AXFullScreen", until).is_ok_and(|is| is.flag() == Some(false));
+                        let may_be_silent = in_safari && (tab.is_some() || one());
+                        sight::shows(number, Shown { tab, way, may_be_silent });
                     }
                     if !is_young(root, self.began) {
                         self.told.push((root.clone(), since(root), window.iter().map(|c| c.id).collect()));

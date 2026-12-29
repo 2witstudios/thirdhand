@@ -42,11 +42,20 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The rows that broke off, on the head, with Safari going by its tab alone
+      - name: The rows that broke off, on the head, with Safari's page allowed to be silent
         if: "!cancelled()"
         timeout-minutes: 45
         env: { THIRDHAND_TRACE: 1, THIRDHAND_TIMES: 2, THIRDHAND_ROWS: "looks back unread links across often" }
         run: crates/mac/tests/hosted.sh undrawn
+      - name: Another tab in a Safari that names none
+        if: "!cancelled()"
+        timeout-minutes: 8
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: "unnamed" }
+        run: |
+          trap 'git checkout HEAD -- crates/mac/src' EXIT
+          sed -i '' 's/let tab = tab.and_then(|tab| el(tab.id));/let tab = tab.and_then(|tab| el(tab.id)).filter(|_| false);/' crates/mac/src/drawn.rs
+          if git diff --quiet -- crates/mac/src/drawn.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+          crates/mac/tests/hosted.sh undrawn
       - name: The same rows on the hands without the mend, counted
         if: "!cancelled()"
         timeout-minutes: 30

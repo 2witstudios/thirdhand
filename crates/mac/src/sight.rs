@@ -44,6 +44,9 @@ pub(crate) struct Shown {
     pub(crate) tab: Option<El>,
     /// From the window down to its page, the outermost: a frame in it can load by itself.
     pub(crate) way: Vec<El>,
+    /// Whether it is still the one if its page doesn't answer. Safari's doesn't while its script is busy, so nothing old can be told of it.
+    /// Not if nobody can say whether another tab is there.
+    pub(crate) may_be_silent: bool,
 }
 
 impl PartialEq for Shown {
@@ -101,8 +104,8 @@ impl Sight {
     /// touched nothing.
     fn shows(&mut self, window: i64, shown: Shown, now: Moment, idle: Duration) {
         let known = self.tabs.iter().position(|(known, ..)| *known == window);
-        if let Some((_, _, at)) = known.map(|at| &mut self.tabs[at]).filter(|(_, was, _)| *was == shown) {
-            *at = now;
+        if let Some((_, was, at)) = known.map(|at| &mut self.tabs[at]).filter(|(_, was, _)| *was == shown) {
+            (*was, *at) = (shown, now);
             return;
         }
         known.map(|at| self.tabs.swap_remove(at));
@@ -121,7 +124,7 @@ impl Sight {
     /// What the browser said since: whether this tab and this page are still shown, each nothing if it didn't answer.
     fn heard(&mut self, window: i64, shown: &Shown, is: [Option<bool>; 2], now: Moment) {
         let Some(at) = self.tabs.iter().position(|(w, s, _)| *w == window && s == shown) else { return };
-        if is == [Some(true); 2] {
+        if is == [Some(true); 2] || is == [Some(true), None] && self.tabs[at].1.may_be_silent {
             self.tabs[at].2 = now;
         } else if is.contains(&Some(false)) || now.since(self.tabs[at].2) > GAP {
             self.tabs.swap_remove(at);

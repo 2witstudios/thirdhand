@@ -89,7 +89,7 @@ fn tabs() -> (Shown, Shown) {
 }
 
 fn tab(tab: i32, page: i32) -> Shown {
-    Shown { tab: Some(El::app(tab)), way: vec![El::app(100), El::app(page)] }
+    Shown { tab: Some(El::app(tab)), way: vec![El::app(100), El::app(page)], may_be_silent: false }
 }
 
 fn alone(page: i32) -> Shown {
@@ -136,6 +136,50 @@ fn a_browser_that_does_not_say_which_tab_it_shows_is_not_known_for_long() {
     sight.heard(7, &shop, [None; 2], at(1200));
     (sight.looked, sight.awake) = (Some(at(1200)), up(1200));
     assert_eq!(sight.since(7, at(1200), up(1200)), at(1200));
+}
+
+/// Since when the page is in sight, after 10 s of answers like this, and the sight it is known by.
+fn after(shown: &Shown, is: [Option<bool>; 2]) -> (Moment, Sight) {
+    let mut sight = began();
+    sight.shows(7, shown.clone(), at(10), LONG);
+    sight.since(7, at(10), up(10));
+    for n in 1..=40 {
+        sight.heard(7, shown, is, at(n * 250));
+        (sight.looked, sight.awake) = (Some(at(n * 250)), up(n * 250));
+    }
+    (sight.since(7, at(10_000), up(10_000)), sight)
+}
+
+#[test]
+fn a_page_of_safaris_may_be_silent_for_as_long_as_it_likes() {
+    for safari in [tab(1, 11), alone(11)].map(|shown| Shown { may_be_silent: true, ..shown }) {
+        let (since, mut sight) = after(&safari, [Some(true), None]);
+        assert_eq!(since, at(10));
+        // It answers again, and another one is there: by a look in between, or by a read. A window that names no tab goes by that alone.
+        sight.heard(7, &safari, [Some(true), Some(false)], at(10_100));
+        assert_eq!(sight.since(7, at(10_100), up(10_100)), at(10_100));
+        let (_, mut sight) = after(&safari, [Some(true), None]);
+        let other = Shown { way: tab(1, 12).way, ..safari.clone() };
+        sight.shows(7, other, at(10_100), LONG);
+        assert_eq!(sight.since(7, at(10_100), up(10_100)), at(10_100));
+        // Its tab has to answer.
+        assert!(after(&safari, [None; 2]).0 > at(10));
+    }
+}
+
+#[test]
+fn no_other_page_may_be_silent_for_long() {
+    // Chrome's, and one in full screen that names no tab.
+    for shown in [tab(1, 11), alone(11)] {
+        assert!(after(&shown, [Some(true), None]).0 > at(10));
+    }
+    // It isn't in full screen any more.
+    let mut sight = after(&alone(11), [Some(true); 2]).1;
+    let bar = Shown { may_be_silent: true, ..alone(11) };
+    sight.shows(7, bar.clone(), at(10_000), LONG);
+    sight.heard(7, &bar, [Some(true), None], at(12_000));
+    (sight.looked, sight.awake) = (Some(at(12_000)), up(12_000));
+    assert_eq!(sight.since(7, at(12_000), up(12_000)), at(10));
 }
 
 /// The other clock stands still in a sleep, and by that alone a window would have been in sight all the while.

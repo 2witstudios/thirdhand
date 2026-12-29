@@ -302,6 +302,43 @@ impl Trial {
         }
     }
 
+    /// The hands are built so that they hear of no tab. The person goes to another one, or there and back, and the 3 seconds begin anew.
+    pub(super) fn unnamed(&self, port: u16) {
+        self.opens(&format!("http://127.0.0.1:{port}/often"));
+        self.until("\"Buy 900\"");
+        self.comes_to_the_front();
+        let to = |title| raw::press(&raw::find(self.pid, "AXRadioButton", title).expect("no such tab"));
+        let (mut late, mut was) = (0, ("Often", "\"Buy 900\""));
+        for n in 0..12 {
+            let other = if was.0 == "Often" { ("Shop", "\"Buy 1") } else { ("Often", "\"Buy 900\"") };
+            // It has been in sight for long enough, and is told at once unless its script is busy.
+            self.until(was.1);
+            pause(3500);
+            let before = clock::now();
+            self.until(was.1);
+            let before = clock::now().since(before);
+            to(other.0);
+            let back = n % 3 == 0;
+            if back {
+                pause(2000);
+                to(was.0);
+                pause(100);
+            } else {
+                (was, _) = (other, pause(700));
+            }
+            let began = clock::now();
+            self.until(was.1);
+            let took = clock::now().since(began);
+            println!(
+                "       no tab named, {n}, to {}, there and back {back}: told after {took:?}, before it after {before:?}",
+                was.0
+            );
+            late += usize::from(took >= Duration::from_secs(2));
+        }
+        println!("RESULT {}: {late} of 12 changes of tab were noticed though no tab is named", self.browser);
+        assert_eq!(late, 12, "a change of tab wasn't noticed");
+    }
+
     /// In sight all the while, and its script is busy for 1.5 s of every 4. Whether it is told, and how long a look takes.
     pub(super) fn often(&self, port: u16) {
         self.opens(&format!("http://127.0.0.1:{port}/often"));
