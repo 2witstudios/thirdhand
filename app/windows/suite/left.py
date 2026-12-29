@@ -82,7 +82,7 @@ def answered(c, app, name, date, email, other, main):
         last = called(cursor()); time.sleep(.4); freed = [round((at - began) * 1000, 1) for at in back()[had:]]; stands = {called(f): text(f) for f in (date, email, other)}; again = u.FindWindowW("#32770", "Date"); held = closed and went_by and (not ours or bool(freed) and freed[0] > 0)
         if again: u.PostMessageW(t.HWND(again), 0x10, None, None); time.sleep(.2)
         there = "late" in stands["Email"]; rest = stands | {"Email": stands["Email"].replace("late", "", 1)}; whole = [f for f, v in rest.items() if v == LETTERS]; astray = {f: v for f, v in rest.items() if f not in whole and v not in ("", "ask", "today")}
-        did = [r["what"] for r in app.rows()[before:] if r["what"] in ("saved", "pressed")]; counted[kind] += held; lost[kind] += not whole; ends[kind][first, last] += 1; closed and gone and took[ours].append(ms)
+        did = [r["what"] for r in app.rows()[before:] if r["what"] in ("saved", "pressed")]; counted[kind] += held; lost[kind] += not whole; ends[kind][", ".join(whole) or "none", last] += 1; closed and gone and took[ours].append(ms)
         print(f"{what}: {'counted' if held else 'NOT COUNTED: ' + ('the clocks differ' if not went_by else 'nothing was held' if closed else 'the box stayed')}; in front was {front!r}, over it lay {lies!r}; {'gone' if gone else 'deaf to the key, and gone by a click' if closed else 'still there'} after {ms} ms, the thread free after {freed} ms; the cursor at their first letter in {first!r}, after the last in {last!r}; there stands {stands}{', and it asked once more' if again else ''}; the agent heard {out.splitlines()[1][:170] if out.count(chr(10)) else out[:170]!r}", flush=True)
         if ours:
             says(what, {f"it is still there after {ms} ms": not gone, f"their letters lie elsewhere too: {astray}": whole and astray, f"the app also heard {did}": did, "both texts are in one field": there and "Email" in whole,
@@ -97,9 +97,11 @@ def answered(c, app, name, date, email, other, main):
                 print(f"{name}, {how}, then into {where}: one more round with letters lost than with their own box, so {MORE} more of each", flush=True)
                 for _ in range(MORE): one(True, how, where); one(False, how, where)
             ours, own = ((of, how, where) for of in (True, False))
+            # Only where the letters are and the cursor ends up. Where it was just before them is printed above and changes from round to round: Windows Forms gives
+            # the focus back a moment after a box is gone, theirs too.
             says(f"{name}, {how}, then into {where}", {f"the box of a step was deaf to the key {deaf[ours]} times, and their own {deaf[own]}": deaf[ours] > deaf[own], f"too few count: {counted[ours]} of {rounds[ours]} of a step's, {counted[own]} of {rounds[own]} of their own": any(counted[k] * 5 < rounds[k] * 4 for k in (ours, own)),
-                f"letters lost in {lost[ours]} rounds, and with their own box in {lost[own]}": lost[ours] > lost[own], f"the cursor was in {dict(ends[ours])}, and after their own box in {dict(ends[own])}": set(ends[ours]) - set(ends[own])}, "")
-    print(f"{name}: counted {dict(counted)}; letters lost in {dict(lost)}; the cursor {dict(ends)}; deaf to the key {dict(deaf)}; ms until it was gone, of a step {sorted(took[True])}, their own {sorted(took[False])}", flush=True)
+                f"letters lost in {lost[ours]} rounds, and with their own box in {lost[own]}": lost[ours] > lost[own], f"their letters, and then the cursor, were in {dict(ends[ours])}, and after their own box in {dict(ends[own])}": set(ends[ours]) - set(ends[own])}, "")
+    print(f"{name}: counted {dict(counted)}; letters lost in {dict(lost)}; the letters, and then the cursor, in {dict(ends)}; deaf to the key {dict(deaf)}; ms until it was gone, of a step {sorted(took[True])}, their own {sorted(took[False])}", flush=True)
     says(name, {f"the box of a step is slower to go: {took}": not took[True] or not took[False] or max(took[True]) > max(took[False]) + 100}, "")
 
 def laid_otherwise(c, app, date, main):
