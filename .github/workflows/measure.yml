@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-sign-cost] } }
+on: { push: { branches: [pu/measure-return-cost] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -28,5 +28,5 @@ jobs:
         run: |
           n=0; r() { echo "=== $*"; timeout "$@" || { echo "BROKE OFF OR RED: $*"; n=1; }; }; s=app/windows/suite; b=${{ matrix.part }}
           no="$(cygpath -w "$PWD/$s/build-no-block")"
-          r 900 python $s/web/landed.py $b 9; r 700 python $s/web/cost.py $b typing; BUILT=$no r 700 python $s/web/cost.py $b typing; r 700 python $s/web/cost.py $b sites; r 700 python $s/web/cost.py $b nav
+          r 900 python $s/web/landed.py $b 9; r 1000 python $s/web/cost.py $b typing; BUILT=$no r 1000 python $s/web/cost.py $b typing
           exit $n

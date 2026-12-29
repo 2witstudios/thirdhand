@@ -44,7 +44,7 @@ fn letter(key: &Chord) -> Option<char> {
 
 /// The keys that went into one page and haven't been seen to land. A page that is held up can take them much later, in
 /// whatever has the cursor then, so nothing but their own sign ends it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Unseen(Vec<Chord>);
 
 impl Unseen {
@@ -54,10 +54,10 @@ impl Unseen {
     }
 
     /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way. A
-    /// text that got shorter can be the doing of any: "ba" becomes "a" by Delete, and by a late "a" over all of it.
+    /// text that got shorter can be the doing of any, Return too: "ba" becomes "a" by Delete, and by a late "a" over all.
     pub fn landed(&mut self, key: &Chord, replaced: usize) -> bool {
         let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete");
-        let same = |other: &&Chord| alike(other, key) || shorter && other.puts();
+        let same = |o: &&Chord| alike(o, key) || shorter && (o.puts() || matches!(&*o.key, "return" | "tab"));
         let only = self.0.iter().filter(same).count() == 1;
         self.0.retain(|other| !only || other != key);
         only

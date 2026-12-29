@@ -70,4 +70,12 @@ fn looking_leaves_nothing_behind_that_stops_the_next() {
         keys.of(1, &page).goes(&n);
         assert!(keys.landed(1, &page, &n, 0));
     }
+    // A Backspace on its way in the address field stops a letter over two characters, and leaves nothing of that letter there.
+    let back = Chord::parse("backspace").unwrap();
+    keys.of(1, &Meant::Own).goes(&back);
+    keys.of(1, &page).goes(&n);
+    assert!(!keys.landed(1, &page, &n, 2));
+    let other = Meant::Page((vec![8], 0));
+    keys.of(1, &other).goes(&n);
+    assert!(keys.landed(1, &other, &n, 0), "nothing like it is on its way into that page");
 }

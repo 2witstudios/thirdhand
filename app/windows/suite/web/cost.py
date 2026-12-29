@@ -40,7 +40,7 @@ def typing():
     random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); n = 0
     def text(count): return ["space" if x < .16 else "backspace" if x < .25 else "left" if x < .27 else "shift+" + random.choice("tas") if x < .30 else random.choice("0125.,-") if x < .34 else random.choice("eeeeetttaaaooiinnsshhrrdlu") for x in (random.random() for _ in range(count))]
     try:
-        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
+        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 4), ("tab", "First", 4), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
             for _ in range(rounds):
                 n += 1; now[0] = f"{n} {row}"
                 # A page of its own for each round, as the block ends with the page.
@@ -48,6 +48,9 @@ def typing():
                 if not until(lambda: any(d[2:] == ["ready", now[0]] for d in did[had:]), 5): table[row, field]["the page wasn't ready"] += 1; continue
                 clicks.click(450, 500); time.sleep(2.3); before = []
                 if row == "editor": before = text(8); c.act(app, ("click", "Editor"), *[("press", k) for k in before])
+                # One Return in the text, or a Tab that led here from the field before: how many deletions after it are still told?
+                if row == "return": c.act(app, ("click", field), ("press", "e"), ("press", "enter"))
+                if row == "tab": c.act(app, ("click", "First"), ("press", "tab"))
                 c.act(app, ("click", field)); had = len(did); index = 0
                 for part in range(3):
                     keys = text(8); ok, out, ms = c.act(app, *[("press", k) for k in keys]); lines = said(out); times[row, field].append((sum(SHOWN not in l for l in lines.values()), ms)); until(lambda: sum(d[2] == "key" for d in did[had:]) >= index + 8, 5); time.sleep(.1)
