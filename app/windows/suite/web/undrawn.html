@@ -2,7 +2,7 @@
 <script>
 // Changes by itself when the test says so, and writes down what it is and what was pressed. "5 500": it is number 5, and its thread is busy for 500 ms
 // once it is seen again, as a big site's is. ?lines=1200: that many lines below. ?deep=30: a frame so many boxes down. ?moves=1: something in it always moves.
-// "go ADDRESS": it follows a link there. "5 500 now": it is busy right after it has changed, though nobody hid it. "tick": it says what its clock is.
+// "go ADDRESS": it follows a link there. "5 500 now": it is busy right after it has changed, though nobody hid it; "paints": once that is painted. Then it says "free". "tick": it says what its clock is.
 // "keep 500 ADDRESS": the same link, and once it comes back from where the browser kept it, it becomes another and is busy. "back": it goes back.
 // "ahead ADDRESS": the browser makes that page ready ahead. ?ahead=500: one that becomes another and is busy once it is really shown.
 // `t` is the page's own clock, and "painted" is said two frames after a change.
@@ -13,7 +13,7 @@ for (let i = 0; i < deep; i++) box = box.appendChild(Object.assign(document.crea
 if (deep) box.append(Object.assign(document.createElement("iframe"), { title: "Deep", srcdoc: `<button onclick="parent.say('framed')">In the frame</button>` }));
 const say = window.say = (what, of = label) => fetch("/", { method: "POST", body: JSON.stringify({ what, n: of, seen: document.visibilityState, me, t: performance.now() }) });
 const busy = ms => { for (const end = performance.now() + ms; performance.now() < end;); };
-const becomes = to => { label = to; n.textContent = "Number " + label; b.textContent = "Option " + label; requestAnimationFrame(() => requestAnimationFrame(() => say("painted", to))); };
+const becomes = (to, then = () => {}) => { label = to; n.textContent = "Number " + label; b.textContent = "Option " + label; requestAnimationFrame(() => requestAnimationFrame(() => { say("painted", to); then(); })); };
 b.onclick = () => say("pressed"); g.onclick = () => say("went");
 document.onvisibilitychange = () => { if (slow && document.visibilityState == "visible") for (const end = performance.now() + slow; performance.now() < end;); say("seen"); };
 if (asks.get("moves")) { const m = document.body.appendChild(document.createElement("p")); (function step(t) { m.style.marginLeft = t / 9 % 300 + "px"; requestAnimationFrame(step); })(0); }
@@ -25,7 +25,7 @@ async function go() {
     if (word == "ahead") { document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prerender: [{ urls: [more], eagerness: "immediate" }] }) })); say("asked"); continue; }
     if (word == "keep") { kept = +more; location.href = where; return; }
     if (word == "go") { location.href = more; return; }
-    slow = +more || 0; becomes(+word); say("changed"); if (where == "now") { busy(slow); slow = 0; }
+    const works = () => { busy(+more); say("free", +word); }; slow = where ? 0 : +more || 0; becomes(+word, where == "paints" ? works : undefined); say("changed"); if (where == "now") works();
   }
 }
 window.onpageshow = e => { if (e.persisted) { becomes(label + 1); say("kept"); busy(kept); go(); } };
