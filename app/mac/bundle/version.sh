@@ -8,9 +8,10 @@ case ${1:-v$version} in "v$version" | "candidate-$version-"[1-9] | "candidate-$v
 # What was signed as a version once passes as it for good, so the release and all its candidates are one and the same commit.
 # 0.0.1 only proves the signing, and is never released.
 if [ -n "${1:-}" ] && [ "$version" != 0.0.1 ]; then
-  # A tag with a message is listed twice, and `^{}` has the commit.
-  tags=$(git ls-remote --tags origin "candidate-$version-*") here=$(git rev-parse HEAD)
+  # A tag with a message is listed twice, and `^{}` has the commit. Each in a line of its own: if it can't look, this ends here.
+  tags=$(git ls-remote --tags origin "candidate-$version-*" "v$version" "v$version^{}")
+  here=$(git rev-parse HEAD)
   others=$(printf '%s\n' "$tags" | sed 's/\^{}$/ commit/' | awk 'NF { if ($3 != "" || !($2 in at)) at[$2] = $1 } END { for (tag in at) print at[tag] }' | grep -vx "$here" || true)
-  [ -z "$others" ] || { echo "a candidate of $version stands on another commit, so this one needs a higher number" >&2; exit 1; }
+  [ -z "$others" ] || { echo "$version stands on another commit already, so this one needs a higher number" >&2; exit 1; }
 fi
 echo "version=$version"

@@ -4,7 +4,8 @@
 set -eu
 archive=$1 to=$2
 refuse() { echo "not unpacked: $*" >&2; exit 1; }
-names=$(tar -tf "$archive") all=$(tar -tvf "$archive")
+names=$(tar -tf "$archive")
+all=$(tar -tvf "$archive")
 ! printf '%s\n' "$names" | grep -vq '^thirdhand\.app/' || refuse "something beside thirdhand.app is in it"
 ! printf '%s\n' "$names" | grep -Eq '(^|/)\.\.(/|$)' || refuse "a name in it leads out"
 ! printf '%s\n' "$all" | grep -Eq '^[^d-]| link to ' || refuse "a link is in it, or something else that is no file"
