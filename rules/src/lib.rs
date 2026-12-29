@@ -50,8 +50,8 @@ pub const LONGEST_FILE: usize = 400;
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
 /// or would take the person's next key. And 47 for a window whose page is missing, which was told as if that were all
-/// there is, and 148 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_041;
+/// there is, and 147 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_040;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
