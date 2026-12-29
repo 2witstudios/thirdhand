@@ -12,6 +12,7 @@ mod host;
 pub mod link;
 mod question;
 mod relay;
+mod rests;
 mod stop;
 mod tools;
 mod who;

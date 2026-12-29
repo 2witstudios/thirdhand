@@ -172,6 +172,11 @@ impl Engine {
         }
     }
 
+    /// How long the computer has been on, by the clock that nobody can set, if there is one.
+    pub fn uptime(&self) -> Option<Duration> {
+        self.hands.uptime()
+    }
+
     /// The person's stop: nothing more is done, in any app, until they resume. It ends every call that runs and all that
     /// was allowed for a job, for good.
     pub fn stop(&self, stopped: bool) {

@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use crate::answer::{Answer, Why};
-use crate::question::{News, Question, Reply, Talk};
+use crate::question::{Question, Talk};
+use crate::rests::{Rested, Resting};
+use crate::tells::{News, Tells};
 
 /// What a use of a tool has of the client that asked for it.
 pub struct Chat<'a, C = ()> {
@@ -11,7 +13,7 @@ pub struct Chat<'a, C = ()> {
     pub(crate) asks: bool,
     pub(crate) plans: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
-    pub(crate) send: &'a (dyn Fn(Reply) + Sync),
+    pub(crate) send: &'a (dyn Fn(Tells) + Sync),
     pub(crate) tell: &'a (dyn Fn(News, Option<&'static str>, Duration) + Sync),
 }
 
@@ -34,7 +36,18 @@ impl<C> Chat<'_, C> {
     /// Puts a question to the person where the agent's chat is, and waits at most this long. Gives up as soon as `over`
     /// is true, or nobody wants the answer any more.
     pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
-        self.talk.ask(question, (self.token)(), most, over, self.send)
+        self.talk.ask(question, self.token, most, over, self.send)
+    }
+
+    /// Whether a question can rest that [`ask`](Self::ask) had no answer to in time.
+    pub fn can_rest(&self) -> bool {
+        self.talk.state().rests
+    }
+
+    /// Has it rest until the person opens it, it is `late`, or `over` is true. Nothing can be agreed to meanwhile. Once it was
+    /// opened it has to be asked anew.
+    pub fn rest(&self, why: Resting, late: &dyn Fn() -> bool, over: &dyn Fn() -> bool) -> Rested {
+        self.talk.rest(why, late, over, self.token, self.send)
     }
 
     /// Tells the client at once that the person is asked in the program's own window for so long, and why not in its chat.

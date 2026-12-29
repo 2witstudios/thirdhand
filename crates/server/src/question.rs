@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
+use asking::{Answer, Button, Chat, Place, Rested, Resting, Rule, Why, Word, flat};
 use engine::guard::{Ask, FOR_FILES, Question, Said};
 use engine::hands::App;
 use engine::place::Site;
@@ -14,6 +14,7 @@ use engine::risk::Risk;
 use engine::rules::{Caller, Level, Where};
 
 use crate::host::Window;
+use crate::rests::Rests;
 use crate::who::Known;
 
 pub use asking::IN_CHAT;
@@ -101,7 +102,7 @@ fn line(question: &Question) -> Option<asking::Question> {
         // That it gives a website a file it says already, and a path can need the room.
         asked = asked.or_else(|| new(&line(None, along(rest)))).or_else(|| new(&line(None, along(short))));
     }
-    let mut asked = asked?;
+    let mut asked = asked?.changed(question.changed);
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
@@ -173,15 +174,15 @@ pub(crate) fn in_time<T>(
 pub(crate) struct Through<'a> {
     pub(crate) chat: &'a Chat<'a, Known>,
     pub(crate) in_chat: Duration,
+    pub(crate) rests: Rests<'a>,
     pub(crate) window: OwnWindow<'a>,
     /// What came with their last answer.
     pub(crate) newest: Mutex<Option<Caller>>,
 }
 
-impl Ask for Through<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        let Some(line) = line(question) else { return self.window.ask(question, over) };
-        let answer = self.chat.ask(&line, self.in_chat, over);
+impl Through<'_> {
+    /// What an answer means, by whoever brought it.
+    fn said(&self, answer: Answer) -> Said {
         if let Some(calls) = self.chat.newest() {
             // Who doesn't speak for the person any more brings neither their answer nor their rules.
             if !calls.speaks_for_person {
@@ -194,8 +195,44 @@ impl Ask for Through<'_> {
             Answer::Yes(Word::Job) => Said::Job,
             Answer::Yes(Word::Always) => Said::Always,
             Answer::No => Said::No,
+            Answer::Unanswered(Why::Timeout) if self.chat.can_rest() => Said::Rests,
             Answer::Unanswered(why) => Said::Unanswered(why.words()),
         }
+    }
+}
+
+impl Ask for Through<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        let said = match line(question) {
+            None => self.window.ask(question, over),
+            Some(line) => {
+                if let Some(why) = self.chat.can_rest().then(|| self.rests.begins().err()).flatten() {
+                    return Said::Unanswered(why);
+                }
+                self.said(self.chat.ask(&line, self.in_chat, over))
+            }
+        };
+        if said != Said::Rests {
+            self.rests.ends();
+        }
+        said
+    }
+
+    fn rests(&self, busy: bool, over: &dyn Fn() -> bool) -> Said {
+        self.rests.pauses();
+        let why = if busy { Resting::App } else { Resting::Time };
+        let said = match self.chat.rest(why, &|| self.rests.is_late(), over) {
+            // It brings rules, and no answer.
+            Rested::Opened if self.said(Answer::No) == Said::No => {
+                self.rests.goes_on(over);
+                return Said::Opened;
+            }
+            Rested::Opened => Said::Unanswered(Why::Nobody.words()),
+            Rested::Over(Answer::Unanswered(Why::Timeout)) => Said::Nothing,
+            Rested::Over(answer) => self.said(answer),
+        };
+        self.rests.ends();
+        said
     }
 
     fn newest(&self) -> Option<Caller> {

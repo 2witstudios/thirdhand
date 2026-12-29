@@ -136,7 +136,7 @@ impl Program for Tools<'_> {
         };
         if works && alone.is_none() {
             let text = "Another command is still running, or waits for the person. Nothing was done.";
-            return Done { text: text.to_owned(), failed: true, used: None };
+            return Done { text: text.to_owned(), failed: true, ..Done::default() };
         }
         // Looks don't keep anyone waiting.
         let _alone = alone.filter(|_| works);
@@ -159,7 +159,7 @@ impl Program for Tools<'_> {
         };
         let mut said = String::new();
         let ends = run(&[what.what.to_owned(), brief], &outside, &mut |line| said += &format!("{line}\n"));
-        Done { text: format!("{said}Ends with {ends}."), failed: works && ends != 0, used: None }
+        Done { text: format!("{said}Ends with {ends}."), failed: works && ends != 0, ..Done::default() }
     }
 }
 

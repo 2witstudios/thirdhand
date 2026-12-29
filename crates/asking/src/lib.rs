@@ -12,8 +12,10 @@ mod flat;
 mod lines;
 mod plan;
 mod question;
+mod rests;
 mod rpc;
 mod serve;
+mod tells;
 
 pub use answer::{Answer, Why, Word};
 pub use chat::Chat;
@@ -21,6 +23,7 @@ pub use flat::flat;
 pub use lines::{line, say};
 pub use plan::{plan_fits, texts_that_fit};
 pub use question::{Button, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
+pub use rests::{Rested, Resting};
 pub use serve::serve;
 
 use std::collections::BTreeMap;
@@ -67,6 +70,12 @@ pub trait Program: Sync {
         "it can't tell that this client speaks for you".to_owned()
     }
 
+    /// Whether a question that this caller doesn't answer in its time can rest, by [`Chat::rest`]. Looked at again when
+    /// it is to be opened.
+    fn rests(&self, _caller: &Self::Caller) -> bool {
+        false
+    }
+
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
     fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_, Self::Caller>) -> Done;
@@ -81,4 +90,6 @@ pub struct Done {
     pub failed: bool,
     /// For a client that sent rules: how often each of them counted.
     pub used: Option<BTreeMap<String, u64>>,
+    /// Why there was nothing to ask any more when the person opened a question that rested, in one word.
+    pub over: Option<&'static str>,
 }

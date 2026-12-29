@@ -7,10 +7,12 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::Done;
-use crate::answer::{Answer, Why, Word, said};
+use crate::answer::{Answer, Why, Word};
 use crate::flat::flat;
 use crate::plan::{plan_fits, texts_that_fit};
+use crate::rests::{CHANGED, ID, Phase};
 use crate::rpc::PERSON_ONLY;
+use crate::tells::{News, Reply, Tells};
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
 pub const IN_CHAT: Duration = Duration::from_secs(10 * 60 + 30);
@@ -89,6 +91,8 @@ pub struct Question {
     plan: Vec<String>,
     /// What the person can unfold below lines of it, each with its line's number.
     texts: Vec<(usize, String)>,
+    /// Whether they saw another one here before.
+    changed: bool,
 }
 
 impl Question {
@@ -98,7 +102,8 @@ impl Question {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
         let (plan, texts) = (Vec::new(), Vec::new());
-        fits.then_some(Question { message, app, job: false, always: false, rule: None, plan, texts })
+        let (job, always, changed) = (false, false, false);
+        fits.then_some(Question { message, app, job, always, rule: None, plan, texts, changed })
     }
 
     /// About a whole plan: a card with these lines, one for each change, and one yes for all of them. Nothing if it
@@ -145,13 +150,19 @@ impl Question {
         self
     }
 
+    /// Tells the chat that the person saw another question here before this one rested.
+    #[must_use]
+    pub fn changed(self, changed: bool) -> Question {
+        Question { changed, ..self }
+    }
+
     fn offers(&self) -> Vec<Word> {
         let more = [(self.job, Word::Job), (self.always, Word::Always)];
         std::iter::once(Word::Once).chain(more.into_iter().filter(|w| w.0).map(|w| w.1)).collect()
     }
 
-    /// As it is sent. Only the person can answer it.
-    fn request(&self) -> Value {
+    /// As it is sent. Only the person can answer it. `id`: by what it is known, if it can rest.
+    fn request(&self, id: Option<&str>) -> Value {
         let app = &self.app;
         let fits = !app.trim().is_empty() && app.chars().count() <= LONGEST.1;
         let mut mark = if fits { json!({"app": app}) } else { json!({}) };
@@ -170,8 +181,14 @@ impl Question {
         let message = if matches!(self.rule, Some(Rule::Place(_))) { "" } else { &self.message };
         let allow = json!({"type": "string", "enum": offers});
         let schema = json!({"type": "object", "properties": {KEY: allow}, "required": [KEY]});
-        let params = json!({"mode": "form", "message": message, "requestedSchema": schema,
+        let mut params = json!({"mode": "form", "message": message, "requestedSchema": schema,
             "_meta": {PERSON_ONLY: mark}});
+        if let Some(id) = id {
+            params["_meta"][ID] = json!(id);
+        }
+        if self.changed {
+            params["_meta"][CHANGED] = json!(true);
+        }
         json!({"method": "elicitation/create", "params": params})
     }
 }
@@ -189,35 +206,47 @@ pub(crate) struct Waiting {
 pub(crate) struct Talk<C> {
     pub(crate) number: u64,
     state: Mutex<State<C>>,
-    bell: Condvar,
+    pub(crate) bell: Condvar,
 }
 
-struct State<C> {
+pub(crate) struct State<C> {
     /// Whom to tell. Nobody while the client is asking its user.
-    waiting: Option<Waiting>,
+    pub(crate) waiting: Option<Waiting>,
     /// The request that the open question went back to. Its client can still cancel it.
-    asked: Option<Value>,
+    pub(crate) asked: Option<Value>,
     /// What brings a new request back to it, once: every question has its own.
-    token: Option<String>,
+    pub(crate) token: Option<String>,
+    /// Those that were used, the latest last.
+    pub(crate) past: Vec<String>,
+    /// Whether its questions can rest, by what the open one is known then, where it is, and whether the person opens it.
+    pub(crate) rests: bool,
+    pub(crate) id: String,
+    pub(crate) phase: Phase,
+    pub(crate) opened: bool,
     /// What the open question offers, and what came back.
-    offers: Vec<Word>,
-    answer: Option<Answer>,
+    pub(crate) offers: Vec<Word>,
+    pub(crate) answer: Option<Answer>,
     /// Who brought it, until the tool takes them in.
-    caller: Option<C>,
+    pub(crate) caller: Option<C>,
     /// Why what came back didn't count.
-    refused: Option<String>,
+    pub(crate) refused: Option<String>,
     /// The answer to the tool, when nobody was there to be told.
-    kept: Option<Done>,
+    pub(crate) kept: Option<Done>,
     /// The client doesn't want it any more, or is gone.
-    ended: bool,
+    pub(crate) ended: bool,
 }
 
 impl<C> Talk<C> {
-    pub(crate) fn new(number: u64, waiting: Waiting) -> Talk<C> {
+    pub(crate) fn new(number: u64, waiting: Waiting, rests: bool) -> Talk<C> {
         let state = State {
             waiting: Some(waiting),
             asked: None,
             token: None,
+            past: Vec::new(),
+            rests,
+            id: String::new(),
+            phase: Phase::Over,
+            opened: false,
             offers: Vec::new(),
             answer: None,
             caller: None,
@@ -228,7 +257,7 @@ impl<C> Talk<C> {
         Talk { number, state: Mutex::new(state), bell: Condvar::new() }
     }
 
-    fn state(&self) -> MutexGuard<'_, State<C>> {
+    pub(crate) fn state(&self) -> MutexGuard<'_, State<C>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -250,27 +279,6 @@ impl<C> Talk<C> {
     /// Whether its open question went back to this request.
     pub(crate) fn asked(&self, id: &Value) -> bool {
         self.state().asked.as_ref() == Some(id)
-    }
-
-    /// Comes back with what the person said and by whom, and uses the token up. Gives the tool's answer, if it is
-    /// done already. An error is why whoever brought it isn't listened to: then the person couldn't be asked.
-    pub(crate) fn resume(&self, waiting: Waiting, responses: Result<(&Value, C), String>) -> Option<Reply> {
-        let mut state = self.state();
-        (state.token, state.asked) = (None, None);
-        if let Some(done) = state.kept.take() {
-            return Some(Reply::Done { waiting, done });
-        }
-        match responses {
-            Ok((given, caller)) => {
-                (state.answer, state.caller) = (Some(said(given, &state.offers)), Some(caller));
-            }
-            Err(why) => {
-                (state.answer, state.refused) = (Some(Answer::Unanswered(Why::Nobody)), Some(why));
-            }
-        }
-        state.waiting = Some(waiting);
-        self.bell.notify_all();
-        None
     }
 
     /// The tool is done.
@@ -334,48 +342,44 @@ impl<C> Talk<C> {
         self.state().caller.take()
     }
 
-    /// Puts a question to the person and waits. `token` brings the answer back here, and `send` tells the client, without
-    /// waiting for one that doesn't read.
+    /// Puts a question to the person and waits. A `token` brings the answer back here, and `send` tells the client, without
+    /// waiting for one that doesn't read. Once its time is up it rests, if it can.
     pub(crate) fn ask(
         &self,
         question: &Question,
-        token: String,
+        token: &dyn Fn() -> String,
         most: Duration,
         over: &dyn Fn() -> bool,
-        send: &dyn Fn(Reply),
+        send: &dyn Fn(Tells),
     ) -> Answer {
         let end = Instant::now() + most;
-        let result = json!({"inputRequests": {KEY: question.request()}, "requestState": token});
         let reply = {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
-            (state.token, state.answer) = (Some(token), None);
-            state.offers = question.offers();
+            let (id, token) = (token(), token());
+            let known = state.rests.then_some(&*id);
+            let result = json!({"inputRequests": {KEY: question.request(known)}, "requestState": token});
+            (state.id, state.token, state.answer) = (id, Some(token), None);
+            (state.offers, state.phase) = (question.offers(), Phase::Open);
             Reply::Ask { waiting, result }
         };
-        send(reply);
+        send(Tells::Asks(reply));
         loop {
             // Looks at the state itself, so not while it is held.
-            if over() || self.ended() {
+            let over = over() || self.ended();
+            let mut state = self.state();
+            if over {
+                state.phase = Phase::Over;
                 return Answer::Unanswered(Why::Withdrawn);
             }
-            if Instant::now() >= end {
-                return Answer::Unanswered(Why::Timeout);
-            }
-            let state = self.state();
-            if let Some(answer) = state.answer {
+            if let Some(answer) = state.answer.take() {
                 return answer;
+            }
+            if Instant::now() >= end {
+                state.phase = if state.rests { Phase::Rests } else { Phase::Over };
+                return Answer::Unanswered(Why::Timeout);
             }
             drop(self.bell.wait_timeout(state, NOTICE).unwrap_or_else(PoisonError::into_inner));
         }
     }
-}
-
-/// By what a client knows news of a request, and how many there were with this one.
-pub(crate) type News = (Value, u64);
-
-/// Something to send for a tool.
-pub(crate) enum Reply {
-    Done { waiting: Waiting, done: Done },
-    Ask { waiting: Waiting, result: Value },
 }

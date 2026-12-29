@@ -5,7 +5,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
 use std::time::Duration;
@@ -13,10 +13,12 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::chat::Chat;
-use crate::question::{News, Reply, Talk, Waiting};
+use crate::question::{Talk, Waiting};
+use crate::rests::Back;
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
+use crate::tells::{Reply, Tells};
 use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
@@ -31,14 +33,6 @@ type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 /// Serves one client until it is gone, and what it asked for has ended.
 pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
     Connection::new(program, Box::new(to)).serve(from);
-}
-
-/// What a client is told of a call that goes on.
-enum Tells {
-    /// A question for its user.
-    Asks(Reply),
-    /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
-    Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
 }
 
 type Queue<C> = VecDeque<(Arc<Talk<C>>, Tells)>;
@@ -61,7 +55,7 @@ struct Connection<'p, P: Program> {
 }
 
 fn failed(text: &str) -> Done {
-    Done { text: text.to_owned(), failed: true, used: None }
+    Done { text: text.to_owned(), failed: true, ..Done::default() }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -147,6 +141,9 @@ impl<'p, P: Program> Connection<'p, P> {
                 if let Some(used) = done.used {
                     result["_meta"][rpc::USED] = json!(used);
                 }
+                if let Some(over) = done.over {
+                    result["_meta"][rpc::OVER] = json!(over);
+                }
                 (waiting, Kind::Complete, result)
             }
         };
@@ -159,9 +156,11 @@ impl<'p, P: Program> Connection<'p, P> {
     /// thread at a time, or each question would leave another behind.
     fn tell<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, talk: &Arc<Talk<P::Caller>>, tells: Tells) {
         let mut waiting = lock(&self.news);
-        waiting.1.retain(|(talk, tells)| match tells {
+        waiting.1.retain(|(talk, was)| match was {
             Tells::Asks(_) => !talk.ended(),
             Tells::Elsewhere { count, .. } => talk.wants(count),
+            // The newest of a question says it all.
+            Tells::Ended(id, _) => !matches!(&tells, Tells::Ended(new, _) if new == id),
         });
         waiting.1.push_back((Arc::clone(talk), tells));
         let idle = !std::mem::replace(&mut waiting.0, true);
@@ -182,6 +181,7 @@ impl<'p, P: Program> Connection<'p, P> {
         let Some((talk, tells)) = next else { return false };
         let news = match &tells {
             Tells::Asks(_) => None,
+            Tells::Ended(id, how) => Some(rpc::ended(id, how)),
             Tells::Elsewhere { count, why, most, .. } => {
                 let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
                 let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
@@ -197,6 +197,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 }
                 (reply.map(|reply| self.line(reply)), None)
             }
+            Tells::Ended(..) => (news, None),
             Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
         };
         let _ = line.map(|line| lines::say(&mut *out, &line));
@@ -230,7 +231,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 let asked = params["protocolVersion"].as_str().unwrap_or_default();
                 let version = rpc::LEGACY.iter().find(|v| **v == asked).unwrap_or(&rpc::LEGACY[0]);
                 // They can be asked only the old way, which isn't spoken here: the window asks instead.
-                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false, plans: false };
+                let about = Client { name: rpc::name(&params["clientInfo"]), ..Client::default() };
                 *lock(&self.began) = Some(about);
                 let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(&self.about),
                     "serverInfo": rpc::server(&self.about), "instructions": self.about.instructions});
@@ -277,8 +278,11 @@ impl<'p, P: Program> Connection<'p, P> {
         if let Some(token) = params.get("requestState") {
             let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
-            let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
-            let Some((talk, _)) = known else {
+            let known = |good: &dyn Fn(&Talk<P::Caller>) -> bool| {
+                lock(&self.talks).values().find(|(t, w)| **w == what && good(t)).map(|(t, _)| Arc::clone(t))
+            };
+            let known = known(&|t| t.holds(token)).or_else(|| known(&|t| t.knew(token)));
+            let Some(talk) = known else {
                 return self.refuse(
                     &waiting.id,
                     INVALID_PARAMS,
@@ -286,10 +290,23 @@ impl<'p, P: Program> Connection<'p, P> {
                      known whether anything was done. Look before you try again.",
                 );
             };
-            lock(&self.calls).insert(key, Arc::clone(&talk));
-            if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
-                lock(&self.talks).remove(&talk.number);
-                self.reply(reply);
+            lock(&self.calls).insert(key.clone(), Arc::clone(&talk));
+            let caller = caller.map(|caller| {
+                let rests = self.program.rests(&caller);
+                (caller, rests)
+            });
+            match talk.resume(token, waiting, &params["inputResponses"], caller) {
+                Back::Goes => {}
+                Back::Told(reply) => {
+                    lock(&self.talks).remove(&talk.number);
+                    self.reply(reply);
+                }
+                Back::Refused(waiting) => {
+                    lock(&self.calls).remove(&key);
+                    let why = "This doesn't fit the question that is open or rests. Nothing has changed.";
+                    let data = Some(json!({rpc::REFUSED: true}));
+                    self.send(&rpc::error(&waiting.id, INVALID_PARAMS, why, data));
+                }
             }
             return;
         }
@@ -298,22 +315,26 @@ impl<'p, P: Program> Connection<'p, P> {
             Err(why) => return self.reply(Reply::Done { waiting, done: failed(&why) }),
         };
         let mut talks = lock(&self.talks);
-        if talks.len() >= MOST {
+        // One whose question rests does nothing. How many there are is for the program to say.
+        let at_work =
+            |talks: &Open<P::Use, P::Caller>| talks.values().filter(|(t, _)| !t.is_resting()).count();
+        if at_work(&talks) >= MOST {
             // Answers nobody came back for make room first.
             talks.retain(|_, (t, _)| !t.kept());
         }
-        let full = talks.len() >= MOST;
+        let full = at_work(&talks) >= MOST;
         drop(talks);
         if full {
             let done = failed("Too many calls at once. Wait for one to finish.");
             return self.reply(Reply::Done { waiting, done });
         }
-        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
+        let rests = about.rests && self.program.rests(&caller);
+        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting, rests)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
         let (asks, plans) = (about.asks, about.plans);
         scope.spawn(move || {
-            let (token, send) = (|| self.token(), |reply| self.tell(scope, &talk, Tells::Asks(reply)));
+            let (token, send) = (|| self.token(), |tells| self.tell(scope, &talk, tells));
             let tell = |count, why, most| {
                 let (told, heard) = channel();
                 self.tell(scope, &talk, Tells::Elsewhere { count, why, most, told });

@@ -47,9 +47,10 @@ pub const LONGEST_FILE: usize = 400;
 /// client hears at once that it is there, and why it isn't in the chat, and what a client that isn't trusted says of the
 /// rules can make them stricter; one that doesn't read holds up nothing. And 9 for the rows of a list that a system
 /// tells as options: they wait for the button as well. And 223 for a question that rests until the person opens it: the
-/// app is free meanwhile, and what they see and agree to is what is there then. A change that needs more finds something
-/// to take out first.
-pub const MOST_SHIPPED: usize = 14_737;
+/// app is free meanwhile, and what they see and agree to is what is there then. And 167 for the server's part in that: whose question
+/// it is, that there are 32 on a computer and one of an agent, the 8 hours, and that an update doesn't wait. A change that
+/// needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_904;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -70,7 +71,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
-    (&["crates/asking/"], 1_342),
+    (&["crates/asking/"], 1_634),
     (&["crates/windows/", "app/windows/"], 7_395),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees

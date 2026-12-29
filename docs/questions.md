@@ -6,7 +6,7 @@ Before a risky step the person is asked. This page says where, what counts as th
 
 | Who calls | Where | How long |
 |---|---|---|
-| A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive. Planned: then it rests, for 8 hours in all (part 4) |
+| A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive. Then it rests, for 8 hours in all, if the client can keep it (part 4) |
 | Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
 
 In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered.
@@ -42,7 +42,7 @@ Only `accept`, with a word in its content that the question offered, such as `"a
 |---|---|
 | their yes | the step's receipt |
 | `decline` with the person's name on it | The person was asked and didn't allow it. |
-| `timeout`, or nothing in time | The person was asked and didn't answer in time. Planned: where a question can rest, it rests first (part 4). |
+| `timeout`, or nothing in time | The person was asked and didn't answer in time. Where a question can rest, it rests first (part 4). |
 | `withdrawn` | The question was withdrawn before the person answered it. |
 | `plan` | The person's chat can't show a whole plan, so they weren't asked. |
 | `invalid` | The person wasn't asked, because this tool made a mistake in the question. |
@@ -80,7 +80,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 ### A question that nobody answers rests
 
-A plan. None of it is built. Today a question ends after its 10 minutes.
+**Built: a question in the chat**, for a client that is vouched for and names `dev.purepoint/resting-question`, with `time` and `app` as the reasons. **Still a plan:** the list at the computer, and with it `busy` and `long`; `locked`; and everything about phones and Windows' signed questions. Until the list is there, a question that is too long for the chat ends after its minute in thirdhand's window.
 
 The person may be asleep. So a question in the chat, or on the phone as in part 7, can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But it is **open for 10 minutes at a time at most**, and rests in between. A yes would otherwise be for what the window said last night, whoever carries it could hold it back until it suits them, and the app would be shut for every other agent all night. In thirdhand's own window alone, where nothing goes to a chat or a phone, all stays as it is: a minute, and then it is over.
 
@@ -88,7 +88,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 
 **While it rests** there is nothing to say yes to. thirdhand keeps the call at the step it had come to. The agent's place in the app is free, and so is thirdhand's window. An update doesn't count such a call as one that runs. What was done before the question isn't done again.
 
-**When it rests.** thirdhand answers the request that waits with a question that has `"dev.thirdhand/rests": {"id": "<id>", "why": "<word>"}` in its `_meta`, and nothing in it to answer. If none waits, it sends the notification `notifications/dev.thirdhand/ended` with the question's `id` and `"how": "rests"`. Each question has its `id` in its `_meta` for this (`dev.thirdhand/id`), or as part 7 has it.
+**When it rests.** thirdhand answers the request that waits with a question that has `"dev.thirdhand/rests": {"id": "<id>", "why": "<word>"}` in its `_meta`, and nothing in it to answer. If none waits, it sends the notification `notifications/dev.thirdhand/ended` with the question's `id` and `"how": "rests"`; the client then keeps the `id` and `requestState` that it has. Each question has its `id` in its `_meta` for this (`dev.thirdhand/id`), or as part 7 has it.
 
 | `why` | |
 |---|---|
@@ -97,6 +97,13 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `app` | another agent is at work in the app, and still was after a minute |
 | `long` | the question is too long for the chat |
 | `locked` | the computer is locked, and the step can't be asked about or done like that |
+
+What the waiting request gets is an `elicitation/create` like any other question, under `allow`, with an empty `message` and no `properties` to fill in:
+
+```json
+{"mode": "form", "message": "", "requestedSchema": {"type": "object", "properties": {}},
+ "_meta": {"dev.purepoint/person-only": {}, "dev.thirdhand/rests": {"id": "…", "why": "time"}}}
+```
 
 A new question begins at rest if it is `busy`, `app` or `locked`. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
 
@@ -113,7 +120,7 @@ A new question begins at rest if it is `busy`, `app` or `locked`. One that is to
 - **`again` itself never does a step.** The person pressed "Open", and may want to say no. If a rule allows the step by now, or "Never ask me" was turned on, it is asked about all the same, this once, and offers `once` alone.
 - **What the person opens goes first.** A question that is open and that nobody opened goes to rest at once, if it is in the way. Three can't be put off, and then the one that was just opened gets `busy`: one that was opened itself, one that is in thirdhand's window alone, and one whose window the person is at. On Windows any program can send `again` for a question of its own, and so send away one that nobody opened. That costs an answer and never makes a yes.
 - PurePoint sends `again` only if it has no request out for this question, with the newest `id` and `requestState`. Whoever opens it meanwhile, on another phone, gets the question that comes. **An `again` that doesn't fit is refused and changes nothing**: it ends no question. Nor does one fit that comes without rules or with some that can't be read, where they are needed, or from a client that isn't vouched for any more. The question stays at rest.
-- **Refused means a JSON-RPC error** with `"dev.thirdhand/refused": true` in its `data`, never a result. PurePoint gives it to nobody as the end of the call: the agent's call goes on waiting, and the card stays as it was.
+- **Refused means a JSON-RPC error** with `"dev.thirdhand/refused": true` in its `data`, never a result. PurePoint gives it to nobody as the end of the call: the agent's call goes on waiting, and the card stays as it was. A `requestState` that no call on this connection ever had gets an error without that mark: thirdhand was restarted, or the call is over.
 - **What ends an open question first counts**: an answer, or the 10 minutes. A yes that comes later is none, and is answered with `dev.thirdhand/rests`, a new `id` and a new `requestState`. The person reads "That was too late. Open it again." While a newer one of the same question is open, a late yes is refused and changes nothing. A no counts whenever it comes.
 - A yes counts at once or not at all. It is never kept for later.
 - A question that was opened just before the 8 hours end keeps its 10 minutes, and is over then. Each question has 8 hours of its own, also the next one of the same call.
@@ -140,6 +147,8 @@ A new question begins at rest if it is `busy`, `app` or `locked`. One that is to
 The last is PurePoint's to say, since no request is out that thirdhand could answer. It says so only if the last it heard of the question is that it rests. Any other time it isn't known whether something was done.
 
 The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done at that step.", and "thirdhand was restarted while this waited. Nothing was done at that step."
+
+**If it ends while no request waits**, by the 8 hours or the person's stop, thirdhand sends `ended` with `time` or `stopped`. PurePoint then sends the call once more with its `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, and gets the call's result, with what the agent hears. Whoever stops the agent cancels the last request that was sent for the question, as in part 7, and nothing comes back.
 
 **What PurePoint has to do.** It keeps the agent's call for the 8 hours, and a question that rests counts as use: neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. The time limit that it gives the agent's program for a tool is longer than the 8 hours. If a program can't be given one, its question ends when it gives up, and the card says so. Whether each program keeps so long a limit has to be tried.
 

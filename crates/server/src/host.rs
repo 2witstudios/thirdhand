@@ -15,8 +15,9 @@ use serde_json::{Value, json};
 
 use crate::link::{self, Want};
 use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
+use crate::rests::{Rests, Waiting};
 use crate::stop::Stop;
-use crate::tools;
+use crate::tools::{self, Tool};
 use crate::who::{Known, Peer, Who};
 use crate::work::Work;
 
@@ -83,6 +84,8 @@ pub struct Host {
     who: Box<dyn Who>,
     stop: Stop,
     work: Work,
+    /// Questions that can rest, open or not.
+    waiting: Waiting,
     /// What the next agent to use a tool is told besides.
     news: Mutex<Option<String>>,
     /// How many have connected.
@@ -97,9 +100,9 @@ impl Host {
     pub fn new(engine: Engine, window: Box<dyn Window>, who: Box<dyn Who>, note: PathBuf) -> Host {
         let stop = Stop::new(note, &engine);
         let connections = AtomicU64::new(1);
-        let (work, news) = (Work::default(), Mutex::default());
+        let (work, waiting, news) = (Work::default(), Waiting::default(), Mutex::default());
         let (patience, in_chat) = (PATIENCE, IN_CHAT);
-        Host { engine, window, who, stop, work, news, connections, patience, in_chat }
+        Host { engine, window, who, stop, work, waiting, news, connections, patience, in_chat }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -311,9 +314,14 @@ impl Program for Client<'_> {
         self.host.who.why(&self.peer)
     }
 
+    /// Only where it can be told how long one has rested, and for whoever brings the person's answers.
+    fn rests(&self, caller: &Known) -> bool {
+        caller.speaks_for_person && self.host.engine.uptime().is_some()
+    }
+
     fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
-        let Some(_running) = self.host.work.begin() else {
-            return Done { text: UPDATING.into(), failed: true, used: None };
+        let Some(running) = self.host.work.begin() else {
+            return Done { text: UPDATING.into(), failed: true, ..Done::default() };
         };
         // Before anything is done. This call is one of those that run.
         let lost = self.host.window.stop_key(self.host.work.running() > 1);
@@ -321,8 +329,11 @@ impl Program for Client<'_> {
         // Who asks in the chat and is told of the window has a question that is too long.
         let speaks = caller.speaks_for_person;
         let tells = |most| chat.asks_elsewhere(speaks.then_some(TOO_LONG), most);
+        let whose = caller.caller.agent.clone().unwrap_or(Whose::Connection(self.number));
+        let (host, uptime) = (self.host, || self.host.engine.uptime());
         let through = Through {
             chat,
+            rests: Rests::new(&host.waiting, whose, &uptime, (&host.work, running)),
             in_chat: self.host.in_chat,
             window: OwnWindow(&*self.host.window, self.host.patience, &tells),
             newest: Mutex::default(),
@@ -346,43 +357,9 @@ impl Program for Client<'_> {
         }
         // Only who sent rules hears of them.
         let used = Some(out.used).filter(|_| sent);
-        Done { text: out.text, failed: out.failed, used }
-    }
-}
-
-/// A tool with what it was given.
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) enum Tool {
-    Look { app: Option<String>, file: Option<String>, filter: Option<String> },
-    Act { app: String, steps: Value },
-}
-
-impl Tool {
-    /// Nothing if there is no such tool. An error is one for the agent to put right.
-    pub(crate) fn read(name: &str, given: &Value) -> Option<Result<Tool, String>> {
-        let known: &[&str] = match name {
-            "look" => &["app", "file", "filter"],
-            "act" => &["app", "steps"],
-            _ => return None,
-        };
-        let text = |key: &str| match given.get(key) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s.clone())),
-            Some(_) => Err(format!("`{key}` has to be text. Nothing was done.")),
-        };
-        let read = || {
-            let mut keys = given.as_object().into_iter().flat_map(|given| given.keys());
-            if let Some(odd) = keys.find(|k| !known.contains(&k.as_str())) {
-                let odd: String = odd.chars().filter(|c| !c.is_control()).take(40).collect();
-                return Err(format!("`{name}` has no `{odd}`. Nothing was done."));
-            }
-            if name == "look" {
-                return Ok(Tool::Look { app: text("app")?, file: text("file")?, filter: text("filter")? });
-            }
-            let app = text("app")?.filter(|a| !a.trim().is_empty());
-            let app = app.ok_or("`act` needs `app`. Nothing was done.")?;
-            Ok(Tool::Act { app, steps: given["steps"].clone() })
-        };
-        Some(read())
+        // What ended it was said last: the person opened the question, and there was nothing to ask.
+        let never = out.ruled.last().is_some_and(|by| !by.allowed);
+        let over = out.over.then_some(if never { "never" } else { "gone" });
+        Done { text: out.text, failed: out.failed, used, over }
     }
 }
