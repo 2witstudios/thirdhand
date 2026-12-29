@@ -37,28 +37,6 @@ if __name__ == "__main__":
     wrong = sum(wrong_of(g) for g in got.values()); right = sum(g["true"] for g in got.values()); quick = [ms for row, all_ in took.items() if "2000 ms" not in row for ms in all_]
     def middle(all_): return f"middle {sorted(all_)[len(all_) // 2]} ms, longest {max(all_)} ms, of {len(all_)}" if all_ else "none"
     print(f"SUM fresh: {wrong} wrong, {right} right of {many}; its script idle: {middle(quick)}; busy for 2 s: {middle([ms for row, all_ in took.items() if '2000 ms' in row for ms in all_])}", flush=True)
-    if fault: mcp.FULL = mcp.FULL.with_name(f"at-full-{fault[0]}.exe")
-    for k in range(many):
-        covered, slow, looks = k % 3 != 0, 2000 if k % 3 == 2 else 0, k // 3 % 2; row = f"{'covered' if covered else 'in sight'}, its script busy for {slow} ms, {'a look' if looks else 'a step'}"
-        mcp.stop(); previews_end(); test = Fresh(browser, "undrawn"); person = None
-        try:
-            if not until(lambda: test.since("open", 0), 15): got[row]["doesn't count"] += 1; print("   the page didn't open", flush=True); continue
-            if covered:
-                person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
-                if not test.over(over): got[row]["doesn't count"] += 1; print("   it is still drawn", flush=True); continue
-            test.slow = slow
-            if not test.changes(): got[row]["doesn't count"] += 1; print("   it didn't change", flush=True); continue
-            test.c = mcp.start(full=True); at = len(test.w.posts); began = time.perf_counter()
-            if looks: out = test.c.look(test.app)[1]; seen = test.number(out); what = "true" if seen == test.n else "not told" if seen is None else "OLD"
-            else:
-                # The button's old name, and then the one it has now.
-                _, first, _ = test.c.act(test.app, ("click", f"Option {test.n - 1}")); wrong = until(lambda: test.since("pressed", at), .1); _, out, _ = test.c.act(test.app, ("click", f"Option {test.n}"))
-                what = "WRONG PRESS" if wrong else "true" if until(lambda: test.since("pressed", at), 1) else "not pressed"
-            ms = round((time.perf_counter() - began) * 1000); took[row].append(ms); got[row][what] += 1; print(f"FRESH {k}: {row}: {what}, {ms} ms", *([out[:500]] if what != "true" else []), flush=True)
-        finally: person and person.kill(); mcp.stop(); test.w.close()
-    for row, each_ in sorted(got.items()): print(f"FRESH {row}: {dict(each_)}, {sorted(took[row])} ms", flush=True)
-    wrong = sum(wrong_of(g) for g in got.values()); right = sum(g["true"] for g in got.values()); quick = [ms for row, all_ in took.items() if "2000 ms" not in row for ms in all_]
-    print(f"SUM fresh: {wrong} wrong, {right} right of {many}; of {len(quick)} with an idle script {sum(ms < QUICK for ms in quick)} within {QUICK} ms", flush=True)
     if fault:
         if not wrong: bad(f"{fault[0]} wasn't noticed, so this shows nothing")
         print("bad:", BAD, flush=True); sys.exit(bool(BAD))
