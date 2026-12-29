@@ -81,3 +81,48 @@ fn a_button_that_goes_with_its_page_is_no_sign_that_the_page_keeps_by_itself() {
         assert_eq!(all.is_empty(), page_goes, "{all:?}");
     }
 }
+
+/// Its window can come back with another page in it. On another website nothing is named that was chosen on the first, and it
+/// is named on the first if that comes back. Two pages of one website are the same to the engine, which knows no address: there
+/// it is named once more, rather than lost.
+#[test]
+fn a_choice_is_named_on_its_own_website_alone() {
+    for (other, named) in [("https://other.example.org/", false), ("https://example.com/elsewhere", true)] {
+        let mut all = dialog();
+        all.push(w(Role::Button, "Finish it"));
+        let mut desk = until_clicked(page(all), "Cancel", true);
+        desk.caller.kept.push(allows("unclear", Some(What::Unclear), site()));
+        assert_eq!(asked(&desk, &[RELEASE]), [], "it waits");
+        desk.does(&[("click", "Cancel", "")]);
+        let to = |place: &dyn Fn(&Place) -> Place| {
+            for widget in &mut desk.fake.world().apps[0].widgets {
+                widget.control.place = place(&widget.control.place);
+            }
+        };
+        let own: Vec<Place> =
+            desk.fake.world().apps[0].widgets.iter().map(|w| w.control.place.clone()).collect();
+        to(&|p| if p.is_page() { Place::page(other, None) } else { p.clone() });
+        drawn(&desk.fake, true);
+        let there = asked(&desk, &[("click", "Finish it", "")]);
+        assert_eq!(there.iter().any(|(_, what)| what.contains("Store release")), named, "{other}: {there:?}");
+        // Its question there has named it, and it was a yes.
+        if named {
+            continue;
+        }
+        for (widget, own) in desk.fake.world().apps[0].widgets.iter_mut().zip(&own) {
+            widget.control.place = own.clone();
+        }
+        let back = asked(&desk, &[("click", "Finish it", "")]);
+        assert!(back.iter().any(|(_, what)| what.contains(WAITS)), "{other}: {back:?}");
+    }
+}
+
+/// If it never comes back, the receipt of the call that chose it says that nobody was asked, and that nothing saved it.
+#[test]
+fn a_page_that_never_comes_back_leaves_the_choice_in_the_receipt() {
+    let desk = until_clicked(page(dialog()), "Cancel", true);
+    let out = desk.does(&[RELEASE, ("click", "Cancel", "")]);
+    let first = out.text.lines().find(|l| l.starts_with("1. ")).unwrap_or_default();
+    assert!(first.contains("the person wasn't asked about it"), "{}", out.text);
+    assert!(out.text.contains(OFF), "{}", out.text);
+}
