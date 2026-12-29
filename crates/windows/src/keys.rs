@@ -117,16 +117,16 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that. It may have moved its cursor by then too, and the PC be locked.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so first the app has
+        // to be done with that. The PC may be locked by then. The cursor is last: nothing after it asks, and the rest can take long.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
+        person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
         if s.focus(windows) != judged {
             return Err(No::Changed);
         }
-        person::can_work(true)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
