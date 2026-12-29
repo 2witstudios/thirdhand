@@ -21,14 +21,15 @@ STEPS = [("type", "Full name", "Behind"), ("choose", "Plan", "Enterprise"), ("cl
 with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", 0, winreg.KEY_SET_VALUE) as key: [winreg.SetValueEx(key, name, 0, winreg.REG_SZ, "0") for name in ("AutoAdminLogon", "ForceAutoLogon")]
 c = start(full=True); check("the form is there", form()); fresh = state(); said = [c.act(APP, s) for s in STEPS]
 check("unlocked, the app hears of these steps", until(lambda: state().get("plan") == "Enterprise"), (state(), said))
-# A key that its app hears wherever the cursor is. The app writes that down as "wrong:menu", and the button as another word.
-KEY, BUTTON = ("press", "ctrl+shift+d"), ("click", "Archive")
+# A key that its app hears wherever the cursor is, after a step that goes on from behind: without one in that window no key is sent
+# anyway. The app writes the key down as "wrong:menu", and the button as another word.
+FIRST, KEY, BUTTON = ("type", "Full name", "Behind"), ("press", "ctrl+shift+d"), ("click", "Archive")
 def saver(): b = ctypes.c_int(); u.SystemParametersInfoW(0x72, 0, ctypes.byref(b), 0); return bool(b.value)
-check("the other window is there", form("traps")); out = c.act(APP, KEY)[1]; check("as usual the app hears the key", until(lambda: state()["status"] == "wrong:menu", 3), (state(), out))
+check("the other window is there", form("traps")); out = c.act(APP, FIRST, KEY)[1]; check("as usual the app hears the key", until(lambda: state()["status"] == "wrong:menu", 3), (state(), out))
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE) as key: winreg.SetValueEx(key, "SCRNSAVE.EXE", 0, winreg.REG_SZ, r"C:\Windows\System32\scrnsave.scr")
 for what, value in ((0x11, 1), (0x0F, 600), (0x77, 0)): u.SystemParametersInfoW(what, value, None, 2)
 form("traps"); u.PostMessageW(ctypes.c_void_p(u.GetForegroundWindow() or u.GetDesktopWindow()), 0x112, ctypes.c_size_t(0xF140), None); check("a screen saver without a password runs", until(saver)); time.sleep(.5)
-ok, out, _ = c.act(APP, KEY); time.sleep(1); check("behind it the app hears no key", state()["status"] == "open", state()); check("the agent hears why", not ok and "A screen saver is running" in out, out)
+ok, out, _ = c.act(APP, FIRST, KEY); time.sleep(1); check("behind it the app hears the step before, and no key", state()["status"] == "open" and state()["name"] == "Behind", (state(), out)); check("the agent hears why", not ok and "2. FAILED" in out and "A screen saver is running" in out, out)
 ok, out, _ = c.act(APP, BUTTON); check("a press from behind goes on", until(lambda: state()["status"] != "open", 3), (state(), out)); check("it ran all the while", saver())
 subprocess.run(["taskkill", "/f", "/im", "scrnsave.scr"], capture_output=True); check("it is over", until(lambda: not saver()))
 check("the form is there again", form() and state() == fresh, state()); u.LockWorkStation(); check("it is locked", until(locked)); time.sleep(1)
