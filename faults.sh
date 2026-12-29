@@ -332,8 +332,13 @@ later-lost-with-its-page@later_lost ~ held.rs ~ h.over &= !h.is_back(now); ~
 later-back-by-any-dialog@later_lost ~ held.rs ~ (open || !blank(&d.label)) && now ~ now
 later-lost-by-another-name@later_lost ~ held.rs ~ && (left || refused || !h.open()) ~
 later-lost-if-turned@later_lost ~ held.rs ~ let held = Held { c, said, risks, shows: true, over: false, dialog, waits }.after(was); ~ let (held, _) = (Held { c, said, risks, shows: true, over: false, dialog, waits }, was);
+later-lost-by-another-double-click@later_lost ~ held.rs ~ ends && c.in_page() ~ false
+later-ends-by-every-click@later_lost ~ held.rs ~ ends && c.in_page() ~ c.in_page()
+later-ends-by-no-open@later_lost ~ held.rs ~ matches!(action, Action::Open(_)) || matches! ~ matches!
+later-ends-by-no-return@later_lost ~ held.rs ~ || matches!(action, Action::Keys(k, _) if k.key == "return") ~
+later-ends-by-no-option-of-a-list@later_lost ~ held.rs ~ | Thing::Picked { option: c, .. } if picks(c) ~ if picks(c)
 later-lost-by-a-double-click@later_lost ~ held.rs ~ Thing::Opened(c) => harms && c.in_page(), ~
-later-lost-by-a-tab@later_lost ~ held.rs ~ Thing::Chosen(c) => !picks(c) && settles(&c.label), ~
+later-lost-by-a-tab@later_lost ~ held.rs ~ Thing::Chosen(c) => settles(&c.label), ~
 later-asked-before-it-is-done@later_lost ~ held.rs ~ self.asked = permit.asked().to_vec(); ~ self.asked = permit.asked().to_vec(); self.done();
 later-lost-from-behind@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at); ~
 later-lost-in-front@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&app, &permit, view, self.at); ~

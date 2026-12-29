@@ -352,15 +352,19 @@ fn commits_it(app: &App, action: &Action, view: &View, found: Option<&Found>) ->
         return true;
     }
     let harms = found.is_some_and(|f| f.risks.iter().any(|r| !matches!(r, Risk::Go | Risk::Unread)));
+    // A double click or Return on one of a list can choose it and be the end of its dialog.
+    let ends = matches!(action, Action::Open(_)) || matches!(action, Action::Keys(k, _) if k.key == "return");
     reach(app, action, view).iter().any(|thing| match thing {
-        Thing::Used(c) if picks(c) => false,
+        Thing::Used(c) | Thing::Chosen(c) | Thing::Picked { option: c, .. } if picks(c) => {
+            ends && c.in_page()
+        }
         Thing::Used(c) => answers(&c.label) != Some(Answers::Refuses) && (harms || settles(&c.label)),
         Thing::Item(path) => harms || saves(path),
         Thing::Sent(..) | Thing::Hidden(_) => true,
         // Save with a list beside it, and Save on one.
         Thing::Chosen(c) if c.role.unfolds() => settles(&c.label) || harms && !harmless(&c.label),
-        // A tab can be called "Save", and a double click on a row choose it and be the end.
-        Thing::Chosen(c) => !picks(c) && settles(&c.label),
+        // A tab can be called "Save".
+        Thing::Chosen(c) => settles(&c.label),
         Thing::Opened(c) => harms && c.in_page(),
         Thing::Command { of, option } => harms || settles(&of.label) || settles(&option.label),
         Thing::OneOf(all, _) => all.iter().any(|c| c.role == Role::Option && settles(&c.label)),

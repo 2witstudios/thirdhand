@@ -145,6 +145,43 @@ fn what_commits_is_no_button() {
     }
 }
 
+/// The same for whatever else a page has to choose from, by a double click and by Return. A click only chooses.
+#[test]
+fn a_double_click_or_return_on_a_choice_can_be_the_end() {
+    for role in [Role::Option, Role::Row, Role::Radio] {
+        for step in [("open", "Lunch", ""), ("press", "return", ""), ("click", "Lunch", "")] {
+            let desk = with(vec![inside_it(w(role, "Lunch")).does(closes())]);
+            asked(&desk, &[PHONE]);
+            let id = desk.fake.world().apps[0].nth(10).unwrap().control.id;
+            desk.fake.world().apps[0].focus = Some(id);
+            let all = asked(&desk, &[step]);
+            let named = all.iter().any(|(_, what)| open(what).contains("“Phone” on"));
+            assert_eq!(named, step.0 != "click", "{role:?} {step:?}: {all:?}");
+        }
+    }
+}
+
+/// One that is asked about at once is only chosen by a click, and commits nothing beside it.
+#[test]
+fn a_click_on_a_choice_names_only_that() {
+    for role in [Role::Option, Role::Row, Role::Radio] {
+        let desk = with(vec![inside_it(w(role, "Make public"))]);
+        asked(&desk, &[PHONE]);
+        let all = asked(&desk, &[("click", "Make public", "")]);
+        assert!(all.len() == 1 && open(&all[0].1).is_empty(), "{role:?}: {all:?}");
+    }
+}
+
+/// An option can be told as one of the list that it hangs from.
+#[test]
+fn a_double_click_on_an_option_of_a_list_can_be_the_end() {
+    let desk = with(vec![inside_it(w(Role::Option, "Lunch")).does(closes())]);
+    let list = desk.fake.world().apps[0].nth(7).unwrap().control.id;
+    desk.fake.world().apps[0].nth(10).unwrap().control.of = Some(list);
+    asked(&desk, &[PHONE]);
+    once(&asked(&desk, &[("open", "Lunch", "")]), "Lunch", &format!("{WAITS}“Phone” on"));
+}
+
 /// It is judged once more in front, by the same yes.
 #[test]
 fn a_button_that_needs_the_front_is_asked_about_once() {
