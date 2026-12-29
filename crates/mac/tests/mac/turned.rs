@@ -123,7 +123,12 @@ impl Trial {
         let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
         // The outermost that isn't allowed is what the person is asked for.
         let own = Site::Host(self.own.clone());
-        let theirs = |c: &Control| c.place.sites().into_iter().rfind(|s| **s != own).cloned();
+        // A page that can't be told and shows nothing itself, with this one in it, is left out by the engine, so nobody is asked about it.
+        let shows = |c: &Control| !matches!(c.role, Role::Page | Role::Group);
+        let untold =
+            view.controls.iter().any(|c| shows(c) && c.place.sites().first() == Some(&&Site::Untold));
+        let named = |s: &&Site| **s != own && (untold || **s != Site::Untold);
+        let theirs = |c: &Control| c.place.sites().into_iter().rfind(named).cloned();
         if let Some(site) = view.controls.iter().find(in_it).and_then(theirs) {
             let person = Person::default();
             let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
