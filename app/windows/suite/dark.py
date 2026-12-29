@@ -83,17 +83,19 @@ else:
     def covered_for(seconds):
         """A page changes that was covered for so long: how long until a look has it. Its source: a covered Firefox ticks after 1 s, 2, 4 and so on, and not at all after some ten minutes."""
         global n
-        u.ShowWindow(H(THEIRS), 7); time.sleep(2); u.ShowWindow(H(THEIRS), 3); time.sleep(seconds); past, n = len(posts), n + 1; goes.put(str(n)); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 10); t0, looks, m = time.perf_counter(), 0, None
+        u.ShowWindow(H(THEIRS), 7); time.sleep(2); u.ShowWindow(H(THEIRS), 3); time.sleep(seconds); signs = [sign()]; past, n = len(posts), n + 1; goes.put(str(n)); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 10); t0, looks, m = time.perf_counter(), 0, None
         while time.perf_counter() - t0 < 90:
             began = time.perf_counter(); m = re.search(r"Number (\d+)", c.look(app)[1]); looks += 1
             if m and int(m[1]) == n: break
             time.sleep(.2)
-        true = bool(m and int(m[1]) == n); print(f"COVERED FOR {seconds} s: changed {came}, {'true in the look begun' if true else 'still not true'} {began - t0:.1f} s after it, looks {looks}", flush=True)
+        true = bool(m and int(m[1]) == n); print(f"COVERED FOR {seconds} s: changed {came}, {'true in the look begun' if true else 'still not true'} {began - t0:.1f} s after it, looks {looks}; {signs[0]} | then {sign()} | the page says {[(s['what'], s['seen']) for s in posts[past:]]}", flush=True)
     try:
         c = mcp.start(full=True)
         if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60)]; presses(HOW); u.ShowWindow(H(THEIRS), 7); time.sleep(1)
         rounds("the mend", one)
-        if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); WITH = "with our preview: "; [covered_for(s) for s in (1, 20, 60)]; presses(HOW[:5]); u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
+        # The first covered rounds were old and those after the dark ones true, with a new thirdhand. Which of the two made it?
+        if KIND == "firefox": print("AFTER THE DARK, THE SAME THIRDHAND", flush=True); [covered_for(s) for s in (1, 20)]; c = mcp.start(full=True); print("A NEW THIRDHAND", flush=True); [covered_for(s) for s in (1, 20)]
+        if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); WITH = "with our preview: "; [covered_for(s) for s in (1, 20, 60)]; presses(HOW[:6]); u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
         os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
     finally: session.screen_on(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("\n".join(f"| {KIND} | {label} | {name} | {dict(got)} |" for (label, name), got in SUM.items()), flush=True); mcp.stop(); person.kill(); os._exit(0)
