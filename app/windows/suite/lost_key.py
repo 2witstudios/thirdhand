@@ -22,6 +22,11 @@ def worse(a, n, b, m):
 def told(all, broken, want):
     """The table, and what is wrong."""
     wrong = []; count = lambda key, kind: sum(r[1] == kind for r in all[key])
+    alone = ("nobody", "alone"); machine, of = count(alone, "LOST"), len(all[alone])
+    if machine:
+        print(f"FIRST OF ALL: the machine loses keys by itself, {machine} of {of} with thirdhand doing nothing and no app coming. What is lost in the other kinds counts only as far as it is more than that:")
+        for key in sorted(all):
+            if key != alone and all[key]: print(f"  {' '.join(key)}: {count(key, 'LOST')} of {len(all[key])}; by the machine alone it would be at least as many in {worse(machine, of, count(key, 'LOST'), len(all[key])):.0%} of such trials")
     for (who, how), rows in sorted(all.items()):
         lost, late, times = count((who, how), "LOST"), [r[2] for r in rows if r[1] == "LATE"], [r[2] for r in rows if r[1] == "in time"]
         print(f"{who} {how}: {len(rows)} rounds, {lost} LOST (rounds {[r[0] for r in rows if r[1] == 'LOST']}), {len(late)} late (ms {sorted(late)}, rounds {[r[0] for r in rows if r[1] == 'LATE']}); in time: half within {statistics.median(times) if times else '-'} ms, all within {max(times, default='-')}; "
