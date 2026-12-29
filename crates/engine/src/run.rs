@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::sites;
+use crate::done_on::{sites, went};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -88,7 +88,7 @@ impl<'a> Run<'a> {
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
         // What has changed since the last call, the person did.
-        refs.borrow_mut().held.step = None;
+        refs.borrow_mut().held.begins();
         Ok(Run {
             watch,
             refs,
@@ -154,6 +154,7 @@ impl<'a> Run<'a> {
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
         self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
+        self.watch.unfolding.seen(&self.seen);
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
@@ -177,7 +178,7 @@ impl<'a> Run<'a> {
                 // It may be on the page of a website that nobody has been asked about.
                 Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
-                found => return found.map_err(Receipt::from),
+                found => return found.map_err(|m| Receipt::from(m).because(self.seen.undrawn())),
             }
         }
     }
@@ -188,7 +189,7 @@ impl<'a> Run<'a> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
-            if yes.is_none() && self.page_missing(&action) {
+            if yes.is_none() && self.page_missing(&action)? {
                 self.page_shown(&action)?;
                 action = self.ready(make)?;
             }
@@ -219,14 +220,13 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The action, as long as it is where the step was to be done. What was meant for one website is never done
-    /// on another, whoever would allow it there.
+    /// The action, if it is where the step was to be done: never on another website, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let mut action = make(self)?;
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
-        if self.on.is_none() && self.page_missing(&action) {
+        if self.page_missing(&action)? && self.on.is_none() {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
@@ -255,8 +255,8 @@ impl<'a> Run<'a> {
     /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
     /// nobody is asked about one that can't be told: its page may only be on its way.
     pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
-        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
-        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        let one = self.told.withheld.iter().map(|w| &w.place).find(|page| page.pages().len() == 1);
+        let Some(page) = one.filter(|page| self.told.can_ask(page)).cloned() else { return Ok(false) };
         if page.sites() == [&Site::Untold] && self.watch.now() < soon {
             return Ok(false);
         }
@@ -273,6 +273,7 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
+        self.table.kept.set(self.refs.borrow().held.keeps(&action));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -293,7 +294,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
-            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
+            self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {
@@ -306,7 +307,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
-            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
+            self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
                 Err(Undone::Over(receipt)) => return Err(receipt),
@@ -348,14 +349,14 @@ impl<'a> Run<'a> {
                 return unseen(why);
             }
             let changed = !self.told.same(&before);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
+            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
                 return Receipt::Confirmed(evidence);
             }
-            let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
-            let answered = !hope && (changed || !receipt::by_word(acted));
-            if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
+            let hopes = receipt::may_come(acted, &self.seen, heard);
+            if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

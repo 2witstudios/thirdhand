@@ -73,7 +73,7 @@ fn a_look_says_that_a_page_is_missing() {
     let desk = browser(0);
     assert!(!look(&desk, None).contains(MISSING));
     let window = desk.fake.world().apps[0].widgets[0].control.id;
-    desk.fake.world().apps[0].pageless = vec![window];
+    desk.fake.world().apps[0].pageless = vec![(window, None)];
     desk.fake.pass(Duration::from_secs(3_600));
     for filter in [None, Some("refresh"), Some("balance")] {
         let text = look(&desk, filter);
@@ -213,7 +213,8 @@ fn loading_counts_as_not_read_whole() {
             let loading = says(&View { loading: true, ..view.clone() }, press(), name);
             let cut = says(&View { cut: true, ..view.clone() }, press(), name);
             differ += usize::from(cut != says(&view, press(), name));
-            let missing = says(&View { pageless: vec![view.controls[0].id], ..view.clone() }, press(), name);
+            let missing =
+                says(&View { pageless: vec![(view.controls[0].id, None)], ..view.clone() }, press(), name);
             milder.extend((missing != cut).then(|| name.clone()));
             milder.extend((loading != cut).then(|| name.clone()));
         }
@@ -241,7 +242,7 @@ fn an_empty_page_stays_where_a_page_is_missing() {
         ];
         let mut app = FakeApp::new(1, "App", widgets);
         app.app.kind = Kind::Browser;
-        app.pageless = missing.map(|at| app.widgets[at].control.id).into_iter().collect();
+        app.pageless = missing.map(|at| (app.widgets[at].control.id, None)).into_iter().collect();
         app.cut = cut;
         let desk = Desk::new(vec![app]);
         let text = look(&desk, None);
@@ -277,11 +278,11 @@ fn a_missing_page_counts_in_its_own_window() {
                 let said = ASKS.with(|t| judge_in(kind, t, view, Action::Press(c.clone())));
                 [CUT, MISSES].iter().fold(format!("{said:?}"), |all, says| all.replace(says, ""))
             };
-            let missing = |id: Id| View { pageless: vec![id], ..view.clone() };
+            let missing = |id: Id| View { pageless: vec![(id, None)], ..view.clone() };
             let whole = says(&view, Kind::Ordinary);
             elsewhere.extend((says(&missing(other), Kind::Ordinary) != whole).then(|| name.clone()));
             let cut = says(&View { controls: this.to_vec(), cut: true, ..View::default() }, Kind::Ordinary);
-            let alone = View { controls: this.to_vec(), pageless: vec![window], ..View::default() };
+            let alone = View { controls: this.to_vec(), pageless: vec![(window, None)], ..View::default() };
             milder.extend((says(&alone, Kind::Ordinary) != cut).then(|| name.clone()));
             milder.extend((says(&missing(window), Kind::Ordinary) != cut).then(|| name.clone()));
             differ += usize::from(cut != whole);
@@ -291,7 +292,7 @@ fn a_missing_page_counts_in_its_own_window() {
                 .iter_mut()
                 .filter(|c| c.depth > 0)
                 .for_each(|c| c.place = hands::Place::page(SHOP, None));
-            let strict = says(&View { pageless: vec![other], ..page.clone() }, Kind::Browser);
+            let strict = says(&View { pageless: vec![(other, None)], ..page.clone() }, Kind::Browser);
             let cut = says(&View { cut: true, ..page.clone() }, Kind::Browser);
             browsers += usize::from(cut != says(&page, Kind::Browser));
             milder.extend((strict == says(&page, Kind::Browser) && cut != strict).then(|| name.clone()));
@@ -305,7 +306,7 @@ fn a_missing_page_counts_in_its_own_window() {
         ASKS.with(|t| format!("{:?}", judge_in(Kind::Ordinary, t, view, Action::Press(c.clone()))))
     };
     assert!(!says(&view).contains(MISSES), "{}", says(&view));
-    let behind = View { pageless: vec![other], ..view };
+    let behind = View { pageless: vec![(other, None)], ..view };
     assert!(says(&behind).contains(MISSES), "{}", says(&behind));
     assert!(differ > 100 && browsers > 100, "{differ} {browsers}");
     fails("another answer because of another window", &elsewhere);

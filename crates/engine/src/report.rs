@@ -121,6 +121,7 @@ fn summary(steps: usize, receipts: &[Receipt]) -> String {
 }
 
 fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, String, bool)> {
+    let refs = run.refs.borrow();
     let line = |(i, step): (usize, &Step)| {
         let n = i + 1;
         let receipt = receipts.get(i);
@@ -133,6 +134,10 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, Str
             line.push_str(" Since then it has changed.");
         }
         line.extend(run.more.iter().filter(|(step, _)| *step == n).map(|(_, said)| *said));
+        // What wasn't done chose nothing.
+        if !matches!(receipt, Some(Receipt::Failed(r)) if !r.done) {
+            line.push_str(refs.held.waits(n));
+        }
         let more = line.len() > plain;
         (end(receipt), line, more)
     };
@@ -234,11 +239,8 @@ pub(crate) fn notice(out: &mut String, told: &Told) {
     if told.loading {
         push(out, "(The page is still loading, so not all of it is there. Look again in a moment.)");
     }
-    if !told.pageless.is_empty() {
-        push(
-            out,
-            "(A window of this app has no page that can be read, so there may be more in it than is told here.)",
-        );
+    if let Some(missing) = told.pageless_says() {
+        push(out, &format!("({missing})"));
     }
     if told.cut {
         push(out, "(The window has more in it than was read. A `filter` only looks through what was read.)");

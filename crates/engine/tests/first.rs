@@ -116,6 +116,29 @@ fn nothing_goes_first_where_the_agent_used_something() {
     assert_eq!(may, [true, false, false, false]);
 }
 
+/// So a platform knows for which the cursor has to be the agent's first: for every other one. An item with a name that says nothing of
+/// what it does counts as one of these.
+#[test]
+fn what_goes_beside_the_cursor_is_told_wherever_the_agent_worked() {
+    let (mut desk, _) = desk(Kind::Ordinary, &[("Format > Bigger", ""), ("File > Wobble", "")], Level::Full);
+    let went = Arc::new(Mutex::new(Vec::new()));
+    let (mut odd, seen) = (Odd::new(&desk.fake), Arc::clone(&went));
+    odd.act = Box::new(move |fake, permit, until| {
+        seen.lock().unwrap().push(permit.beside_cursor());
+        fake.act(permit, until)
+    });
+    desk.engine = Engine::new(Arc::new(odd), Limits::default());
+    let _ = desk.look("Notes");
+    desk.does(&[
+        ("press", "cmd+s", ""),
+        ("click", "Bold", ""),
+        ("press", "cmd+s", ""),
+        ("press", "cmd+b", ""),
+    ]);
+    desk.does(&[("menu", "Format > Bigger", ""), ("menu", "File > Wobble", "")]);
+    assert_eq!(*went.lock().unwrap(), [true, false, true, false, false, true]);
+}
+
 #[test]
 fn a_menu_item_that_touches_nothing_there_may_go_first() {
     use Kind::{Files, Messenger, Ordinary};

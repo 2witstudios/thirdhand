@@ -29,8 +29,8 @@ pub struct View {
     /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
     /// where there will be one.
     pub loading: bool,
-    /// The windows that should hold a page and have none to read, and aren't waited for.
-    pub pageless: Vec<Id>,
+    /// The windows that should hold a page and have none to read, and aren't waited for. With a reason, in our own words, it may be old.
+    pub pageless: Vec<(Id, Option<&'static str>)>,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
@@ -251,7 +251,7 @@ impl View {
     pub(crate) fn settled(mut self) -> View {
         self.drop_empty();
         let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
-        let partial = self.partial();
+        let (partial, pageless) = (self.partial(), self.without_page());
         for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
             if !window.iter().any(tools) {
                 continue;
@@ -263,7 +263,7 @@ impl View {
             // They show what is in the frames of the page as well, so they are as much in each of those.
             let page = if let [page] = &pages[..] { Some(page.clone()) } else { None };
             let shown = window.iter().filter(|c| !tools(c)).flat_map(|c| c.place.sites());
-            let whole = !partial && !self.pageless.contains(&window[0].id);
+            let whole = !partial && !pageless.contains(&window[0].id);
             let page = page.filter(|_| whole).map(|page| shown.fold(page, Place::holding));
             let page = if let Some(Place::Page(page)) = page { Some(page) } else { None };
             window.iter_mut().for_each(|c| c.place = c.place.watching(page.as_ref()));
@@ -296,9 +296,9 @@ impl View {
         }
         let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
         // Where it is the only page of its window, whatever is pressed there goes to it. One that is missing there may be it.
-        let mut kept = Vec::with_capacity(self.controls.len());
+        let (mut kept, pageless) = (Vec::new(), self.without_page());
         for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
-            let whole = !self.pageless.contains(&window[0].id);
+            let whole = !pageless.contains(&window[0].id);
             let within = |c: &Control| whole && within(c);
             let others = window.iter().any(|c| c.in_page() && !within(c));
             window.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
@@ -340,12 +340,12 @@ impl View {
         self.same(other) && but_when(self) == but_when(other) && self.pageless == other.pageless
     }
 
-    /// The rows of the list this one is in, with what is in them: what follows one another without anything else
-    /// in between.
+    /// The rows or options of the list this one is in, with what is in them: what follows one another without anything
+    /// else in between.
     pub fn list(&self, id: Id) -> &[Control] {
         let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &[] };
-        let depth = self.controls[at].depth;
-        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == Role::Row;
+        let (depth, role) = (self.controls[at].depth, self.controls[at].role);
+        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == role;
         let before = self.controls[..at].iter().rev().take_while(part).count();
         let after = self.controls[at..].iter().take_while(part).count();
         &self.controls[at - before..at + after]

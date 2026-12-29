@@ -45,6 +45,7 @@ impl World {
 
     pub(super) fn ends(&mut self, run: u64) {
         self.report();
+        self.leaves(run);
         self.record.ended(run, self.now);
         if self.front == Some(run) {
             self.front = Some(self.next.unwrap_or(ELSEWHERE));
@@ -193,7 +194,7 @@ impl World {
         }
     }
 
-    fn returned(&mut self) {
+    pub(super) fn returned(&mut self) {
         if let Some((since, run)) = self.lent.take() {
             self.went(run, since);
             self.borrowed.push((since, self.now.since(since)));

@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::place::Site;
 use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, Where, Whose};
-use crate::table::named;
+use crate::text::named;
 use crate::text::plainly;
 
 impl Caller {

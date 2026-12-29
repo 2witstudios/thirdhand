@@ -4,6 +4,7 @@ use crate::asking::Exactly;
 use crate::hands::App;
 use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
+use crate::view::Id;
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -35,6 +36,8 @@ pub struct Question {
     pub each_time: Option<&'static str>,
     /// What a yes allows for the rest of this call: being on a website, in an app or in front.
     pub(crate) now: Option<Rule>,
+    /// The choices that it is the first to ask about.
+    pub(crate) open: Vec<Id>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
     pub(crate) exactly: Exactly,
 }
@@ -56,8 +59,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, first, always, for_job, never, each_time, .. } = now.clone();
-        let same = Question { exactly, what, first, always, for_job, never, each_time, ..self.clone() };
+        let Question { exactly, open, what, first, always, for_job, never, each_time, .. } = now.clone();
+        let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
