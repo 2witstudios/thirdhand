@@ -301,6 +301,7 @@ impl Session {
             cut,
             loading,
             pageless,
+            instead: None,
             controls,
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
