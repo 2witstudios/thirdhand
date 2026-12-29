@@ -6,6 +6,7 @@ mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
+mod nowhere;
 mod panel;
 mod shop;
 
@@ -71,8 +72,8 @@ struct Try {
     theirs: u32,
     theirs_at: PathBuf,
     wrong: Vec<String>,
-    /// Each key that is to go nowhere, and whether the cursor was where it was to be.
-    tested: Vec<(String, bool)>,
+    /// Each key that is to go nowhere, and who refused it, if the cursor was where it was to be.
+    tested: Vec<(String, &'static str)>,
 }
 
 impl Try {
@@ -286,17 +287,16 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     not_that_kind(&mut t);
     beside::another_window(&mut t, &one);
     beside::their_window(&mut t);
-    beside::names(&mut t, &one);
-    beside::keys_in_a_name(&mut t, &one);
-    beside::keys_that_open(&mut t, &one);
-    beside::their_own(&mut t);
+    nowhere::names(&mut t, &one);
+    nowhere::keys_in_a_name(&mut t, &one);
+    nowhere::keys_that_open(&mut t, &one);
+    nowhere::their_own(&mut t);
+    nowhere::an_item_does_what_it_says(&mut t);
     let _ = std::fs::remove_dir_all(at);
-    let not: Vec<&String> = t.tested.iter().filter(|(_, there)| !there).map(|(key, _)| key).collect();
-    println!(
-        "       {browser}: {} of {} keys tested, not: {not:?}",
-        t.tested.len() - not.len(),
-        t.tested.len()
-    );
+    for by in ["refused by the hands", "refused by the guard", "not tested"] {
+        let all: Vec<&String> = t.tested.iter().filter(|(_, who)| *who == by).map(|(key, _)| key).collect();
+        println!("       {browser}: {} of {} keys {by}: {all:?}", all.len(), t.tested.len());
+    }
     t.wrong
 }
 

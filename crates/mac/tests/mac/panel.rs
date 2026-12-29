@@ -121,8 +121,22 @@ pub(crate) fn focus(run: i32, when: &str) -> bool {
     writes && file
 }
 
+/// Chooses "Rename" in the menu of this name, if it has one there.
+pub(crate) fn rename(run: i32, name: &str) {
+    click(run, name, 1, true);
+    let bar = ["AXWebArea", "AXMenuBar"];
+    let Some(menu) = find(run, "AXRole", "AXMenu", &bar) else { return println!("       no menu came") };
+    let text = |el: &AXUIElement| Some(get(el, "AXTitle")?.downcast::<CFString>().ok()?.to_string());
+    println!("       its menu: {:?}", inside(&menu).iter().filter_map(|el| text(el)).collect::<Vec<_>>());
+    let item = inside(&menu).into_iter().find(|el| text(el).is_some_and(|name| name.starts_with("Rename")));
+    let (of, what) = if let Some(item) = item { (item, "AXPress") } else { (menu, "AXCancel") };
+    // SAFETY: it takes a name and gives a number.
+    println!("       {what}: {:?}", unsafe { of.perform_action(&CFString::from_str(what)) });
+    std::thread::park_timeout(Duration::from_millis(1000));
+}
+
 /// Clicks this name in a window for files as from the hardware, so often, each click by itself.
-pub(crate) fn click(run: i32, name: &str, times: usize) {
+pub(crate) fn click(run: i32, name: &str, times: usize, right: bool) {
     let Some(el) = find(run, "AXFilename", name, &["AXWebArea"]) else {
         return println!("       no name to click");
     };
@@ -140,9 +154,14 @@ pub(crate) fn click(run: i32, name: &str, times: usize) {
     // On its first letters.
     let to = CGPoint::new(at[0] + 12.0, at[1] + size[1] / 2.0);
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let (button, down, up) = if right {
+        (CGMouseButton::Right, CGEventType::RightMouseDown, CGEventType::RightMouseUp)
+    } else {
+        (CGMouseButton::Left, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp)
+    };
     for _ in 0..times {
-        for kind in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-            let event = CGEvent::new_mouse_event(source.as_deref(), kind, to, CGMouseButton::Left);
+        for kind in [CGEventType::MouseMoved, down, up] {
+            let event = CGEvent::new_mouse_event(source.as_deref(), kind, to, button);
             CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
             std::thread::park_timeout(Duration::from_millis(60));
         }
@@ -200,6 +219,15 @@ fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
     value.filter(|_| said == AXError::Success)
 }
 
+fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
+    let Some(all) = get(el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok()) else {
+        return Vec::new();
+    };
+    // SAFETY: what is inside an element are elements.
+    let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
+    all.iter().collect()
+}
+
 /// The first one in this app whose `what` is that, not looked for in these roles.
 fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
     let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
@@ -212,12 +240,7 @@ fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AX
         if depth >= 20 || !skip.is_empty() && text(&el, "AXRole").is_some_and(|r| skip.contains(&&*r)) {
             continue;
         }
-        let inside = get(&el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok());
-        if let Some(all) = inside {
-            // SAFETY: what is inside an element are elements.
-            let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
-            left.extend(all.iter().map(|el| (el, depth + 1)));
-        }
+        left.extend(inside(&el).into_iter().map(|el| (el, depth + 1)));
     }
     None
 }

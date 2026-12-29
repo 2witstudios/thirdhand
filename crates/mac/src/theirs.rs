@@ -31,7 +31,8 @@ struct Seen {
     /// Since when it is listened to.
     began: Moment,
     /// The windows that got the keyboard after they did something, and when they did that: it can have been meant for these.
-    after: Vec<(El, Moment)>,
+    /// And whether the app was in front then.
+    after: Vec<(El, Moment, bool)>,
 }
 
 /// By the number that the ears have for it.
@@ -75,8 +76,8 @@ impl Seen {
         ));
         self.from = if now.since(click) < CLICK_TOLD { click } else { now };
         if let (Some(window), Some(at)) = (&window, self.last()) {
-            self.after.retain(|(w, _)| w != window);
-            self.after.push((window.clone(), at));
+            self.after.retain(|(w, ..)| w != window);
+            self.after.push((window.clone(), at, self.front));
             let many = self.after.len().saturating_sub(MOST);
             self.after.drain(..many);
         }
@@ -154,8 +155,16 @@ pub(crate) fn may_have_used(key: usize, window: &El, lately: Duration) -> Option
     let recent = |at: Moment| clock::now().since(at) < lately;
     let seen = lock(&SEEN);
     let seen = seen.get(&key).filter(|seen| !recent(seen.began))?;
-    let after = seen.after.iter().any(|(w, at)| w == window && recent(*at));
+    let after = seen.after.iter().any(|(w, at, _)| w == window && recent(*at));
     Some(after || uses.iter().any(|(w, at)| recent(*at) && w.as_ref().is_none_or(|w| w == window)))
+}
+
+/// Whether this window got the keyboard after they did something in this time, with the app in front. Behind it one that we brought
+/// gets it as well (run 52424634220).
+pub(crate) fn may_have_brought(key: usize, window: &El, lately: Duration) -> bool {
+    let recent = |at: Moment| clock::now().since(at) < lately;
+    let seen = lock(&SEEN);
+    seen.get(&key).is_some_and(|s| s.after.iter().any(|(w, at, front)| *front && w == window && recent(*at)))
 }
 
 #[cfg(test)]

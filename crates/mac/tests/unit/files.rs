@@ -139,35 +139,41 @@ fn a_list_of_ours_closes_whatever_the_window_says() {
 #[test]
 fn a_window_for_files_is_theirs_by_the_window_that_it_hangs_on() {
     let by = |ways, on: Option<i32>, used: Option<i32>| {
-        brought(ways, &9, on.as_ref(), true, |w| Some(used.is_some_and(|used| used == *w)))
+        brought(ways, false, on.as_ref(), true, |w| Some(used.is_some_and(|used| used == *w)))
     };
     let both = |w| [Ok(Some(w)), Ok(Some(w))];
     assert!(!by(both(1), Some(1), Some(2)), "they browse in window 2, and the upload in window 1 goes on");
     assert!(by(both(1), Some(1), Some(1)), "they clicked in window 1");
-    assert!(
-        by(both(1), Some(1), Some(9)),
-        "they clicked there, and only the window for files was told to have the keyboard"
-    );
+    let came = brought(both(1), true, Some(&1), true, |_| Some(false));
+    assert!(came, "they clicked there, and only the window for files was told to have the keyboard");
     assert!(by(both(2), Some(1), None), "it hangs on window 2 after a press in window 1");
     // The two ways don't agree, or name none.
     for ways in [[Ok(Some(1)), Ok(Some(2))], [Ok(Some(1)), Ok(None)], [Err(Lost::Nothing), Ok(Some(1))]] {
         assert!(by(ways, Some(1), None), "{ways:?}");
     }
     for ways in [[Ok(None), Ok(None)], [Err(Lost::Nothing), Err(Lost::Nothing)]] {
-        assert!(brought(ways, &9, Some(&1), false, |_| Some(false)), "{ways:?}");
+        assert!(brought(ways, false, Some(&1), false, |_| Some(false)), "{ways:?}");
     }
     // Where it can't be told, all is as if there were one window.
     for any in [false, true] {
         for lost in [Lost::Late, Lost::Refused, Lost::Unclear, Lost::Gone] {
-            assert_eq!(brought([Err(lost), Ok(Some(1))], &9, Some(&1), any, |_| Some(!any)), any, "{lost:?}");
-            assert_eq!(brought([Ok(Some(1)), Err(lost)], &9, Some(&1), any, |_| Some(!any)), any, "{lost:?}");
+            assert_eq!(
+                brought([Err(lost), Ok(Some(1))], false, Some(&1), any, |_| Some(!any)),
+                any,
+                "{lost:?}"
+            );
+            assert_eq!(
+                brought([Ok(Some(1)), Err(lost)], false, Some(&1), any, |_| Some(!any)),
+                any,
+                "{lost:?}"
+            );
         }
         assert_eq!(
-            brought(both(1), &9, None, any, |_| Some(!any)),
+            brought(both(1), false, None, any, |_| Some(!any)),
             any,
             "the window of the page isn't known"
         );
-        assert_eq!(brought(both(1), &9, Some(&1), any, |_| None), any, "nobody listened for so long");
+        assert_eq!(brought(both(1), false, Some(&1), any, |_| None), any, "nobody listened for so long");
     }
 }
 
@@ -284,4 +290,14 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
     ] {
         assert_eq!(says(all, false), [told; 5], "{all}");
     }
+}
+
+/// One that came since the last read, of which nothing can be told: a key and a menu item count it, and any window may have it.
+#[test]
+fn a_window_that_nobody_has_read_counts_as_open() {
+    let mut files = Files::new(i32::MAX, usize::MAX - 8);
+    let until = clock::now() + Duration::from_secs(1);
+    assert!(!files.are_open(until));
+    files.there.push(El::app(i32::try_from(std::process::id()).unwrap()));
+    assert!(files.are_open(until) && files.hangs_on(&El::app(i32::MAX), until));
 }

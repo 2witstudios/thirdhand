@@ -98,3 +98,18 @@ fn what_got_the_keyboard_after_a_click_can_have_had_the_click() {
     assert_eq!(may(&second), Some(false));
     forget(key);
 }
+
+/// The app never said which window they clicked in, and then the one for files has the keyboard. Behind another app it gets that too when
+/// it is ours, and what they did there a moment before was in another window.
+#[test]
+fn a_window_that_got_the_keyboard_in_front_can_be_what_they_brought() {
+    let (key, first, panel) = (usize::MAX - 4, El::app(1), El::app(2));
+    for front in [true, false] {
+        used(key, &first, 2_000);
+        lock(&SEEN).get_mut(&key).unwrap().front = front;
+        has_keys(key, panel.clone());
+        assert_eq!(may_have_brought(key, &panel, LATELY), front);
+        assert!(!may_have_brought(key, &first, LATELY));
+    }
+    forget(key);
+}

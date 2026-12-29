@@ -227,6 +227,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
             return Err(No::Cannot(PASSWORD));
         }
     }
+    let asked = clock::now();
     if found.menu.is_some() {
         return Err(No::Changed);
     }
@@ -251,6 +252,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     if asks && keys::focus(s, until)? != focus {
         return Err(No::Changed);
     }
+    clock::trace(&format!("an item is pressed {:?} after it said so", clock::now().since(asked)));
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

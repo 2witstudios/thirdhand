@@ -15,8 +15,26 @@ const PAGE: &str = r#"<!doctype html><title>Shop</title><p>Photos for the shop</
   const got = [...f.files].map(x => x.name + " " + x.size).join(", ");
   await fetch("/got?" + encodeURIComponent(got)); f.value = "";
 }
+let mode = "";
+document.onselectionchange = () => {
+  if ((mode == "menu" || mode == "busy") && getSelection().toString().length > 5) {
+    getSelection().removeAllRanges(); fetch("/got?selected");
+  }
+};
+const many = document.body.appendChild(document.createElement("div"));
+setInterval(() => {
+  if (mode != "busy") return many.replaceChildren();
+  const end = performance.now() + 80;
+  while (performance.now() < end) {
+    many.replaceChildren(...Array.from({length: 300}, (_, i) => {
+      const b = document.createElement("button"); b.textContent = "b" + i + Math.random(); return b;
+    }));
+    many.offsetHeight;
+  }
+}, 100);
 setInterval(async () => {
   const wants = await (await fetch("/wants")).text();
+  mode = wants;
   f.webkitdirectory = wants == "folder"; f.accept = wants == "picture" ? "image/png" : "";
 }, 300)</script>"#;
 
