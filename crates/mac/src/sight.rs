@@ -22,24 +22,36 @@ const IDLE: Duration = Duration::from_secs(60);
 const ANSWER: Duration = Duration::from_millis(200);
 
 static SIGHT: Mutex<Sight> =
-    Mutex::new(Sight { windows: Vec::new(), tabs: Vec::new(), looked: None, wanted: None });
+    Mutex::new(Sight { windows: Vec::new(), tabs: Vec::new(), looked: None, awake: None, wanted: None });
+
+/// What a window shows, as far as a read could tell. Another one was hidden until it came, though the window wasn't.
+#[derive(Clone, PartialEq)]
+pub(crate) enum Shown {
+    /// It can be asked whether it is still that one.
+    Tab(El),
+    /// No tab is told, as in full screen without its bar, so it goes by the page itself. After a link that can be another one too.
+    Page(El),
+    /// There is only one.
+    One,
+}
 
 struct Sight {
     /// Those in sight, by the window server's number, and since when.
     windows: Vec<(i64, Moment)>,
-    /// Which tab a window shows, if it has any, and when that was last known. Another tab's page was hidden until it came, though the
-    /// window wasn't.
-    tabs: Vec<(i64, Option<El>, Moment)>,
+    /// When that was last known of each.
+    tabs: Vec<(i64, Shown, Moment)>,
     /// When it last was looked at. Nothing while nobody looks.
     looked: Option<Moment>,
+    /// The same by a clock that goes on while the computer sleeps.
+    awake: Option<Duration>,
     wanted: Option<Moment>,
 }
 
 impl Sight {
-    fn since(&mut self, window: i64, now: Moment) -> Moment {
+    fn since(&mut self, window: i64, now: Moment, awake: Option<Duration>) -> Moment {
         self.wanted = Some(now);
         // Whoever looks is behind, and may have missed something. Then none counts until it has looked again.
-        if self.looked.is_some_and(|last| now.since(last) > GAP) {
+        if self.behind(now, awake) {
             return now;
         }
         if let Some((_, since)) = self.windows.iter().find(|(known, _)| *known == window) {
@@ -50,7 +62,7 @@ impl Sight {
     }
 
     /// What a read has seen of the tabs of a window. Another one than was known: its page has only just come.
-    fn shows(&mut self, window: i64, tab: Option<El>, now: Moment) {
+    fn shows(&mut self, window: i64, tab: Shown, now: Moment) {
         let known = self.tabs.iter_mut().find(|(known, ..)| *known == window);
         match known {
             Some((_, was, at)) if *was == tab => *at = now,
@@ -67,7 +79,8 @@ impl Sight {
 
     /// What the browser said since: whether this tab is still shown, or nothing if it didn't answer.
     fn heard(&mut self, window: i64, tab: &El, shown: Option<bool>, now: Moment) {
-        let Some(at) = self.tabs.iter().position(|(w, t, _)| *w == window && t.as_ref() == Some(tab)) else {
+        let Some(at) = self.tabs.iter().position(|(w, t, _)| *w == window && *t == Shown::Tab(tab.clone()))
+        else {
             return;
         };
         if shown == Some(true) {
@@ -78,13 +91,20 @@ impl Sight {
         }
     }
 
+    /// Whether the last look was too long ago, by either clock. One that can't be read counts as too long ago too.
+    fn behind(&self, now: Moment, awake: Option<Duration>) -> bool {
+        let slept = self.awake.zip(awake).is_none_or(|(last, now)| now.saturating_sub(last) > GAP);
+        slept || self.looked.is_none_or(|last| now.since(last) > GAP)
+    }
+
     fn broke(&mut self, window: i64) {
         self.windows.retain(|(known, _)| *known != window);
     }
 
     /// One that isn't in sight begins anew when it is asked about again. False once it is over.
-    fn looks(&mut self, now: Moment, in_sight: impl Fn(i64) -> bool) -> bool {
-        let known = self.looked.is_some_and(|last| now.since(last) <= GAP);
+    fn looks(&mut self, now: Moment, awake: Option<Duration>, in_sight: impl Fn(i64) -> bool) -> bool {
+        let known = !self.behind(now, awake);
+        self.awake = awake;
         self.windows.retain(|(window, _)| known && in_sight(*window));
         let goes_on = self.wanted.is_some_and(|at| now.since(at) <= IDLE);
         self.looked = goes_on.then_some(now);
@@ -94,12 +114,13 @@ impl Sight {
 
 /// Since when this window, which is in sight now, has been so.
 pub(crate) fn since(window: i64) -> Moment {
-    let (now, mut sight) = (clock::now(), lock(&SIGHT));
+    let (now, awake, mut sight) = (clock::now(), clock::uptime(), lock(&SIGHT));
     if sight.looked.is_none() {
-        (sight.windows, sight.tabs, sight.looked) = (Vec::new(), Vec::new(), Some(now));
+        (sight.windows, sight.tabs) = (Vec::new(), Vec::new());
+        (sight.looked, sight.awake) = (Some(now), awake);
         std::thread::spawn(|| {
             let looks = || {
-                let began = clock::now();
+                let began = (clock::now(), clock::uptime());
                 (pool(Screen::now), began)
             };
             loop {
@@ -107,21 +128,22 @@ pub(crate) fn since(window: i64) -> Moment {
                 let tabs = lock(&SIGHT).tabs.clone();
                 // Side by side: a browser that doesn't answer mustn't cost another one its time.
                 std::thread::scope(|all| {
-                    for (window, tab) in tabs.into_iter().filter_map(|(w, tab, _)| Some((w, tab?))) {
+                    for (window, tab, _) in tabs {
+                        let Shown::Tab(tab) = tab else { continue };
                         all.spawn(move || {
                             let shown = pool(|| is_shown(&tab));
                             lock(&SIGHT).heard(window, &tab, shown, clock::now());
                         });
                     }
                 });
-                let (screen, now) = looks();
-                if !lock(&SIGHT).looks(now, |window| screen.why(window).is_none()) {
+                let (screen, (now, awake)) = looks();
+                if !lock(&SIGHT).looks(now, awake, |window| screen.why(window).is_none()) {
                     return;
                 }
             }
         });
     }
-    sight.since(window, now)
+    sight.since(window, now, awake)
 }
 
 /// It was seen not to be, between two looks.
@@ -129,9 +151,9 @@ pub(crate) fn broke(window: i64) {
     lock(&SIGHT).broke(window);
 }
 
-/// A read found that the window shows this tab, or has none.
-pub(crate) fn shows(window: i64, tab: Option<El>) {
-    lock(&SIGHT).shows(window, tab, clock::now());
+/// A read found that the window shows this.
+pub(crate) fn shows(window: i64, shown: Shown) {
+    lock(&SIGHT).shows(window, shown, clock::now());
 }
 
 /// By the same two answers as a read goes by. Nothing if the browser doesn't say.

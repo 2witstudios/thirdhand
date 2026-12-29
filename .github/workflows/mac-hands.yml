@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 70
+    timeout-minutes: 80
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -76,6 +76,16 @@ jobs:
         timeout-minutes: 22
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh undrawn
+      # Else nobody could say that it is the wait that helps.
+      - name: Without the 3 seconds the same goes wrong
+        if: "!cancelled()"
+        timeout-minutes: 10
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_PLANTED: 1 }
+        run: |
+          trap 'git checkout -- crates/mac/src/sight.rs' EXIT
+          sed -i '' 's/^pub(crate) const LONG: Duration = .*/pub(crate) const LONG: Duration = Duration::ZERO;/' crates/mac/src/sight.rs
+          if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+          crates/mac/tests/hosted.sh undrawn
       # Nothing unlocks it again, so no test that opens a window can come after it.
       - name: A locked Mac is named as such
         if: "!cancelled()"

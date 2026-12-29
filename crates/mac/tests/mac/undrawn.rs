@@ -8,14 +8,14 @@
 #[allow(dead_code)]
 mod form;
 mod raw;
+mod shop;
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
@@ -24,29 +24,9 @@ use engine::{COVERED, Call, Engine, Limits, MINIMISED, Outcome};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
+use shop::{SLOW, mark, number, pause, said, serve};
 
-const PAGE: &str = "<!doctype html><title>Shop</title><button id=b>Buy 100</button><script>
-let n = 100, slow = 0;
-const say = what => fetch('/said ' + what);
-document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) {
-    slow = +await (await fetch('/slow')).text();
-    n++; b.textContent = 'Buy ' + n; say('changed ' + n);
-  } else {
-    say('seen');
-    const end = performance.now() + slow;
-    while (performance.now() < end);
-    say('free');
-  }
-});
-b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
-</script>";
 const ROUNDS: usize = 20;
-
-/// What the page said, in order.
-static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// For how long its script is busy once it is seen again, in ms.
-static SLOW: AtomicU64 = AtomicU64::new(0);
 
 /// Nobody is there to answer.
 struct Nobody;
@@ -75,8 +55,11 @@ pub(crate) fn main() {
         let folder = std::env::temp_dir().join(format!("thirdhand-undrawn-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let port = serve();
-        let failed = ["Safari", "Google Chrome"].into_iter().filter(|browser| {
-            let ok = catch_unwind(AssertUnwindSafe(|| tries(browser, &folder, port))).is_ok();
+        // Run once more with the 3 seconds taken out of the hands (`mac-hands.yml`): then the same rounds have to go wrong.
+        let planted = std::env::var("THIRDHAND_PLANTED").is_ok();
+        let browsers = if planted { &["Google Chrome"][..] } else { &["Safari", "Google Chrome"] };
+        let failed = browsers.iter().filter(|browser| {
+            let ok = catch_unwind(AssertUnwindSafe(|| tries(browser, &folder, port, planted))).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
@@ -85,73 +68,26 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
-fn serve() -> u16 {
-    let at = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = at.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for mut to in at.incoming().flatten() {
-            std::thread::spawn(move || {
-                let mut asked = String::new();
-                let _ = BufReader::new(&to).read_line(&mut asked);
-                if let Some((_, what)) = asked.split_once("/said%20") {
-                    let what = what.split(" HTTP").next().unwrap_or_default().replace("%20", " ");
-                    SAID.lock().unwrap().push(what);
-                }
-                let slow = SLOW.load(SeqCst).to_string();
-                let text = match () {
-                    () if asked.contains("/slow") => slow.as_str(),
-                    () if asked.contains("/other") => "<!doctype html><title>Other</title>",
-                    () => PAGE,
-                };
-                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-                let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
-            });
-        }
-    });
-    port
-}
-
-fn pause(ms: u64) {
-    std::thread::park_timeout(Duration::from_millis(ms));
-}
-
-/// What it said last that begins like this, from this many on.
-fn said(from: usize, start: &str, most: u64) -> Option<String> {
-    let end = clock::now() + Duration::from_millis(most);
-    loop {
-        let all = SAID.lock().unwrap();
-        if let Some(line) = all[from..].iter().rfind(|l| l.starts_with(start)) {
-            return Some(line.clone());
-        }
-        drop(all);
-        if clock::now() >= end {
-            return None;
-        }
-        pause(5);
-    }
-}
-
-fn mark() -> usize {
-    SAID.lock().unwrap().len()
-}
-
-fn number(line: &str) -> u64 {
-    line.split(' ').nth(1).unwrap().parse().unwrap()
-}
-
 struct Trial {
     browser: &'static str,
     engine: Engine,
     pid: i32,
     folder: std::path::PathBuf,
+    /// Whether the hands don't wait, so that rounds have to go wrong, and how many did in this row.
+    planted: bool,
+    wrong: Cell<usize>,
+    rounds: usize,
+    /// What was said before is another browser's.
+    began: usize,
 }
 
-fn tries(browser: &'static str, folder: &Path, port: u16) {
+fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     let cover = folder.join("cover");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/cover.swift");
     let built = Command::new("swiftc").args(["-swift-version", "5", source, "-o"]).arg(&cover).status();
     assert!(built.unwrap().success());
     form::bundle(folder, &cover, "Cover");
+    let began = mark();
     let mut open = Command::new("open");
     open.args(["-a", browser]);
     let profile = format!("--user-data-dir={}", folder.join("profile").display());
@@ -169,15 +105,31 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
         };
         all.lines().find(its)?.split_whitespace().next()?.parse().ok()
     });
-    let t = Trial { browser, engine, pid, folder: folder.to_owned() };
+    let t = Trial {
+        browser,
+        engine,
+        pid,
+        folder: folder.to_owned(),
+        planted,
+        wrong: Cell::new(0),
+        rounds: if planted { ROUNDS / 2 } else { ROUNDS },
+        began,
+    };
     t.until("\"Buy 100\"");
-    t.steadily();
+    if !planted {
+        t.steadily();
+        t.covered();
+    }
     if browser != "Safari" {
-        t.refused();
+        if !planted {
+            t.refused();
+        }
         t.returns();
         t.turns(&profile, port);
     }
     let _ = Command::new("kill").arg(pid.to_string()).status();
+    // Its page may still say something as it goes.
+    pause(2000);
 }
 
 impl Trial {
@@ -199,7 +151,7 @@ impl Trial {
 
     /// The page as it says that it is now.
     fn now(&self) -> u64 {
-        said(0, "changed ", 0).map_or(100, |l| number(&l))
+        said(self.began, "changed ", 0).map_or(100, |l| number(&l))
     }
 
     fn covers(&self) {
@@ -240,6 +192,22 @@ impl Trial {
         assert!(blind.failed && blind.text.contains("`front`"), "the way on isn't named: {}", blind.text);
     }
 
+    /// Nothing is asked of the page, which may not notice.
+    fn covered(&self) {
+        self.covers();
+        pause(1500);
+        self.hidden(COVERED);
+        self.uncovers();
+        self.until(&format!("\"Buy {}\"", self.now()));
+    }
+
+    /// How a row came out: none wrong, and some if nobody waited.
+    fn row(&self, what: &str) {
+        let wrong = self.wrong.take();
+        println!("       {what}: {wrong} wrong presses, with the wait taken out: {}", self.planted);
+        assert!(if self.planted { wrong >= 2 } else { wrong == 0 }, "{what}: {wrong} wrong");
+    }
+
     fn refused(&self) {
         let from = mark();
         self.covers();
@@ -260,7 +228,7 @@ impl Trial {
             step.text.contains("so one of them was put back."),
             "it isn't told that a window left the Dock"
         );
-        assert!(!said(0, "pressed ", 0).unwrap().ends_with(" 100"));
+        assert!(!said(self.began, "pressed ", 0).unwrap().ends_with(" 100"));
     }
 
     /// Covered, then `front`, then a press, of the button as it was and of what it is now. And the same without waiting, which has to go wrong.
@@ -269,7 +237,7 @@ impl Trial {
         for slow in [500, 2000] {
             SLOW.store(slow, SeqCst);
             let (mut right, mut kept, mut longest) = (0, 0, Duration::ZERO);
-            for n in 0..ROUNDS {
+            for n in 0..self.rounds {
                 let (from, was) = (mark(), self.now());
                 self.covers();
                 let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
@@ -299,9 +267,17 @@ impl Trial {
                 "       busy {slow}: {right} right presses, {kept} times none, {} wrong so far, the longest {longest:?}",
                 wrong.len()
             );
-            assert!(right == ROUNDS / 2 && kept == ROUNDS / 2, "a way that should work didn't");
+            assert!(
+                self.planted || right == ROUNDS / 2 && kept == ROUNDS / 2,
+                "a way that should work didn't: {}",
+                wrong.join("\n")
+            );
         }
-        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        self.wrong.set(wrong.len());
+        self.row("covered, then the front");
+        if self.planted {
+            return;
+        }
         self.at_once("windows", &|| self.covers(), &|| self.uncovers());
     }
 
@@ -319,7 +295,7 @@ impl Trial {
         let mut open = Command::new("open");
         open.args(["-a", self.browser, "-n", "--args", profile, &format!("http://127.0.0.1:{port}/other")]);
         assert!(open.status().unwrap().success());
-        for n in 0..2 * ROUNDS {
+        for n in 0..2 * self.rounds {
             let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
             let old = n % 2 == 0;
             let want = if old { was } else { number(&changed) };
@@ -329,11 +305,12 @@ impl Trial {
             let out = self.act(&json!([click(&to), click(&format!("Buy {want}"))]));
             self.held(from, "another tab", (n, want), &changed, &out);
             // What it is busy for next is asked as it is hidden.
-            SLOW.store(if n + 1 < ROUNDS { 500 } else { 2000 }, SeqCst);
+            SLOW.store(if n + 1 < self.rounds { 500 } else { 2000 }, SeqCst);
             from = mark();
             assert!(!self.act(&json!([click(&self.tab("Other"))])).failed);
         }
         said(from, "changed ", 10_000).expect("the page wasn't hidden");
+        self.row("another tab");
         self.leaves();
     }
 
@@ -343,8 +320,8 @@ impl Trial {
         let (shop, other) = (tab("Shop"), tab("Other"));
         raw::press(&shop);
         self.until(&format!("\"Buy {}\"", self.now()));
-        for n in 0..ROUNDS {
-            SLOW.store(if n < ROUNDS / 2 { 500 } else { 2000 }, SeqCst);
+        for n in 0..self.rounds {
+            SLOW.store(if n < self.rounds / 2 { 500 } else { 2000 }, SeqCst);
             let (was, from) = (self.now(), mark());
             raw::press(&other);
             let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
@@ -355,6 +332,10 @@ impl Trial {
             let out = self.act(&json!([{"do": "click", "target": format!("Buy {want}")}]));
             self.held(from, "left and came back", (n, want), &changed, &out);
         }
+        self.row("left and came back");
+        if self.planted {
+            return;
+        }
         self.at_once("tabs", &|| raw::press(&other), &|| raw::press(&shop));
     }
 
@@ -364,7 +345,10 @@ impl Trial {
         println!("       {what}, {n}, wanted {want}, is {changed}: heard {heard:?}");
         assert!(said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
         let right = (number(changed) == want).then(|| format!("pressed {want} {want}"));
-        assert_eq!(heard, right, "{}", out.text);
+        if heard.is_some() && heard != right {
+            self.wrong.set(self.wrong.get() + 1);
+        }
+        assert!(self.planted || heard == right, "{heard:?}: {}", out.text);
     }
 
     /// As a program does it that doesn't wait: what stands on the button is read as soon as the page is seen again, and that is pressed.

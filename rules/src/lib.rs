@@ -95,7 +95,7 @@ const APART: [(&[&str], usize); 8] = [
     // file or put it into the Trash, so what is known goes there and nothing else, looked at right before each.
     // 33 of them for such a window over another sheet, and for a cursor in one that the app doesn't tell of.
     // 17 are for keyboards with other letters while cmd is held: cmd+K was judged, and the app heard cmd+V.
-    (&["crates/mac/"], 8_627),
+    (&["crates/mac/"], 8_663),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

@@ -11,7 +11,8 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 use crate::act::No;
 use crate::ax::{El, Lost};
-use crate::{clock, quirks, sight, windows};
+use crate::sight::{self, Shown};
+use crate::{clock, quirks, windows};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
@@ -102,12 +103,26 @@ impl Drawn {
             let why = root.map_or(Some(UNKNOWN), |at| {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
             });
-            match (why, root) {
-                (None, Some(at)) if el(page.id).is_some_and(|page| is_tried(page, in_safari, until)) => {
+            let page =
+                if why.is_none() { el(page.id).and_then(|c| tried_page(c, in_safari, until)) } else { None };
+            match (page, root) {
+                (Some(page), Some(at)) => {
                     let root = &roots[at];
                     let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
                     if let Some(number) = root.window() {
-                        sight::shows(number, tab.and_then(|tab| el(tab.id)));
+                        let told = match tab.and_then(|tab| el(tab.id)) {
+                            Some(tab) => Shown::Tab(tab),
+                            // Safari shows none if there is only one, unless its bar is out of sight.
+                            None if in_safari
+                                && root
+                                    .get("AXFullScreen", until)
+                                    .is_ok_and(|is| is.flag() == Some(false)) =>
+                            {
+                                Shown::One
+                            }
+                            None => Shown::Page(page),
+                        };
+                        sight::shows(number, told);
                     }
                     if !is_young(root, self.began) {
                         self.told.push((root.clone(), since(root), window.iter().map(|c| c.id).collect()));
@@ -150,8 +165,8 @@ impl Drawn {
     }
 }
 
-/// The same of the page that this is in, going up to it. Not if it doesn't answer.
-fn is_tried(inside: El, in_safari: bool, until: Moment) -> bool {
+/// The page that this is in, going up to it, if pages of its engine were tried. Not if it doesn't answer.
+fn tried_page(inside: El, in_safari: bool, until: Moment) -> Option<El> {
     let up = |el: &El| el.get("AXParent", until).ok()?.element();
     let is_page = |el: &El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
     let has = |page: &El, mark| match page.get(mark, until) {
@@ -159,9 +174,8 @@ fn is_tried(inside: El, in_safari: bool, until: Moment) -> bool {
         Err(Lost::Nothing) => Some(false),
         Err(_) => None,
     };
-    let page = std::iter::successors(Some(inside), up).take(quirks::DEEP).find(is_page);
-    let marks = page.and_then(|page| Some((has(&page, CHROMIUM)?, has(&page, WEBKIT)?)));
-    marks.is_some_and(|(chromium, webkit)| tried(chromium, webkit, in_safari))
+    let page = std::iter::successors(Some(inside), up).take(quirks::DEEP).find(is_page)?;
+    tried(has(&page, CHROMIUM)?, has(&page, WEBKIT)?, in_safari).then_some(page)
 }
 
 /// Since when this window, which can be seen, has been in sight without a break.

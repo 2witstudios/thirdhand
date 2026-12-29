@@ -254,11 +254,11 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   scripts that were tried, of 2 s at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the
   engine asks again, so the person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
-    window covered or minimised, the display off, the Mac locked, another tab. Chrome goes on drawing until it has been covered for 1 s, by
+    window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
     its source. A screen saver counts as a window over all of the screen, and that isn't measured.
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
-    still selected. A window that shows no tabs can't be asked, as in full screen without its bar: a page that was left and came back there
-    isn't noticed.
+    still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
+    a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
 - **Not mended by this:** a script that is busy for longer than 3 seconds after the page is back. The page can still be old then, and nothing
   says so. Nor is a frame of another website that is scrolled out of view, which by Chromium's source sends no changes until it is near the
   view again.
