@@ -260,7 +260,7 @@ fn the_same_key_twice_refuses_the_call() {
     assert!(desk.record().is_empty());
 }
 
-/// Our own window has a third button only where the question says so.
+/// Our own window has a third button only where the question says so, and tells of it only if it has that button.
 #[test]
 fn the_window_says_how_long_a_yes_holds() {
     let desk = form();
@@ -273,7 +273,15 @@ fn the_window_says_how_long_a_yes_holds() {
     let (button, words) = longer.unwrap();
     assert_eq!(button, "Allow until it closes");
     has(words, "at most 12 hours");
-    has(&server::words(&asked[0]), words);
+    has(&server::words(&asked[0], true), words);
+    let mut question = asked[0].clone();
+    for until_closed in [true, false] {
+        question.until_closed = until_closed;
+        let (button, line) = server::longer(&question).unwrap();
+        let [with, without] = [true, false].map(|has| server::words(&question, has));
+        assert_eq!(with, format!("{without}\n{line}"));
+        assert!(!without.contains(button) && !without.contains("12 hours"), "{without}");
+    }
     assert_eq!(once, None);
 }
 
@@ -329,7 +337,7 @@ fn what_gives_way_to_a_long_path_is_never_the_path_or_the_website() {
         if result["resultType"] != "input_required" {
             let at_the_computer = desk.person.asked.lock().unwrap().clone();
             let [question] = &at_the_computer[..] else { panic!("{length}: {at_the_computer:?}, {result}") };
-            has(&server::words(question), &says);
+            has(&server::words(question, true), &says);
             seen.push("the computer");
             continue;
         }

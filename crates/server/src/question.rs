@@ -48,13 +48,13 @@ fn step(question: &Question) -> (String, String) {
     (deed, flat(along.trim_start_matches(['.', ' '])))
 }
 
-/// What it says below that, each thing on a line of its own: what is done, why that is asked, and what goes along.
-pub fn words(question: &Question) -> String {
-    lines(question, "Asked by", true).join("\n")
+/// What it says below that, line by line: the deed, why it is asked, what goes along, and [`longer`] if the window has it.
+pub fn words(question: &Question, has_longer: bool) -> String {
+    lines(question, "Asked by", has_longer).join("\n")
 }
 
-/// These lines, the agent's name after `by`. The last may be about [`longer`].
-pub(crate) fn lines(question: &Question, by: &str, tells_longer: bool) -> Vec<String> {
+/// These lines, the agent's name after `by`.
+pub(crate) fn lines(question: &Question, by: &str, has_longer: bool) -> Vec<String> {
     let Question { window, caller, .. } = question;
     let (deed, along) = step(question);
     let mut room = SHOWN;
@@ -69,7 +69,7 @@ pub(crate) fn lines(question: &Question, by: &str, tells_longer: bool) -> Vec<St
     let mut lines: Vec<String> = [Some(deed), reason(question), along].into_iter().flatten().collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("{by}: {}", flat(caller))));
-    lines.extend(longer(question).filter(|_| tells_longer).map(|(_, words)| words.to_owned()));
+    lines.extend(longer(question).filter(|_| has_longer).map(|(_, words)| words.to_owned()));
     lines
 }
 
