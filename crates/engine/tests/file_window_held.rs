@@ -38,7 +38,7 @@ fn form() -> Desk {
         app.widgets.push(widget);
     }
     let disk = vec![(TAXES.to_owned(), TAXES.to_owned())];
-    app.opens = Some(Opens { by: (8, 9), disk, page: Some(Place::page(PAGE, None)) });
+    app.opens = Some(Opens { by: (8, 9), disk, page: Some(Place::page(PAGE, None)), ..Opens::default() });
     drop(world);
     desk
 }
@@ -85,4 +85,109 @@ fn a_long_name_takes_nothing_from_public() {
         assert_eq!(save.risk, Risk::Publish);
         assert!(save.what.contains("“Public”") && save.what.contains("long name"), "{length}: {}", save.what);
     }
+}
+
+/// The same in a dialog of the page that has a button to refuse. What is chosen there waits for "Save".
+fn dialog() -> Desk {
+    let desk = form();
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    (3..7).for_each(|id| app.nth(id).unwrap().control.depth = 2);
+    app.nth(4).unwrap().control.label = "Store release".into();
+    for (at, id, depth, mut widget) in
+        [(6, 12, 2, w(Role::Button, "Cancel")), (2, 11, 1, w(Role::Dialog, "New"))]
+    {
+        (widget.control.id, widget.control.depth) = (Id(1000 + id), depth);
+        app.widgets.insert(at, widget.at(PAGE));
+    }
+    drop(world);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk
+}
+
+/// A page can publish as soon as it has the file, so the question for that is the one that has it all.
+#[test]
+fn a_file_asks_about_what_nobody_was_asked_about() {
+    let (release, open) = (("click", "Store release", ""), ("click", "Open", ""));
+    let always = asked(&dialog(), &[open])[0].always.clone().expect("one for its folder");
+    let mut desk = dialog();
+    desk.caller.kept.push(always);
+    assert_eq!(asked(&desk, &[open]).len(), 0, "the folder is allowed");
+    let reopened = || (7..11).for_each(|id| desk.fake.world().apps[0].nth(id).unwrap().hidden = false);
+    reopened();
+    let warns = "Everything here is published for everyone to see.";
+    let mut world = desk.fake.world();
+    let mut text = w(Role::Text, "").holds(warns).at(PAGE);
+    text.control.id = Id(1013);
+    world.apps[0].widgets.insert(2, text);
+    drop(world);
+    assert_eq!(asked(&desk, &[release]).len(), 0);
+    let all = asked(&desk, &[open]);
+    let [both] = &all[..] else { panic!("{all:?}") };
+    for says in [TAXES, SITE, warns, "“Store release” on, which may make something public"] {
+        assert!(both.what.contains(says), "{}", both.what);
+    }
+    assert!(both.always.is_none() && both.for_job.is_none(), "{both:?}");
+    // From then on it is as if it had been asked about where it was chosen.
+    reopened();
+    assert_eq!(asked(&desk, &[open]).len(), 0);
+    let all = asked(&desk, &[("click", "Save", "")]);
+    assert!(all.len() == 1 && all[0].what.contains("“Store release”"), "{all:?}");
+}
+
+/// A sum in the path of the file is none, with a choice as without.
+#[test]
+fn a_sum_in_its_path_costs_nothing() {
+    let desk = dialog();
+    let bill = "C:\\made-up\\papers\\bill $500.pdf".to_owned();
+    let mut world = desk.fake.world();
+    world.apps[0].nth(8).unwrap().control.value.clone_from(&bill);
+    world.apps[0].opens.as_mut().unwrap().disk = vec![(bill.clone(), bill)];
+    drop(world);
+    let all = asked(&desk, &[("click", "Store release", ""), ("click", "Open", "")]);
+    let [both] = &all[..] else { panic!("{all:?}") };
+    assert!(both.what.contains("bill $500.pdf") && both.what.contains("“Store release”"), "{both:?}");
+    assert_eq!(both.each_time, Some("it does more than one thing"));
+}
+
+/// Nor is it known whose window it is: then it can be for any page.
+#[test]
+fn also_if_no_page_is_known_to_have_asked() {
+    let desk = dialog();
+    desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
+    let all = asked(&desk, &[("click", "Store release", ""), ("click", "Open", "")]);
+    // First whether it may be on a page that nobody knows.
+    let [_, both] = &all[..] else { panic!("{all:?}") };
+    assert!(both.what.contains(TAXES) && both.what.contains("“Store release” on, which"), "{both:?}");
+    // Nor which file.
+    let desk = dialog();
+    let mut world = desk.fake.world();
+    world.apps[0].opens.as_mut().unwrap().page = None;
+    world.apps[0].nth(8).unwrap().control.value = "notes.txt".into();
+    drop(world);
+    let all = asked(&desk, &[("click", "Store release", ""), ("click", "Open", "")]);
+    let told =
+        |q: &Question| q.what.contains("can't be told") && q.what.contains("“Store release” on, which");
+    assert!(all.iter().any(told), "{all:?}");
+}
+
+/// The window can be for a page behind the one with the cursor, and a key that nobody can tell goes to it.
+#[test]
+fn also_by_a_key_while_the_cursor_is_on_another_page() {
+    let desk = dialog();
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.opens.as_mut().unwrap().page = None;
+    let mut field = w(Role::Field, "Search").at("https://other.example.com/");
+    field.control.id = Id(1014);
+    app.widgets.push(field);
+    drop(world);
+    asked(&desk, &[("click", "Store release", "")]);
+    desk.fake.world().apps[0].focus = Some(Id(1014));
+    let all = asked(&desk, &[("press", "alt+o", "")]);
+    let told = |q: &Question| {
+        q.what.contains("can give the website a file")
+            && q.what.contains("until now: “Store release” on, which")
+    };
+    assert!(all.iter().any(told), "{all:?}");
 }

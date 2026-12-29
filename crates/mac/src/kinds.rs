@@ -12,6 +12,8 @@ const OFF_LIMITS: &[&str] = &[
     // The windows that ask the person for leave, thirdhand's own included.
     "com.apple.usernotificationcenter",
     "com.apple.loginwindow",
+    // It shows other apps' windows for files. There its button would open a file for a website, and nobody would know for which.
+    "com.apple.appkit.xpc",
     "com.apple.coreservices.uiagent",
     "com.apple.coreservicesuiagent",
     "com.apple.localauthentication",
@@ -154,24 +156,5 @@ pub(crate) fn installed(path: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_app_is_known_by_the_beginning_of_its_name() {
-        assert_eq!(of("com.apple.Terminal"), Kind::OffLimits);
-        assert_eq!(of("com.jetbrains.intellij.ce"), Kind::OffLimits);
-        assert_eq!(of("com.google.Chrome.beta"), Kind::Browser);
-        assert_eq!(of("com.apple.mail"), Kind::Messenger);
-        assert_eq!(of("com.apple.finder"), Kind::Files);
-        assert_eq!(of("com.apple.TextEdit"), Kind::Ordinary);
-        assert_eq!(of(""), Kind::Unknown);
-    }
-
-    #[test]
-    fn only_installed_apps_count_as_installed() {
-        assert!(installed(Path::new("/System/Applications/TextEdit.app")));
-        assert!(!installed(Path::new("/System/Applications/../../tmp")));
-        assert!(!installed(Path::new("/Applications/no such app.app")));
-    }
-}
+#[path = "../tests/unit/kinds.rs"]
+mod tests;

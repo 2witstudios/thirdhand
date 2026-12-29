@@ -2,6 +2,7 @@
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
 
 pub mod asking;
+pub mod mute;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, PipeWriter, Write, pipe};
@@ -61,6 +62,9 @@ impl Hands for Paced {
     }
     fn person(&self) -> hands::Person {
         self.0.person()
+    }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.awaits(app, page);
     }
     fn give_back(&self) {
         self.0.give_back();

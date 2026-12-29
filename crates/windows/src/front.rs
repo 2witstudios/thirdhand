@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
@@ -10,20 +11,23 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
+use crate::choice::{self, Lent, put_back};
 use crate::desk::{self, at};
 use crate::{clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
     /// Who is in front, by the system's reports. The rules are the engine's.
-    record: FrontRecord,
+    pub(crate) record: FrontRecord,
     /// The window last in front that nobody of ours put there.
     last: isize,
     /// The app in front, and until when each other one was.
     pub(crate) now: u32,
     pub(crate) until: HashMap<u32, u64>,
     /// How often an app was sent back or lent the front so far.
-    turns: u64,
+    pub(crate) turns: u64,
+    /// What the person did while an app was lent the front, or just after.
+    pub(crate) lent: Lent,
     /// Apps something was done in, by whose permit, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
@@ -59,8 +63,9 @@ pub(crate) fn theirs() -> Option<isize> {
 
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
-fn ask_for(window: isize) {
+pub(crate) fn ask_for(window: isize) {
     held::let_go();
+    let before = desk::front();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -68,7 +73,11 @@ fn ask_for(window: isize) {
         }
         let _ = SetForegroundWindow(at(window));
     }
-    let Some(front) = desk::front().filter(|f| *f != window) else { return };
+    // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
+    let same = |f: isize| {
+        before.is_none_or(|b| b == f || desk::app_of(b) == desk::app_of(f) && !desk::is_launcher(f))
+    };
+    let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else { return };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
     } else {
@@ -89,7 +98,7 @@ fn join_for(window: isize, front: isize) {
 }
 
 /// Brings a window forward, and sees that it came.
-fn to_front(window: isize) -> bool {
+pub(crate) fn to_front(window: isize) -> bool {
     if is_front(window) {
         return true;
     }
@@ -158,8 +167,10 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
+    order::lent(pid, window);
     state(|s| {
         s.turns += 1;
+        s.lent = Lent::to(pid);
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
@@ -187,54 +198,10 @@ pub(crate) fn give_back() {
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         clock::trace("the front: given back");
         put_back(window, false);
+        order::given_back();
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
-}
-
-/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
-fn put_back(window: isize, sees: bool) {
-    // The start menu may be just coming up, and then nothing is in front.
-    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    if desk::choosing() || desk::in_a_launcher() || opening() {
-        let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after_the_choice(window, turn)));
-    } else if sees {
-        to_front(window);
-    } else {
-        ask_for(window);
-    }
-}
-
-/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
-/// the front while the list is up closes it, and they would be back where they were. If they choose the app
-/// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
-/// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
-/// lent app is theirs only if they clicked in it: they may have closed what they opened with a click, too.
-fn after_the_choice(window: isize, turn: u64) {
-    let (lent, mut listed) = (state(|s| s.record.front().app), false);
-    let mut shown = None;
-    let ours = || state(|s| s.turns) == turn;
-    // Between the list and what they chose, the app before can be there once more.
-    while ours()
-        && (desk::choosing()
-            || desk::in_a_launcher()
-            || desk::front().is_none()
-            || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN))
-    {
-        if desk::listed() || desk::in_a_launcher() {
-            (listed, shown) = (listed || desk::listed(), Some(clock::now()));
-        }
-        std::thread::park_timeout(quirks::UNANNOUNCED);
-    }
-    let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
-    let Some(app) = there.filter(|_| ours()) else { return };
-    if listed && !ears::escaped() || ears::clicked_last(app) {
-        // Read as if for the first time: whoever is there is the person's.
-        missed();
-    } else {
-        ask_for(window);
-    }
 }
 
 /// Sees that a window that was just put back on the screen stays behind. Its app may bring it forward a
@@ -271,9 +238,20 @@ fn came(window: isize, when: Moment) -> bool {
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
+        state(|s| s.lent.opened(window, when));
         return true;
     }
-    let called = ears::since_called();
+    if state(|s| s.lent.came(pid)) {
+        choice::read(pid);
+        return true;
+    }
+    let (when, called) = match state(|s| s.lent.chosen(pid)) {
+        // It goes by what was seen: a report's time can lie 16 ms back, and then their own app would seem to have come later.
+        Some(true) => (clock::now(), Duration::ZERO),
+        // What they left without this app doesn't call it.
+        Some(false) => (when, Duration::MAX),
+        None => (when, ears::since_called()),
+    };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {

@@ -12,6 +12,7 @@ use crate::guard::Case;
 use crate::handing;
 use crate::hands::{Action, App, Moment};
 use crate::held::unseen;
+use crate::list::distinct;
 use crate::money::amounts;
 use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
 use crate::place::Place;
@@ -20,7 +21,7 @@ use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
 use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
 use crate::text::{clip, plainly};
-use crate::view::{Control, Role, View};
+use crate::view::{Control, Id, Role, View};
 
 /// Different each time the engine starts, so nobody can prepare two windows that get the same number.
 static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
@@ -85,17 +86,28 @@ pub(crate) struct Words {
     pub(crate) lacks: Option<&'static str>,
 }
 
+/// Before what was chosen and waited for this question.
+const OPEN: &str = "Chosen before, and not asked about until now:";
+const NEVER_ASKED: &str = "something chosen there goes along";
+
 /// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let Case { app, action, view, .. } = case;
     let on = handing::on(Some(found), places(app, action, view));
     let here: Vec<String> = on.iter().filter_map(Place::told).collect();
+    let part = |(intro, some): (&str, Vec<String>)| {
+        if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
+    };
+    let open = found.open.iter().map(|(_, said)| said.clone()).collect();
     // All there is to say of files that are known. What stands in the window has nothing to do with them.
-    if found.given.as_ref().is_some_and(|g| g.files.is_some()) {
-        let text = format!("{} {}", found.title, here.join(" and "));
-        return Words { first: text.clone(), goes: text.clone(), text, lacks: None };
+    if found.gives_files() {
+        let first = format!("{} {}", found.title, here.join(" and "));
+        let says = found.says.iter().map(|t| quoted(t)).collect();
+        let text = format!("{first}{}{}", part((OPEN, open)), part(("The page says", says)));
+        return Words { first, goes: text.clone(), text, lacks: found.open.first().map(|_| NEVER_ASKED) };
     }
+    let told = |id: Id| found.open.iter().any(|(open, _)| *open == id);
     let around = draws_on(case, found);
     let Draft { under, sums, whom, names, set, mut untold, unread, secrets } =
         Draft::of(app, action, view, around, found);
@@ -146,7 +158,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         !deed || told
     };
     let along = |selected: bool, most| {
-        set.iter().filter(|c| c.selected == selected).filter_map(|c| along_to(c, most)).collect::<Vec<_>>()
+        let set = set.iter().filter(|c| c.selected == selected && !told(c.id));
+        set.filter_map(|c| along_to(c, most)).collect::<Vec<_>>()
     };
     let most = if long(&along(true, LONG)) + long(&along(false, LONG)) <= FITS { LONG } else { SHORT };
     let mut room = FITS;
@@ -174,13 +187,11 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         let files_too = "Files shown there, which may go along:";
         vec![("With", set), ("Selected:", chosen), (files_too, files), ("Also in the window:", names)]
     };
-    let away = unseen(case).into_iter().map(str::to_owned).collect();
+    let away = distinct(unseen(case).filter(|h| !told(h.c.id)).map(|h| h.said.clone()));
     // These can be anything, so they are never only counted.
     along.extend([("Filled in before and out of sight now:", away), ("Couldn't be read:", secrets)]);
-    let part = |(intro, some): (&str, Vec<String>)| {
-        if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
-    };
     let says = part((who, says));
+    let open = part((OPEN, open));
     let mut goes: String = along.into_iter().map(part).collect();
     for (is, why) in [
         (unread, ". Beside it is something that couldn't be read"),
@@ -195,10 +206,10 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         look = ": look there before you say yes";
     }
     let first = done + &to;
-    let text = format!("{first}{says}{goes}{look}");
+    let text = format!("{first}{open}{says}{goes}{look}");
     whole &= untold == 0 && !view.partial() && on != Cursor::Unseen && !text.contains(SHORTENED);
     // In a receipt nothing stands before it.
-    let goes = to + &goes;
+    let goes = to + &open + &goes;
     let goes = goes.trim_start_matches([',', '.', ' ']);
     let goes = goes.strip_prefix("With ").or_else(|| goes.strip_prefix("On the screen: ")).unwrap_or(goes);
     let lacks = match () {
@@ -260,7 +271,13 @@ impl Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.partial(), unseen(case)).hash(&mut all);
+        // To look around is for the window, whatever it shows by now.
+        if let ([Risk::Look], Some((w, _))) = (&found.risks[..], handing::around(action, view)) {
+            (app.run, &app.key, action.control().map(|c| c.id), w.open, &w.page).hash(&mut all);
+            return Exactly { all: all.finish(), clocks, at: *at };
+        }
+        (app.run, &app.key, &found.risks, &found.title, view.partial(), &found.open).hash(&mut all);
+        unseen(case).for_each(|h| h.said.hash(&mut all));
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {
@@ -274,7 +291,10 @@ impl Exactly {
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-        for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {
+        // The question for files that are known tells nothing else, so nothing else that changes makes it another one.
+        let known = found.given.as_ref().is_some_and(|g| g.files.is_some());
+        let around = if known { &[] } else { around };
+        for c in view.controls.iter().filter(|c| !known && c.selected && c.role == Role::Row) {
             (c.id, &c.label).hash(&mut all);
         }
         for c in around {

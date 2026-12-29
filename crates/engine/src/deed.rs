@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::done_on::places;
 use crate::found::Found;
 use crate::handing;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::file;
@@ -17,8 +17,28 @@ use crate::reason::signs_in;
 use crate::risk::{Risk, opens};
 use crate::rules::{Answer, By, LONGEST, Level, OFF, Rule, What, Where};
 use crate::saving::save_button;
-use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
+use crate::table::{Button, Deed, Need, Ruling, Table, sites};
+use crate::text::named;
 use crate::view::{Control, Role, View};
+
+/// What is about to be done, and what the guard may go by.
+#[derive(Debug)]
+pub struct Case<'a> {
+    /// The app.
+    pub app: App,
+    /// What will be done, with the control as the app shows it.
+    pub action: Action,
+    /// The window, as last read.
+    pub view: &'a View,
+    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
+    pub gone: &'a [crate::held::Held],
+    /// Whether the agent itself calls it risky.
+    pub marked: bool,
+    /// Whether what it is done to was there before anything was done in the app for an agent.
+    pub stood: bool,
+    /// The time, for the clocks that a window shows.
+    pub now: Moment,
+}
 
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
@@ -178,7 +198,7 @@ pub(crate) fn offer(
     let (always, for_job) = match need.what {
         None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
         // Whatever is filled in. The other kinds are somebody else's too.
-        Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
+        Some(What::Unclear | What::Keep) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
         Some(_) => (button(&deed.button.exactly), None),
     };
     // Its name is enough, whatever stands around it.
@@ -189,12 +209,15 @@ pub(crate) fn offer(
         ..yes_to(need, None)
     });
     let pays = ruling.open.iter().any(|n| n.what == Some(What::Pay));
+    // That a page keeps it, and that nobody knows what else it does, is one question about one button.
+    let keeps = |n: &Need| n.spot == need.spot && matches!(n.what, Some(What::Keep | What::Unclear));
+    let one = |n: &Need| n == need || need.what == Some(What::Keep) && keeps(n);
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
         _ if confirms => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
-        _ if ruling.open.len() > 1 => Some("it does more than one thing"),
+        _ if !ruling.open.iter().all(one) => Some("it does more than one thing"),
         _ => None,
     };
     let each_time = once.or(match &need.spot {

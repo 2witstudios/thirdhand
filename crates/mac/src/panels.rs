@@ -1,0 +1,283 @@
+//! The system's windows for opening and saving files, and what isn't used in them from here. A file's name takes text, which renames
+//! the file, and so does a menu there; what has the cursor while a name is written needn't say that it is one. So everything is
+//! left alone but what is known, by the names that macOS gives its parts and never by what they are called.
+
+use std::sync::LazyLock;
+
+use engine::chord::{Chord, Stays};
+use engine::hands::Moment;
+use engine::view::{Control, Id, Role};
+
+use crate::act::No;
+use crate::ax::{El, Lost, Names, Value};
+use crate::session::Session;
+
+const WHY: &str = "A window of the system's for files is open. Only its rows, its search field and the buttons that open, save \
+    and cancel are used there, and the name of a file that is being saved: anything else could rename a file or throw it away. \
+    So nothing was done.";
+const NAME: &str = "it is the name of a file, which could be renamed";
+/// Whoever hears it may not know of such a window.
+pub(crate) const NOT_NOW: &str =
+    "it can't be used now, so nothing was sent. Look again, and use what shows there";
+const KEYS: &str =
+    "in a window for files this could do what nobody was asked about. Click its rows and buttons instead";
+
+const OPENS: &str = "open-panel";
+const SAVES: &str = "save-panel";
+/// The two buttons, and the field for the name of a file that is to be saved.
+const BUTTONS: [&str; 2] = ["OKButton", "CancelButton"];
+const SAVED_AS: &str = "saveAsNameTextField";
+const SEARCHES: &str = "AXSearchField";
+/// The field that "Rename" in such a window brings up. It is in a small window of its own, which hangs on nothing and says nothing
+/// of a file (Safari and Chrome on 15 and 26, run 52432080961).
+const RENAMES: &str = "ShrinkToFit Text Field";
+/// What shows files.
+const LISTS: [&str; 4] = ["AXOutline", "AXTable", "AXList", "AXBrowser"];
+const WINDOWS: [&str; 4] = ["AXWindow", "AXSheet", "AXPopover", "AXDrawer"];
+/// An app's window with what stands over it is less high than this.
+const SHEETS: usize = 8;
+/// What is around something in such a window is less than this.
+const DEEP: usize = 40;
+
+/// What is to go to whatever has the cursor.
+#[derive(Clone, Copy)]
+pub(crate) enum Sent {
+    /// The cursor, or a text.
+    Text,
+    /// A key that opens nothing by itself.
+    Key(Stays),
+    /// All else: other keys, and a menu item.
+    Other,
+}
+
+impl Sent {
+    pub(crate) fn by(chord: &Chord) -> Sent {
+        chord.stays().map_or(Sent::Other, Sent::Key)
+    }
+}
+
+/// One thing around the cursor, from the inside out.
+#[derive(Default)]
+struct Around {
+    role: String,
+    subrole: String,
+    id: String,
+    /// Whether such a window hangs on it, or can't say that it doesn't.
+    holds: bool,
+}
+
+fn is_one(id: &str) -> bool {
+    [OPENS, SAVES].contains(&id)
+}
+
+fn ordinary(role: &str, subrole: &str) -> bool {
+    role == "AXWindow" && subrole == "AXStandardWindow"
+}
+
+/// Whether the cursor is in such a window by what is around it, also if the app doesn't tell of one. The field for a name has a window
+/// to itself.
+fn within(all: &[Around], renames: bool) -> bool {
+    renames && all.first().is_some_and(|a| a.id == RENAMES) || all.iter().any(|a| is_one(&a.id))
+}
+
+/// Why this doesn't go to what has all that around it, itself first, while such a window is open.
+fn refused(all: &[Around], sent: Sent) -> Option<&'static str> {
+    // Nobody knows what has the cursor.
+    let Some(first) = all.first() else { return Some(NOT_NOW) };
+    if first.id == RENAMES {
+        return Some(NAME);
+    }
+    let inner = all.iter().position(|a| WINDOWS.contains(&&*a.role));
+    let Some(at) = inner else { return Some(NOT_NOW) };
+    let window = &all[at];
+    if !is_one(&window.id) {
+        // Only an app's ordinary window is known to be no part of it.
+        let hangs = all[..=at].iter().any(|a| a.holds);
+        return (!ordinary(&window.role, &window.subrole) || hangs).then_some(NOT_NOW);
+    }
+    if all[..at].iter().any(|a| matches!(&*a.role, "AXRow" | "AXCell")) {
+        return Some(NAME);
+    }
+    let lists = LISTS.contains(&&*first.role);
+    let searches = first.subrole == SEARCHES;
+    let names = window.id == SAVES && first.id == SAVED_AS;
+    let goes = match sent {
+        // Return there saves, which is asked about like any other key that nobody can tell.
+        _ if names => true,
+        Sent::Text | Sent::Key(Stays::Types) => lists || searches,
+        Sent::Key(Stays::Moves) => lists || searches || first.role == "AXButton",
+        Sent::Key(Stays::Takes) => searches,
+        Sent::Other => false,
+    };
+    (!goes).then_some(KEYS)
+}
+
+/// Whether this goes to what has the cursor, looked at right now. `page` is whether that is in a page.
+pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until: Moment) -> Result<(), No> {
+    static ASKED: LazyLock<Names> =
+        LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier", "AXParent"]));
+    let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
+    let what =
+        |w: &El| about(Some(w.clone()), until).map(|[role, _, id]| (WINDOWS.contains(&&*role), is_one(&id)));
+    let open = there(of(&s.app, "AXWindows"), |w| of(w, "AXChildren"), what)?;
+    let under = below(&open, |w| {
+        let on = w.get("AXParent", until).ok()?.element()?;
+        let [role, subrole, _] = about(Some(on.clone()), until).ok()?;
+        (!role.is_empty()).then(|| (on, role == "AXApplication" || ordinary(&role, &subrole)))
+    });
+    // A page can be deeper than is looked, and says at once which window it is in.
+    let mut at = if page { el.and_then(|el| el.get("AXWindow", until).ok()?.element()) } else { el.cloned() };
+    let mut all: Vec<Around> = Vec::new();
+    while let Some(el) = at {
+        let told = match el.ask(&ASKED, until) {
+            // Where none is open many can't say what they are in.
+            Err(Lost::Gone | Lost::Nothing | Lost::Unclear) if open.is_empty() => break,
+            told => told?,
+        };
+        let [role, subrole, id, parent] = &told[..] else { return Err(No::Hung) };
+        if all.len() == DEEP || told.iter().any(Value::unclear) {
+            if open.is_empty() {
+                break;
+            }
+            return Err(No::Cannot(NOT_NOW));
+        }
+        let [role, subrole, id] = [role, subrole, id].map(Value::text);
+        // One that doesn't say what it hangs on can hang on this.
+        let holds = under.as_ref().is_none_or(|under| under.contains(&el));
+        all.push(Around { role, subrole, id, holds });
+        at = parent.element();
+    }
+    // In Finder the field for a name is anybody's to use.
+    let free = open.is_empty() && !within(&all, !page && !s.is_finder());
+    let why = if free { None } else { refused(&all, sent) };
+    why.map_or(Ok(()), |why| Err(No::Cannot(why)))
+}
+
+/// The same for an item of the menu bar, which works on whatever has the cursor. Many apps can't say what that is, and only where such
+/// a window is open does it matter.
+pub(crate) fn may_choose(s: &Session, until: Moment) -> Result<(), No> {
+    let cursor = s.cursor(until).ok().flatten();
+    may_go(s, cursor.as_ref(), false, Sent::Other, until)
+}
+
+/// Such windows among an app's windows, the sheets on them and the sheets on those: a browser saves a page as a PDF from over the one
+/// that prints. An app that is busy may have one more than it says. `what` is whether it is a window, and whether it is one of these.
+fn there<W>(
+    windows: Result<Vec<W>, Lost>,
+    inside: impl Fn(&W) -> Result<Vec<W>, Lost>,
+    what: impl Fn(&W) -> Result<(bool, bool), Lost>,
+) -> Result<Vec<W>, No> {
+    let known = |lost: &Lost| matches!(lost, Lost::Late | Lost::Refused);
+    let mut left = match windows {
+        Err(Lost::Nothing) => Vec::new(),
+        Err(Lost::Gone | Lost::Unclear) => return Err(No::Changed),
+        all => all?,
+    };
+    let mut found = Vec::new();
+    for _ in 0..SHEETS {
+        let mut next = Vec::new();
+        for w in left {
+            // What closes meanwhile is none.
+            let (window, one) =
+                what(&w).or_else(|lost| if known(&lost) { Err(lost) } else { Ok((false, false)) })?;
+            if window {
+                next.extend(
+                    inside(&w).or_else(|lost| if known(&lost) { Err(lost) } else { Ok(Vec::new()) })?,
+                );
+            }
+            found.extend(one.then_some(w));
+        }
+        if next.is_empty() {
+            return Ok(found);
+        }
+        left = next;
+    }
+    // More of them than anybody opens.
+    Err(No::Cannot(NOT_NOW))
+}
+
+/// All that these windows hang on, or none if one can't say. `on` is what one hangs on, and whether that hangs on nothing more: an
+/// app's ordinary window, or the app.
+fn below<W: Clone>(open: &[W], on: impl Fn(&W) -> Option<(W, bool)>) -> Option<Vec<W>> {
+    let mut found = Vec::new();
+    for w in open {
+        let (mut at, mut left) = (w.clone(), SHEETS);
+        loop {
+            let (next, last) = on(&at)?;
+            found.push(next.clone());
+            if last {
+                break;
+            }
+            left = left.checked_sub(1)?;
+            at = next;
+        }
+    }
+    Some(found)
+}
+
+/// What isn't used of all these, as a read tells them. `about` is its role, its kind and the name it has from macOS.
+pub(crate) fn withheld(
+    controls: &mut [Control],
+    about: impl Fn(&Control) -> Result<[String; 3], Lost>,
+) -> Result<Vec<(Id, &'static str)>, Lost> {
+    let mut found: Vec<Id> = Vec::new();
+    let mut open = false;
+    let mut i = 0;
+    while let Some(c) = controls.get(i) {
+        i += 1;
+        if c.in_page() || !matches!(c.role, Role::Window | Role::Dialog) {
+            continue;
+        }
+        let [_, _, id] = about(c)?;
+        if !is_one(&id) {
+            continue;
+        }
+        open = true;
+        let (saves, depth) = (id == SAVES, c.depth);
+        // Whatever kind of window it is: a file goes to a website from a dialog alone.
+        controls[i - 1].role = Role::Dialog;
+        // A dialog over it asks whether to replace a file, and has buttons alone.
+        let mut over = None;
+        for c in controls[i..].iter().take_while(|o| o.depth > depth) {
+            i += 1;
+            over = over.filter(|depth| c.depth > *depth).or((c.role == Role::Dialog).then_some(c.depth));
+            let known = match c.role {
+                role if !role.acts() => true,
+                Role::Row | Role::Disclosure => true,
+                Role::Popup | Role::Checkbox | Role::Option => saves,
+                Role::Button if over.is_some() => saves,
+                Role::MenuItem | Role::Image => false,
+                _ => {
+                    let [role, subrole, id] = about(c)?;
+                    let named = BUTTONS.contains(&&*id) || saves && id == SAVED_AS;
+                    named || subrole == SEARCHES || LISTS.contains(&&*role)
+                }
+            };
+            found.extend((!known).then_some(c.id));
+        }
+    }
+    // A menu that isn't a control's own, and the field that it brings up.
+    for c in controls.iter().filter(|c| open && !c.in_page()) {
+        if c.role == Role::MenuItem || c.role == Role::Field && about(c)?[2] == RENAMES {
+            found.push(c.id);
+        }
+    }
+    Ok(found.into_iter().map(|id| (id, WHY)).collect())
+}
+
+/// What that asks of a control. One that is gone by now is none that is known.
+pub(crate) fn about(el: Option<El>, until: Moment) -> Result<[String; 3], Lost> {
+    static ASKED: LazyLock<Names> = LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier"]));
+    let told = match el.map(|el| el.ask(&ASKED, until)) {
+        Some(Err(lost @ (Lost::Late | Lost::Refused))) => return Err(lost),
+        Some(Ok(told)) => told,
+        _ => return Ok(Default::default()),
+    };
+    // Rather late than taken for another window than it is.
+    let [role, subrole, id] = &told[..] else { return Err(Lost::Late) };
+    if id.unclear() { Err(Lost::Late) } else { Ok([role, subrole, id].map(Value::text)) }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/panels.rs"]
+mod tests;

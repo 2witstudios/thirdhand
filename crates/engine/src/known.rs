@@ -97,6 +97,20 @@ pub(crate) static SAVES: List = List::new(
     save, save draft, speichern, sichern, guardar, salvar, salva, opslaan, bewaren, spara, gem, lagre, \
     zapisz, kaydet, сохранить, حفظ, 保存, 储存, 儲存, 저장",
 );
+/// The same with what it is that they save.
+pub(crate) static SAVES_CHANGES: List = List::new(
+    "\
+    save changes, änderungen speichern, enregistrer les modifications, gem ændringer, lagre endringer, guardar cambios, salvar alterações, \
+    salva modifiche, wijzigingen opslaan, spara ändringar, zapisz zmiany, değişiklikleri kaydet, сохранить изменения, \
+    保存更改, 儲存變更, 変更を保存, 변경사항 저장",
+);
+/// Buttons that make what is filled in beside them. The French one is Save, and also Record.
+pub(crate) static CREATES: List = List::new(
+    "\
+    create, add, erstellen, anlegen, hinzufügen, créer, ajouter, enregistrer, crear, añadir, criar, adicionar, crea, aggiungi, aanmaken, \
+    toevoegen, skapa, lägg till, opret, tilføj, opprett, legg til, utwórz, dodaj, oluştur, ekle, создать, добавить, إنشاء, \
+    创建, 建立, 添加, 新增, 作成, 追加, 만들기, 추가",
+);
 /// Words of the lists of risky ones that mostly mean something milder.
 pub(crate) static DOUBTFUL: List = List::new(
     "\
@@ -126,10 +140,12 @@ pub(crate) static UNDOES: List = List::new(
 /// The menu for how text looks.
 pub(crate) static FORMATS: List =
     List::new("format, formato, formatar, formatieren, opmaak, biçim, формат, 格式, 서식, フォーマット");
-/// Menus whose items are done to the cursor or to what is selected.
+/// Menus whose items are done to the cursor or to what is selected. Insert is here in each language that Edit is in.
 pub(crate) static TOUCHES: List = List::new(
     "\
-    insert, table, cells, data, arrange, layer, object, image, style, text, selection, sort, services, replace all",
+    insert, einfügen, insertion, insertar, inserir, inserisci, invoegen, infoga, indsæt, sett inn, set inn, wstaw, \
+    ekle, вставка, 插入, 挿入, 삽입, table, cells, data, arrange, layer, object, image, style, text, selection, \
+    sort, services, replace all",
 );
 /// Items that make something new and leave the rest as it is.
 pub(crate) static MAKES: List = List::new("new, new message, new mail, new folder, new window, new tab");
@@ -376,3 +392,7 @@ pub(crate) static UPLOADS: List = List::new(
     bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên, \
     アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ",
 );
+
+#[cfg(test)]
+#[path = "../tests/unit/known.rs"]
+mod tests;

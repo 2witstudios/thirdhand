@@ -37,6 +37,8 @@ pub enum Risk {
     Share,
     /// A website gets a file.
     Upload,
+    /// The agent sees more of the person's files.
+    Look,
     /// It puts a program on the computer, or lets one run.
     Install,
     /// It opens a file, which can run it.
@@ -49,6 +51,8 @@ pub enum Risk {
     Ruled,
     /// The agent says so.
     Marked,
+    /// A website keeps what was filled in there.
+    Keep,
     /// It isn't known to do no harm.
     Unclear,
     /// Its name, a warning or an address couldn't be read. Always with `Unclear`, and after it.
@@ -61,6 +65,7 @@ impl fmt::Display for Risk {
             Risk::Send => "may send something",
             Risk::Share => "may share something",
             Risk::Upload => "hands a file to a website",
+            Risk::Look => "shows the agent the names of your files",
             Risk::Delete => "may delete something",
             Risk::Pay => "costs money",
             Risk::Publish => "may make something public",
@@ -69,6 +74,7 @@ impl fmt::Display for Risk {
             Risk::Go => "opens a website",
             Risk::New => "hasn't been allowed before",
             Risk::Ruled => "is something you want to be asked about",
+            Risk::Keep => "may keep something for others to see",
             Risk::Unclear => "isn't known what this does",
             Risk::Marked => "is risky, the agent says",
             Risk::Unread => "couldn't be read",
@@ -85,8 +91,9 @@ impl Risk {
             Risk::Publish => What::Publish,
             Risk::Send => What::Send,
             Risk::Share => What::Share,
-            Risk::Upload => What::Upload,
+            Risk::Upload | Risk::Look => What::Upload,
             Risk::Install => What::Install,
+            Risk::Keep => What::Keep,
             Risk::Open | Risk::Go | Risk::New | Risk::Ruled => What::Unclear,
             Risk::Marked | Risk::Unclear | Risk::Unread => What::Unclear,
         }
@@ -95,6 +102,9 @@ impl Risk {
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
+    if let Some((window, _)) = handing::around(action, view).filter(|_| !marked) {
+        return Some(handing::looks(window));
+    }
     let things = reach(app, action, view);
     let mut found = distinct(things.iter().filter_map(|thing| {
         // A button that opens files does that also if its name is one that does no harm.
@@ -235,7 +245,14 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     // It is the Save button of this window, whether that is there or not.
     let around = at_cursor(app, view);
     let there = save_button(app, path, view);
-    let none = || Control { role: Role::Button, label: "Save".to_owned(), ..Control::default() };
+    // On a page the key can be for a button that isn't shown, or for no button at all.
+    let page = view.controls.iter().find(|c| app.kind == Kind::Browser && c.in_page());
+    let none = || Control {
+        role: page.map_or(Role::Button, |_| Role::MenuItem),
+        label: "Save".to_owned(),
+        place: page.map(|c| c.place.clone()).unwrap_or_default(),
+        ..Control::default()
+    };
     let button = there.cloned().unwrap_or_else(none);
     let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
     // The same yes is for both.

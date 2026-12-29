@@ -117,7 +117,7 @@ fn rules_that_cannot_be_read_refuse_the_call() {
     assert!(desk.record().is_empty());
 }
 
-/// Any program can write rules for itself. Only from one that speaks for the person are they the person's.
+/// Any program can write rules for itself. What they allow counts only from one that speaks for the person.
 #[test]
 fn an_agent_gives_itself_no_rules() {
     let desk = form();
@@ -128,7 +128,7 @@ fn an_agent_gives_itself_no_rules() {
     let out = c.ask("tools/call", import());
     has(&read(&out).1, NO);
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
-    assert_eq!(out["result"]["_meta"].get(USED), None);
+    assert_eq!(out["result"]["_meta"].get(USED), Some(&json!({})), "neither let it through");
     assert!(desk.record().is_empty());
 }
 
@@ -289,7 +289,12 @@ fn opens(path: &str) -> (common::Desk, Value) {
     window.control.depth = 0;
     let mut app = FakeApp::new(1, "Google Chrome", vec![window, shown, dialog, field, open]);
     app.app.kind = Kind::Browser;
-    app.opens = Some(Opens { by: (4, 5), disk: vec![(path.into(), path.into())], page: Some(page) });
+    app.opens = Some(Opens {
+        by: (4, 5),
+        disk: vec![(path.into(), path.into())],
+        page: Some(page),
+        ..Opens::default()
+    });
     let desk = common::Desk::new(vec![app]);
     let mut c = desk.friend();
     let every = json!([{"id": "a", "app": "*", "answer": "allow"}, {"id": "s", "site": "*", "answer": "allow"},

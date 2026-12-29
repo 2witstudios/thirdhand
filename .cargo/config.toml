@@ -1,0 +1,3 @@
+# Every test program ends after five minutes, or once it holds 2 GB.
+[target.'cfg(unix)']
+runner = "./limit.sh"

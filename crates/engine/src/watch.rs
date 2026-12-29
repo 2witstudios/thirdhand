@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
+use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
@@ -13,10 +14,12 @@ use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
 };
+use crate::place::Place;
 use crate::reach::{blind, cursor};
-use crate::receipt::{Evidence, Reason, Receipt, failed};
+use crate::receipt::{Evidence, Reason, Receipt, failed, unread};
 use crate::record::{Front, Who, Window};
-use crate::view::{Control, Id, View};
+use crate::unfolding::Unfolding;
+use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
 pub(crate) const NOTICE: Duration = Duration::from_millis(20);
@@ -25,10 +28,11 @@ const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
 pub(crate) const GONE: &str = "The app is no longer running.";
-const HANGS: &str = "The app doesn't answer.";
+pub(crate) const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
 const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try again.";
+pub(crate) const DISABLED: &str = "It stayed disabled, even with the app in front.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 
@@ -71,19 +75,9 @@ pub(crate) struct Watch<'a> {
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
-    /// The list that the app was asked to open last, until the step that did it has noted that.
-    pub(crate) opened: Option<Control>,
+    pub(crate) unfolding: Unfolding,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
-}
-
-/// Why there is no answer to what was read.
-fn unread(why: Trouble) -> Receipt {
-    match why {
-        Trouble::Gone => failed(GONE),
-        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
-        _ => failed(HANGS),
-    }
 }
 
 /// Controls whose app may not know what they show.
@@ -98,8 +92,8 @@ impl<'a> Watch<'a> {
         doubts: &'a Doubts,
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
-        let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, opened: None, doubts }
+        let (heard, borrowed, unfolding) = (Heard::default(), RefCell::default(), Unfolding::default());
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, unfolding, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -191,6 +185,11 @@ impl<'a> Watch<'a> {
         if events.iter().any(|e| e.what == What::Quit) { Err(failed(GONE)) } else { Ok(!events.is_empty()) }
     }
 
+    /// This page is to bring a window for files.
+    pub(crate) fn awaits(&self, page: &Place) {
+        self.hands.awaits(&self.app, page);
+    }
+
     /// Spends a permit. The one place in the engine where something is done to an app.
     pub(crate) fn act(&mut self, permit: Permit, before: &Seen) -> Result<Acted, Undone> {
         self.spend(permit, before, self.now() + LONGEST_CALL, HANGS)
@@ -210,10 +209,7 @@ impl<'a> Watch<'a> {
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
         let done = self.hands.act(permit, until);
-        // One that gave no answer may still open it.
-        if let (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) = (&action, &done) {
-            self.opened = Some(of.clone());
-        }
+        self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
@@ -321,6 +317,7 @@ impl Lease<'_, '_> {
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
+            let mut late = TOO_LARGE;
             if puts && (now.focus.is_none() || blind(&cursor(&now))) {
                 // It may take a moment to say, and name its window first. If it doesn't, the cursor is somewhere that can't be told.
                 if soon + takes * 2 + NOTICE < end {
@@ -328,10 +325,11 @@ impl Lease<'_, '_> {
                     continue;
                 }
                 now.recall(Some(Id(u64::MAX)));
+                late = UNTOLD;
             }
             if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
-                    return Err(Undone::Over(failed(TOO_LARGE)));
+                    return Err(Undone::Over(failed(late)));
                 }
                 permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
                 seen = now;
@@ -340,7 +338,7 @@ impl Lease<'_, '_> {
             match self.watch.spend(permit, &seen, end, NO_TIME) {
                 Err(Undone::Needs { permit: unused, .. }) if self.watch.now() < end => permit = unused,
                 Err(Undone::Needs { .. }) => {
-                    return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
+                    return Err(Undone::Over(failed(DISABLED)));
                 }
                 done => return done,
             }

@@ -126,6 +126,8 @@ pub struct FakeApp {
     pub files: Vec<File>,
     /// Its window for opening files.
     pub opens: Option<Opens>,
+    /// What the platform doesn't have used, by its number, and why.
+    pub withheld: Vec<(u64, &'static str)>,
     /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
@@ -241,6 +243,7 @@ impl FakeApp {
             default: None,
             files: Vec::new(),
             opens: None,
+            withheld: Vec::new(),
             cut: false,
             loads: Moment::default(),
             manner: Manner::Promised,

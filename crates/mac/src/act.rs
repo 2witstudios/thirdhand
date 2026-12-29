@@ -9,6 +9,7 @@ use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
+use crate::panels::{self, Sent};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
 use crate::{click, clock, ears, front, keys, menus, popups, quirks, touch, windows};
@@ -21,6 +22,7 @@ pub(crate) enum No {
     Changed,
     Disabled,
     Front,
+    Pause,
     Hung,
     NotAllowed,
     Cannot(&'static str),
@@ -34,6 +36,7 @@ impl No {
             No::Changed => Trouble::Changed,
             No::Disabled => Trouble::Disabled,
             No::Front => Trouble::NeedsFront(permit),
+            No::Pause => Trouble::NeedsPause(permit),
             No::Hung => Trouble::Hung,
             No::NotAllowed => session::trouble(Lost::Refused),
             No::Cannot(why) => Trouble::Cannot(why),
@@ -59,23 +62,36 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
-    match permit.action() {
+    let on = permit.action().control().filter(|c| c.in_page()).and_then(|c| s.kept.el(c.id));
+    s.files.still(permit.action(), on, until)?;
+    let done = match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
+            if !c.in_page() {
+                panels::may_go(s, Some(&el), false, Sent::Other, until)?;
+            }
             perform(s, &el, &["AXOpen"], until)
         }
-        Action::Focus(c) => focus(&s.same(c, until)?, until),
+        Action::Focus(c) => {
+            let el = s.same(c, until)?;
+            takes_text(s, c, &el, until)?;
+            focus(&el, until)
+        }
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
-        Action::Unfold(c) => popups::unfold(s, c, until),
+        Action::Unfold(c) => popups::unfold(s, c, permit.paused(), until),
         Action::Fold(c) => popups::fold(s, c, until),
         Action::Pick { of, option } => popups::pick(s, of, option, until),
         Action::Menu(item) => menus::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
         Action::Front | Action::Start(_) => Err(No::Gone),
+    };
+    if done.is_ok() {
+        s.files.asked.after(permit.action());
     }
+    done
 }
 
 /// Lends the app the front. Whether it has it is for macOS to say. Not if the person did anything since the engine saw that
@@ -93,20 +109,26 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
         windows::forget();
         return Err(No::Changed);
     }
-    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
-    let el = s.same(c, until)?;
+    let el = match s.same(c, until) {
+        Err(No::Disabled) if s.files.opens(c.id) => return Err(No::Front),
+        same => same?,
+    };
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
         Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {
             Err(No::Cannot(OPENS_A_MENU))
         }
         // Pressing one can open it, and only choosing it was judged.
-        Role::Row => {
-            give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
-        }
+        Role::Row => match s.files.select(c.id, &el, until)? {
+            Some(done) => Ok(done),
+            None => {
+                give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
+            }
+        },
         _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }
@@ -137,12 +159,17 @@ pub(crate) fn perform(
     if opened() {
         ears::wait(until.min(clock::now() + quirks::DIALOG), &mut answered);
     }
+    became(done, opened())
+}
+
+/// What is known of it, by what the app answered, and whether a window opened meanwhile.
+fn became(done: Option<Result<(), Lost>>, opened: bool) -> Result<Answer, No> {
     match done {
         Some(Ok(())) => Ok(Answer::Told),
         // It has no such action, so nothing was done.
         Some(Err(Lost::Nothing)) => Err(No::Cannot("it offers no way to do that from behind")),
         // A window opened in the meantime, which another part of the app could have done.
-        None if opened() => Ok(Answer::Shown),
+        None if opened => Ok(Answer::Shown),
         // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
         Some(Err(lost @ Lost::Refused)) => Err(lost.into()),
         Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
@@ -157,6 +184,11 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
     Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
+/// Nothing of a page is a file's name, whatever is open over it.
+fn takes_text(s: &Session, c: &Control, el: &El, until: Moment) -> Result<(), No> {
+    if c.in_page() { Ok(()) } else { panels::may_go(s, Some(el), false, Sent::Text, until) }
+}
+
 fn focus(el: &El, until: Moment) -> Result<Answer, No> {
     give(el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
@@ -166,6 +198,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
+    takes_text(s, c, &el, until)?;
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
@@ -220,3 +253,7 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
     }
     Ok(if known || at == Some(want) { Answer::Shown } else { Answer::Silent })
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/act.rs"]
+mod tests;

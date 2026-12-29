@@ -6,7 +6,7 @@ use engine::hands::{Answer, Menu, MenuItem, Moment};
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
-use crate::{clock, ears, front, keys, quirks};
+use crate::{clock, ears, front, keys, panels, quirks};
 
 /// Asked of every item, in the order of [`Item`].
 const FACTS: [&str; 7] = [
@@ -215,11 +215,13 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         let items = Reader::new(until).under(&s.app, path)?;
         items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)
     };
+    let mut asked = clock::now();
     let mut found = find()?;
     let doubtful = front::lost_by(run).map(|at| at + quirks::MENU_KEPT).filter(|end| clock::now() < *end);
     if let Some(end) = doubtful.filter(|_| found.enabled) {
         // That could be from when its app was in front.
         ears::wait(until.min(end), || None::<()>);
+        asked = clock::now();
         found = find()?;
         // The cursor may have gone there meanwhile.
         if s.in_password(until)? {
@@ -240,23 +242,14 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
+    // One can have come since the look, and what has the cursor counts last of all.
+    s.files.come(until)?;
+    s.files.same(until)?;
+    panels::may_choose(s, until)?;
+    clock::trace(&format!("an item is pressed {:?} after it was asked for", clock::now().since(asked)));
     act::perform(s, &found.el, &["AXPress"], until)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_stand_for_an_item_only_with_all_that_is_held() {
-        let is = |keys: &str, letter: &str, key, held| {
-            stands_for(&Chord::parse(keys).unwrap_or_default(), letter, key, held)
-        };
-        assert!(is("cmd+s", "s", Some(1), 0));
-        assert!(!is("cmd+shift+s", "s", Some(1), 0) && is("cmd+shift+s", "s", Some(1), SHIFT));
-        assert!(!is("s", "s", Some(1), 0) && is("ctrl+s", "s", None, CONTROL | NO_COMMAND));
-        // Keys without a letter are known by their number.
-        assert!(is("cmd+left", "", Some(123), 0) && !is("cmd+left", "", Some(124), 0));
-        assert!(!is("cmd+left", "", None, 0));
-    }
-}
+#[path = "../tests/unit/menus.rs"]
+mod tests;

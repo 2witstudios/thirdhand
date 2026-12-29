@@ -15,7 +15,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
@@ -23,16 +23,17 @@ use windows::Win32::UI::Input::{
     RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG,
+    OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK, RegisterClassW,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT,
+    WNDCLASSW,
 };
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, order, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -58,10 +59,6 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// The app they last clicked in, unless they have pressed a key since.
-    clicked: AtomicU32,
-    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
-    escaped: AtomicBool,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -228,19 +225,9 @@ pub(crate) fn began() -> u64 {
     ears().began.load(SeqCst)
 }
 
-/// Whether an app got the last of what the person did.
-pub(crate) fn clicked_last(pid: u32) -> bool {
-    ears().clicked.load(SeqCst) == pid
-}
-
 /// How long ago the person last did something that can bring an app forward. Typing isn't that.
 pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
-}
-
-/// Whether they left it at that: Escape was the last key.
-pub(crate) fn escaped() -> bool {
-    ears().escaped.load(SeqCst)
 }
 
 /// Whether the person may have chosen a window since then.
@@ -323,6 +310,9 @@ unsafe extern "system" fn heard(
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
     }
+    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_CLOAKED].contains(&event) {
+        claim::hidden(window.0 as isize);
+    }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
     if event == EVENT_OBJECT_REORDER && window == desk::all() {
         return order::reordered();
@@ -349,20 +339,19 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, used::whose(key.VKey, desk::front().map(desk::app_of)));
-                ears().clicked.store(0, SeqCst);
-                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
+                // One for music is for whatever plays.
+                let app = |w: &isize| used::whose(key.VKey, Some(desk::app_of(*w)));
+                touched(switches, desk::front().filter(|w| app(w).is_some()));
+                choice::pressed(VIRTUAL_KEY(key.VKey), u32::from(key.Flags) & RI_KEY_BREAK != 0);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let app = desk::app_of(clicks::under_the_pointer());
-                touched(true, Some(app));
-                ears().clicked.store(app, SeqCst);
-                ears().escaped.store(false, SeqCst);
+                let (spot, window) = clicks::under_the_pointer();
+                touched(true, Some(window));
+                choice::clicked(window, spot);
             }
         }
     }
@@ -371,9 +360,10 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 }
 
 /// While the front changes nobody has it, and what they press can be for any app.
-fn touched(switches: bool, app: Option<u32>) {
+fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
-    used::touched(app, tick());
+    claim::person(window);
+    used::touched(window.map(desk::app_of), tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)

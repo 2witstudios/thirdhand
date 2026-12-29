@@ -11,11 +11,12 @@ use engine::view::{Asked, Control, File, FileWindow, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
+use crate::claim::Facts;
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, boxes, classic, clock, desk, ears, files, order, pages, preview, quirks, uia};
+use crate::{No, apps, boxes, classic, clock, desk, ears, files, focus, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -29,9 +30,6 @@ struct Last {
     heard: u64,
     whole: bool,
 }
-
-/// The focus is on something that isn't told. No control has this number.
-const ELSEWHERE: Id = Id(u64::MAX);
 
 pub(crate) struct Session {
     pub(crate) pid: u32,
@@ -50,10 +48,14 @@ pub(crate) struct Session {
     tables: Option<Tables>,
     lists: Lists,
     last: Option<Last>,
+    /// What the last look told has the cursor, if that is no control.
+    pub(crate) told: Option<Id>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
+    /// Whose window is whose.
+    pub(crate) facts: Facts,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
@@ -63,6 +65,8 @@ pub(crate) struct Session {
     pub(crate) asked: Asked<isize>,
     /// The window of the control something was last done to. The keys that follow are meant for it.
     pub(crate) worked: isize,
+    /// Whether the menu item that is on touches no text and nothing chosen, by the engine's list.
+    pub(crate) spares: bool,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -144,12 +148,15 @@ impl Session {
             tables: None,
             lists: Lists::new(),
             last: None,
+            told: None,
             default: None,
             used: None,
+            facts: Facts::default(),
             waited: None,
+            spares: false,
             waits: None,
             file_windows: Vec::new(),
-            asked: Asked::default(),
+            asked: Asked::new(files::COMES),
             worked: 0,
         }
     }
@@ -187,6 +194,15 @@ impl Session {
 
     pub(crate) fn windows(&self) -> Vec<Win> {
         desk::windows_of(self.pid, self.folders)
+    }
+
+    /// The app's windows. Behind, the one the agent used last comes first.
+    pub(crate) fn in_order(&self) -> Vec<Win> {
+        let mut windows = self.windows();
+        // In front the app's own order holds, unless the person has another window there than the agent's.
+        let last = self.facts.last().filter(|w| !self.in_front() || focus::is_elsewhere(*w));
+        windows.sort_by_key(|w| Some(w.handle) != last);
+        windows
     }
 
     pub(crate) fn in_front(&self) -> bool {
@@ -260,9 +276,11 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
+        self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
-        let view = View { at, focus, default, files, file_windows, cut, loading, controls };
+        let withheld = Vec::new();
+        let view = View { at, focus, default, files, file_windows, withheld, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }
@@ -315,25 +333,6 @@ impl Session {
             return Err(No::Cannot("that dialog doesn't say which button Return presses; click it instead"));
         }
         if std::mem::replace(&mut self.default, found) == found { Ok(()) } else { Err(No::Changed) }
-    }
-
-    /// Which control has the app's focus. An app behind others has one too.
-    pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
-        let page = |n: &&Node| n.focused && n.control.in_page() && n.control.role.acts();
-        let Some(window) = desk::focus_of(windows.first()?.handle) else {
-            // A browser behind others has no window with the focus, and its page still has a control.
-            return self.nodes.values().find(page).map(|n| n.control.id);
-        };
-        // The field in a box with a list isn't told, only the box is.
-        let inside =
-            |n: &Node| n.control.role == Role::Combo && classic::field(n).is_some_and(|(f, _)| f == window);
-        let has = |n: &&Node| n.control.role.acts() && (n.window == window || inside(n));
-        let drawn = |n: &&Node| n.focused && n.control.role.acts();
-        let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));
-        // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
-        let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);
-        let row = rows.next().filter(|n| n.control.role == Role::Row && rows.next().is_none());
-        Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
     }
 
     /// The control as it is now, if it still is what was judged.

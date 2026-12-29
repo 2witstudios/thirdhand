@@ -147,6 +147,11 @@ impl Refs {
         c.is_some_and(|c| self.stood.contains(&row(c)))
     }
 
+    /// What a step calls it: its ref, or its name if it has none.
+    pub(crate) fn called(&self, c: &Control) -> String {
+        self.known.get(&c.id).map_or_else(|| c.label.clone(), |k| format!("e{}", k.number))
+    }
+
     /// Its line with its ref: `[e12] button "Save"`.
     pub(crate) fn line(&self, c: &Control) -> String {
         match self.known.get(&c.id).filter(|_| has_ref(c)) {
@@ -189,6 +194,7 @@ impl Refs {
     /// Something was done to a control, which no key is.
     pub(crate) fn uses(&mut self, acted: Acted) -> Acted {
         let its = acted.action.control().filter(|_| !matches!(acted.action, Action::Keys(..)));
+        self.held.done();
         self.used.extend(its.and_then(|c| acted.before.around(c.id).first()).map(|w| (self.agent, w.id)));
         acted
     }

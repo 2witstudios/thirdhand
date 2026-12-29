@@ -133,7 +133,7 @@ def form(app, agent):
 def row_out_of_view(app, agent):
     ok, out = agent.act(app, ("click", listed(app, agent, "Parcel 1150"))); return ok and app.told("selected", "Parcel 1150"), out
 def menu(app, agent):
-    steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
+    steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("click", "Newsletter"), ("menu", "Actions > Refresh")]  # a command goes only where the agent used something
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
 def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
 def late_change(ms):

@@ -12,7 +12,8 @@ use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceSta
 use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
-use crate::ax::El;
+use crate::ax::{El, Lost};
+use crate::panels::{self, Sent};
 use crate::session::Session;
 use crate::{front, quirks};
 
@@ -104,21 +105,23 @@ pub(crate) fn press(
         }
     };
     if is_for_a_dialog(s, chord, until)? {
-        return Err(No::Cannot(
-            "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
-        ));
+        // They could reach the window behind it.
+        return Err(No::Cannot(panels::NOT_NOW));
     }
     let front = front::has(s.pid);
     if at.is_none() && !front {
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
+    let focus = s.cursor(until)?;
+    // Escape closes such a window, and changes nothing in it.
+    let closes = chord.key == "escape" && !chord.commands();
+    let page = at.is_some_and(Control::in_page);
+    let goes = |s: &Session, on: Option<&El>| match closes {
+        true => Ok(()),
+        false => panels::may_go(s, on, page, Sent::by(chord), until),
     };
+    goes(s, focus.as_ref())?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -135,12 +138,8 @@ pub(crate) fn press(
         (None, None) => {}
     }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
-    let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
         return Err(No::Front);
-    }
-    if front && El::typed_into(until) != Some(s.pid) {
-        return Err(No::Changed);
     }
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
@@ -157,8 +156,23 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // All of that took a moment, in which a name can have been put into writing, or a page have brought a window for files.
+    s.files.come(until)?;
+    s.files.same(until)?;
+    goes(s, focus.as_ref())?;
+    if s.cursor(until)? != focus || front && El::typed_into(until) != Some(s.pid) {
+        return Err(No::Changed);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
+}
+
+/// An app that couldn't say isn't one where nothing has the cursor.
+pub(crate) fn known<T>(said: Result<Option<T>, Lost>) -> Result<Option<T>, No> {
+    match said {
+        Err(Lost::Nothing) => Ok(None),
+        said => Ok(said?),
+    }
 }
 
 /// Presses Escape in this app.
@@ -186,43 +200,5 @@ fn send(pid: i32, code: u16, held: CGEventFlags, writes: Option<&str>) -> Result
 }
 
 #[cfg(test)]
-mod tests {
-    use engine::view::Role;
-
-    use super::*;
-
-    #[test]
-    fn a_key_that_changes_text_wants_a_field_and_never_a_password() {
-        let of = |role, secure| Control { role, secure, ..Control::default() };
-        let (field, secret, group) = (of(Role::Field, false), of(Role::Field, true), of(Role::Group, false));
-        let may = |key: &str, at| may_go(&Chord::parse(key).unwrap(), at);
-        for key in "a space delete cmd+v ctrl+y".split(' ') {
-            for none in [None, Some(&group)] {
-                assert!(matches!(may(key, none), Err(No::Front)), "{key} is judged again in front");
-            }
-            assert!(may(key, Some(&field)).is_ok());
-        }
-        for key in "ctrl+h ctrl+d ctrl+k ctrl+o ctrl+t ctrl+' ctrl+/".split(' ') {
-            for none in [None, Some(&group), Some(&secret)] {
-                assert!(matches!(may(key, none), Err(No::Cannot(_))), "{key} is refused, and says why");
-            }
-            assert!(may(key, Some(&field)).is_ok());
-        }
-        assert!(matches!(may("ctrl+y", Some(&secret)), Err(No::Cannot(_))));
-        for key in "escape return tab left cmd+s cmd+k cmd+o ctrl+a ctrl+e ctrl+n".split(' ') {
-            assert!(
-                [None, Some(&group), Some(&secret)].iter().all(|at| may(key, *at).is_ok()),
-                "{key} goes on"
-            );
-        }
-    }
-
-    #[test]
-    fn every_key_with_a_name_has_a_number() {
-        let names = "return tab space delete backspace escape left right up down home end pageup pagedown";
-        for name in names.split(' ').map(str::to_owned).chain((1..=20).map(|n| format!("f{n}"))) {
-            assert!(Chord::parse(&name).is_ok() && named(&name).is_some(), "{name}");
-        }
-        assert_eq!((named("s"), named("f21"), named("f0")), (None, None, None));
-    }
-}
+#[path = "../tests/unit/keys.rs"]
+mod tests;

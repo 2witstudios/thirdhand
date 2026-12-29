@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, FOREGROUND_WINDOW_LOCK_CODE, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow,
 };
 
-use crate::{clicks, desk, ears, front, lock, quirks};
+use crate::{choice, clicks, desk, ears, front, lock, quirks};
 
 /// Takes back the right to come forward from an app that has just been in front or was clicked in. It keeps
 /// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given
@@ -21,7 +21,7 @@ pub(crate) fn no_more(pid: u32) {
     let may = front::state(|s| {
         // Any app may have been in front before we began to listen.
         let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
-        s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
+        s.now != pid && (choice::clicked_last(pid) || !ears::touched_since(until))
     });
     let Some(front) = desk::front() else { return };
     // With nobody there no key can go astray, and it would keep the screen from locking.

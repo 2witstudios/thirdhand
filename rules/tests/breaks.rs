@@ -54,6 +54,24 @@ fn says(found: &str, words: &str) {
     assert!(found.contains(words), "{found}");
 }
 
+/// What a hosted test waits for has to be there, a file or a folder, or it would never run again and nobody would see.
+#[test]
+fn a_test_that_waits_for_a_file_that_is_gone() {
+    let list = "crates/mac/tests/mac/files.txt";
+    let tree = Tree::new("watched");
+    tree.write("crates/mac/src/front/back.rs", "// a\n");
+    tree.write(list, "# Why.\n\ncrates/mac/src/front/\ncrates/mac/src/front/back.rs\n");
+    says(
+        &tree.breaks(list, "crates/mac/src/front/\ncrates/mac/src/files.rs\n"),
+        "files.txt:2: crates/mac/src/files.rs is no longer there",
+    );
+    let tree = Tree::new("watched-folder");
+    says(
+        &tree.breaks(list, "crates/mac/src/files/\n"),
+        "files.txt:1: crates/mac/src/files/ is no longer there",
+    );
+}
+
 #[test]
 fn a_platform_or_app_named_in_the_engine() {
     for (i, line) in
@@ -143,23 +161,23 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/app-store/src", 20);
         tree.write("crates/app-store/src/rest.rs", &"// a\n".repeat(12));
         fill("crates/hands/src", 6);
-        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(139));
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(211));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         fill("crates/asking/src", 3);
-        tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
+        tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(142));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 12);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(363));
+        fill("crates/windows/src", 15);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(115));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
-        fill("crates/mac/src", 18);
-        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(191));
+        fill("crates/mac/src", 21);
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(255));
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
-        tree.write("app/mac/more.rs", &"// a\n".repeat(186));
+        tree.write("app/mac/more.rs", &"// a\n".repeat(250));
         // Counted by itself, and not once more with the app.
         tree.write("app/mac/install.sh", &"# a\n".repeat(65));
         // Tests aren't counted.
@@ -168,20 +186,20 @@ fn more_lines_in_one_part_than_allowed() {
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8013 shipped lines in crates/app-store/,");
-    one_more("hands", "crates/hands/src/last.rs", "2540 shipped lines in crates/hands/,");
+    one_more("hands", "crates/hands/src/last.rs", "2612 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
-    one_more("asking", "crates/asking/src/last.rs", "1301 shipped lines in crates/asking/,");
+    one_more("asking", "crates/asking/src/last.rs", "1343 shipped lines in crates/asking/,");
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "7164 shipped lines in crates/windows/ and app/windows/,",
+        "8116 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "7164 shipped lines in crates/windows/ and app/windows/,");
-    one_more("mac", "crates/mac/src/last.rs", "7392 shipped lines in crates/mac/,");
+    one_more("suite", "app/windows/suite/last.rs", "8116 shipped lines in crates/windows/ and app/windows/,");
+    one_more("mac", "crates/mac/src/last.rs", "8656 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
     says(&found, "66 shipped lines in app/mac/install.sh,");
-    one_more("mac-app", "app/mac/last.swift", "2187 shipped lines in crates/mac-app/ and app/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "2251 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]

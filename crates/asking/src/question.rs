@@ -181,6 +181,8 @@ impl Question {
 pub(crate) struct Waiting {
     pub(crate) id: Value,
     pub(crate) modern: bool,
+    /// By what its client knows news of it, if it wants any, and how often it had some.
+    pub(crate) news: Option<News>,
 }
 
 /// One use of a tool, from the first request to the answer, through as many requests as it takes.
@@ -292,13 +294,49 @@ impl<C> Talk<C> {
         }
     }
 
-    /// Whether it is done and nobody was there to be told.
+    /// Whether it is done and nobody was there to be told, though its question went out, or nobody wants it any more.
     pub(crate) fn kept(&self) -> bool {
-        self.state().kept.is_some()
+        let state = self.state();
+        state.kept.is_some() && (state.asked.is_some() || state.ended)
     }
 
-    /// Puts a question to the person and waits. `token` brings the answer back here, and `send` tells the client.
-    fn ask(
+    /// A reply is about to go out, which can have waited long for a client that didn't read. If the tool is done by now, that
+    /// goes in place of its question, and nothing if nobody wants it any more.
+    pub(crate) fn goes(&self, reply: Reply) -> Option<Reply> {
+        let mut state = self.state();
+        let Reply::Ask { waiting, result } = reply else { return Some(reply) };
+        if state.ended {
+            return None;
+        }
+        if let Some(done) = state.kept.take() {
+            return Some(Reply::Done { waiting, done });
+        }
+        state.asked = Some(waiting.id.clone());
+        Some(Reply::Ask { waiting, result })
+    }
+
+    /// The next news of the request that waits, if its client wants any.
+    pub(crate) fn news(&self) -> Option<News> {
+        let mut state = self.state();
+        let (token, count) = state.waiting.as_mut()?.news.as_mut()?;
+        *count += 1;
+        Some((token.clone(), *count))
+    }
+
+    /// Whether that news is still any, or the request has had its answer.
+    pub(crate) fn wants(&self, news: &News) -> bool {
+        let state = self.state();
+        !state.ended && state.waiting.as_ref().is_some_and(|w| w.news.as_ref() == Some(news))
+    }
+
+    /// Who brought the last answer, once.
+    pub(crate) fn newest(&self) -> Option<C> {
+        self.state().caller.take()
+    }
+
+    /// Puts a question to the person and waits. `token` brings the answer back here, and `send` tells the client, without
+    /// waiting for one that doesn't read.
+    pub(crate) fn ask(
         &self,
         question: &Question,
         token: String,
@@ -312,7 +350,6 @@ impl<C> Talk<C> {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
             (state.token, state.answer) = (Some(token), None);
-            state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
             Reply::Ask { waiting, result }
         };
@@ -334,59 +371,11 @@ impl<C> Talk<C> {
     }
 }
 
+/// By what a client knows news of a request, and how many there were with this one.
+pub(crate) type News = (Value, u64);
+
 /// Something to send for a tool.
 pub(crate) enum Reply {
     Done { waiting: Waiting, done: Done },
     Ask { waiting: Waiting, result: Value },
-}
-
-/// What a use of a tool has of the client that asked for it.
-pub struct Chat<'a, C = ()> {
-    pub(crate) talk: &'a Talk<C>,
-    pub(crate) asks: bool,
-    pub(crate) plans: bool,
-    pub(crate) token: &'a (dyn Fn() -> String + Sync),
-    pub(crate) send: &'a (dyn Fn(Reply) + Sync),
-}
-
-impl<C> Chat<'_, C> {
-    /// Whether the client says that it can put a question to the person alone. Any program can say so.
-    pub fn says_it_asks(&self) -> bool {
-        self.asks
-    }
-
-    /// Whether it says that it can show them a whole plan as well.
-    pub fn says_it_shows_plans(&self) -> bool {
-        self.plans
-    }
-
-    /// Whether the client doesn't want the answer any more, or is gone.
-    pub fn ended(&self) -> bool {
-        self.talk.ended()
-    }
-
-    /// Puts a question to the person where the agent's chat is, and waits at most this long. Gives up as soon as `over`
-    /// is true, or nobody wants the answer any more.
-    pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
-        self.talk.ask(question, (self.token)(), most, over, self.send)
-    }
-
-    /// Who brought the last answer, once. From then on they count, and nobody who came before.
-    pub fn newest(&self) -> Option<C> {
-        self.talk.state().caller.take()
-    }
-
-    /// The same with a plan. Nothing when the client can't show it: then nobody was asked, and it can be asked in
-    /// another way.
-    pub fn ask_plan(&self, plan: &Question, most: Duration, over: &dyn Fn() -> bool) -> Option<Answer> {
-        // Whoever says so falsely gains nothing: the person is asked all the same.
-        let answer = self.ask(plan, most, over);
-        (!matches!(answer, Answer::Unanswered(Why::Plan | Why::Invalid))).then_some(answer)
-    }
-}
-
-impl<C> std::fmt::Debug for Chat<'_, C> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Chat")
-    }
 }

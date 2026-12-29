@@ -1,16 +1,19 @@
 //! One client: its requests in, the answers out, several at once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::question::{Chat, Reply, Talk, Waiting};
+use crate::chat::Chat;
+use crate::question::{News, Reply, Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
@@ -19,6 +22,9 @@ use crate::{About, Done, Program, lines};
 /// More at once than any agent has use for.
 const MOST: usize = 32;
 
+/// How long a question elsewhere waits for the client to be told of it.
+const NEWS: Duration = Duration::from_millis(100);
+
 /// Uses of tools with what each was given, by a number of their own.
 type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 
@@ -26,6 +32,16 @@ type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
     Connection::new(program, Box::new(to)).serve(from);
 }
+
+/// What a client is told of a call that goes on.
+enum Tells {
+    /// A question for its user.
+    Asks(Reply),
+    /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
+    Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
+}
+
+type Queue<C> = VecDeque<(Arc<Talk<C>>, Tells)>;
 
 /// A connected client.
 struct Connection<'p, P: Program> {
@@ -36,6 +52,8 @@ struct Connection<'p, P: Program> {
     calls: Mutex<HashMap<String, Arc<Talk<P::Caller>>>>,
     /// All that aren't over, by a number of their own.
     talks: Mutex<Open<P::Use, P::Caller>>,
+    /// What the client is still to be told of, and whether a thread is at it.
+    news: Mutex<(bool, Queue<P::Caller>)>,
     /// What an older client said when it began.
     began: Mutex<Option<Client>>,
     count: AtomicU64,
@@ -58,6 +76,7 @@ impl<'p, P: Program> Connection<'p, P> {
             out: Mutex::new(out),
             calls: Mutex::default(),
             talks: Mutex::default(),
+            news: Mutex::new((false, Queue::new())),
             began: Mutex::default(),
             count: AtomicU64::new(1),
             chance: RandomState::new(),
@@ -114,6 +133,12 @@ impl<'p, P: Program> Connection<'p, P> {
     }
 
     fn reply(&self, reply: Reply) {
+        let line = self.line(reply);
+        self.send(&line);
+    }
+
+    /// A reply as it goes out. Its request has had its answer then.
+    fn line(&self, reply: Reply) -> Value {
         let (waiting, kind, result) = match reply {
             Reply::Ask { waiting, result } => (waiting, Kind::InputRequired, result),
             Reply::Done { waiting, done } => {
@@ -126,7 +151,56 @@ impl<'p, P: Program> Connection<'p, P> {
             }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
-        self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
+        rpc::result(&self.about, &waiting.id, waiting.modern, kind, result)
+    }
+
+    /// Tells a client of a call that goes on, one after another. On a thread of its own: a client that doesn't read would
+    /// keep the call from hearing the person's stop, the window from coming, and the app from everyone. There is one such
+    /// thread at a time, or each question would leave another behind.
+    fn tell<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, talk: &Arc<Talk<P::Caller>>, tells: Tells) {
+        let mut waiting = lock(&self.news);
+        waiting.1.retain(|(talk, tells)| match tells {
+            Tells::Asks(_) => !talk.ended(),
+            Tells::Elsewhere { count, .. } => talk.wants(count),
+        });
+        waiting.1.push_back((Arc::clone(talk), tells));
+        let idle = !std::mem::replace(&mut waiting.0, true);
+        drop(waiting);
+        let all = || while self.tell_next() {};
+        // If the system gives no thread, it has to be this one.
+        if idle && std::thread::Builder::new().spawn_scoped(scope, all).is_err() {
+            all();
+        }
+    }
+
+    /// Whether there was anything to tell. It may have to wait until the client reads again, and be out of date then.
+    fn tell_next(&self) -> bool {
+        let mut waiting = lock(&self.news);
+        let next = waiting.1.pop_front();
+        waiting.0 = next.is_some();
+        drop(waiting);
+        let Some((talk, tells)) = next else { return false };
+        let news = match &tells {
+            Tells::Asks(_) => None,
+            Tells::Elsewhere { count, why, most, .. } => {
+                let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
+                let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
+                Some(rpc::elsewhere(&count.0, count.1, self.about.name, &why, most.as_secs()))
+            }
+        };
+        let mut out = lock(&self.out);
+        let (line, _told) = match tells {
+            Tells::Asks(reply) => {
+                let reply = talk.goes(reply);
+                if let Some(Reply::Done { .. }) = reply {
+                    lock(&self.talks).remove(&talk.number);
+                }
+                (reply.map(|reply| self.line(reply)), None)
+            }
+            Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
+        };
+        let _ = line.map(|line| lines::say(&mut *out, &line));
+        true
     }
 
     fn take<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, message: &Value) {
@@ -176,7 +250,11 @@ impl<'p, P: Program> Connection<'p, P> {
                 done(Kind::Lasting, result);
             }
             ("tools/list", _) => done(Kind::Lasting, json!({"tools": self.about.tools})),
-            ("tools/call", Some(about)) => self.call(scope, Waiting { id, modern }, &params, &about),
+            ("tools/call", Some(about)) => {
+                let token = &params["_meta"]["progressToken"];
+                let news = (token.is_string() || token.is_number()).then(|| (token.clone(), 0));
+                self.call(scope, Waiting { id, modern, news }, &params, &about);
+            }
             _ => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
         }
     }
@@ -235,8 +313,14 @@ impl<'p, P: Program> Connection<'p, P> {
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
         let (asks, plans) = (about.asks, about.plans);
         scope.spawn(move || {
-            let (token, send) = (|| self.token(), |reply| self.reply(reply));
-            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send };
+            let (token, send) = (|| self.token(), |reply| self.tell(scope, &talk, Tells::Asks(reply)));
+            let tell = |count, why, most| {
+                let (told, heard) = channel();
+                self.tell(scope, &talk, Tells::Elsewhere { count, why, most, told });
+                // Before the person is asked, if that is quick.
+                let _ = heard.recv_timeout(NEWS);
+            };
+            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| {
@@ -244,11 +328,14 @@ impl<'p, P: Program> Connection<'p, P> {
             });
             let reply = talk.finish(out);
             // Kept if nobody was there to be told: they may still come back.
-            if reply.is_some() || talk.ended() {
-                lock(&self.talks).remove(&talk.number);
-            }
+            let over = reply.is_some() || talk.ended();
+            // It counts as open until the client has taken it, or one that doesn't read could have calls without end. So one
+            // that has as many open as it may can hear that there are too many if it sends the next at that very moment.
             if let Some(reply) = reply {
                 self.reply(reply);
+            }
+            if over {
+                lock(&self.talks).remove(&talk.number);
             }
         });
     }

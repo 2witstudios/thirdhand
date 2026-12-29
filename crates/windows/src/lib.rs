@@ -8,15 +8,20 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::place::Place;
 use engine::view::View;
 
 mod act;
 mod apps;
+mod bar;
 mod bars;
 mod boxes;
+mod choice;
+mod claim;
 mod classic;
 mod clicks;
 mod clock;
+mod cursor;
 mod desk;
 mod ears;
 mod files;
@@ -60,6 +65,7 @@ pub(crate) enum No {
 
 impl No {
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
+    const UNTOLD: No = No::Cannot("it can't be told what the cursor is in; click the control first");
     const THEIRS: No = No::Cannot(
         "the person is in another window of this app, and its windows share one keyboard: this would take what they type, or type into their window. Nothing was done. Do it another way, or once they have left the app",
     );
@@ -110,8 +116,8 @@ impl Windows {
         Windows::default()
     }
 
-    fn session(&self, app: &App) -> Result<Arc<Mutex<Session>>, No> {
-        let pid = u32::try_from(app.run).map_err(|_| No::Gone)?;
+    fn session(&self, run: u64) -> Result<Arc<Mutex<Session>>, No> {
+        let pid = u32::try_from(run).map_err(|_| No::Gone)?;
         let mut all = lock(&self.sessions);
         if !ears::listen(pid) {
             all.remove(&pid);
@@ -123,14 +129,25 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let answer = apps::start(app, file.as_deref(), permit.ticket())?;
+            let before = desk::open();
+            let pid = apps::start(app, file.as_deref(), permit.ticket())?;
+            // One that runs already can show a new window for it, whichever process was started.
+            for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
+                if let Ok(session) = self.session(run) {
+                    let facts = &mut lock(&session).facts;
+                    facts.whose = permit.agent();
+                    facts.opens(before.clone());
+                }
+            }
             if let Some(file) = file {
                 lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
             }
-            return Ok(answer);
+            return Ok(Answer::Shown);
         }
-        let session = self.session(permit.app())?;
+        let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
+        session.facts.whose = permit.agent();
+        session.spares = permit.beside_cursor();
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
@@ -158,7 +175,7 @@ impl Hands for Windows {
     }
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
-        let session = self.session(app).map_err(No::reading)?;
+        let session = self.session(app.run).map_err(No::reading)?;
         let mut session = lock(&session);
         // A Store app's name is written one way in the Start menu and another by the running app.
         let same = |o: &&(String, PathBuf)| o.0.eq_ignore_ascii_case(&app.key);
@@ -169,17 +186,26 @@ impl Hands for Windows {
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
-        let session = self.session(app).map_err(No::reading)?;
-        let session = lock(&session);
-        let windows = session.windows();
+        let session = self.session(app.run).map_err(No::reading)?;
+        let mut session = lock(&session);
+        let windows = session.in_order();
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
+            let mut judged = None;
+            if let Menu::Under(path @ [_, ..]) = which
+                && session.in_front()
+            {
+                // It is opened to be read, and what the person types would go into it.
+                let window = bars::window_of(&session, path, until).map_err(No::reading)?;
+                session.sure_of(window, false).map_err(No::reading)?;
+                judged = Some(window);
+            }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
                 front::watch(session.pid, front::READING);
             }
-            bars::list(session.pid, &|| session.windows(), which, until)
+            bars::list(session.pid, &|| session.in_order(), judged, which, until)
         };
         list.map_err(No::reading)
     }
@@ -195,6 +221,12 @@ impl Hands for Windows {
         let pid = u32::try_from(app.run).unwrap_or_default();
         ears::listen(pid);
         ears::events(pid, until)
+    }
+
+    fn awaits(&self, app: &App, page: &Place) {
+        if let Ok(session) = self.session(app.run) {
+            lock(&session).asked.awaits(page);
+        }
     }
 
     fn person(&self) -> Person {

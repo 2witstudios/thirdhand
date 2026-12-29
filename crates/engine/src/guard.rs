@@ -2,34 +2,33 @@
 //! outside this file can make one.
 //!
 //! A verdict comes from what will really happen (the step, as the app names it) and from the one [`Table`] of rules.
-//! What no rule can change is here as well: what is off limits, and that no password is typed.
+//! What no rule can change is in `forbidden` and `deed`: that no password is typed, and what is off limits.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
-pub use crate::deed::No;
-use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+pub use crate::deed::{Case, No};
+use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
+use crate::first;
 use crate::folders::looks_into;
+use crate::forbidden::forbidden;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
-use crate::handing::Given;
+use crate::handing::{self, Given, withheld};
 use crate::hands::{Action, App, Moment, Ticket};
-use crate::held::{self, Held};
+use crate::held;
+use crate::later::{LATER, later};
 use crate::money::amounts;
-use crate::names;
-use crate::own::asks_with;
 use crate::place::{Place, Site};
+use crate::question::question;
 pub use crate::question::{Ask, Question, Said};
-use crate::reach::{Cursor, Thing, blind, cursor, reach};
-use crate::reason::hint;
+use crate::reason::{NOT_ALL, hint};
 use crate::risk::{self, Risk};
-use crate::rules::{Answer, By, Caller, What, Where};
+use crate::rules::{Answer, By, What, Where};
 use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
-use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, View};
-use crate::{done_on, first};
+use crate::view::{Control, Id};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -48,6 +47,7 @@ struct Leave {
     goes: String,
     paused: Option<Moment>,
     first: Option<Moment>,
+    beside: bool,
 }
 
 impl Permit {
@@ -87,6 +87,12 @@ impl Permit {
         self.0.first
     }
 
+    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not, it
+    /// goes only with the agent's own cursor. Cmd+S is one, though an app can end the editing with it.
+    pub fn beside_cursor(&self) -> bool {
+        self.0.beside
+    }
+
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
     /// they have done anything since, it is [`Trouble::Changed`](crate::hands::Trouble::Changed).
     pub fn paused(&self) -> Option<Moment> {
@@ -95,6 +101,11 @@ impl Permit {
 
     pub(crate) fn pause(&mut self, at: Moment) {
         self.0.paused = Some(at);
+    }
+
+    /// The choices that the person was asked about with it, for the first time.
+    pub(crate) fn asked(&self) -> &[Id] {
+        self.0.yes.as_ref().map_or(&[], |question| &question.open)
     }
 
     /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
@@ -177,8 +188,10 @@ impl Guard {
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
+            let beside = first::beside(table, app.kind, action);
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -201,7 +214,8 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts()) {
+        let no = forbidden(app, action, view, table.puts());
+        if let Some(no) = no.or_else(|| withheld(app, action, view, table)) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -216,6 +230,15 @@ impl Guard {
             }
             what = Some(words);
         }
+        // What it shows already it may select, and with one yes it may look through this window.
+        if handing::may_look(table, action, view, &ruling) && !marked {
+            return go(vec![By::here(PERSON)], None, String::new());
+        }
+        // A rule that asks about this very button isn't for the one that commits it.
+        let waits = |found: &Option<Found>| {
+            let one = found.as_ref().filter(|_| !(table.kept.get() || table.asks_for(&deed)));
+            one.is_some_and(|f| later(app, action, view, f))
+        };
         match ruling.answer {
             Answer::Allow => {
                 // What only might do something is told if the person was asked.
@@ -224,6 +247,9 @@ impl Guard {
                 go(ruling.by, None, goes.unwrap_or_default())
             }
             Answer::Never => Verdict::Never(never(app, &ruling)),
+            Answer::Ask if waits(&found) => {
+                go([ruling.lets, vec![By::here(LATER)]].concat(), None, String::new())
+            }
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
@@ -245,16 +271,19 @@ impl Guard {
                     },
                     hint: hint(&deed.button.names),
                     first,
+                    open: found.open.iter().map(|(id, _)| *id).collect(),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
-                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
-                let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
-                question.what += if comes { in_front(action) } else { "" };
+                question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
+                let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
+                question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
+                question.what += if open(What::Front) { in_front(action) } else { "" };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
+                handing::looked(table, action, view);
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 go(ruling.by, Some(Box::new(question)), along)
             }
@@ -282,7 +311,7 @@ impl Guard {
                 table.hear(&yes);
                 Ok(yes)
             }
-            said => Err(said.no()),
+            said => Err(handing::no(&question, said)),
         }
     }
 }
@@ -314,86 +343,5 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
 }
 
-/// What to ask the person, with what can be said of any step.
-fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
-    let Caller { name, job, until_closed, .. } = table.caller();
-    Question {
-        app: plainly(&app.name),
-        window: String::new(),
-        risk,
-        hint: None,
-        first: what.clone(),
-        what,
-        caller: clip(&plainly(name), 40),
-        always: offer.always,
-        for_job: offer.for_job.filter(|_| job.is_some()),
-        until_closed: *until_closed,
-        never: offer.never,
-        each_time: offer.each_time,
-        now: None,
-        exactly,
-    }
-}
-
-/// What is about to be done, and what the guard may go by.
-#[derive(Debug)]
-pub struct Case<'a> {
-    /// The app.
-    pub app: App,
-    /// What will be done, with the control as the app shows it.
-    pub action: Action,
-    /// The window, as last read.
-    pub view: &'a View,
-    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
-    pub gone: &'a [Held],
-    /// Whether the agent itself calls it risky.
-    pub marked: bool,
-    /// Whether what it is done to was there before anything was done in the app for an agent.
-    pub stood: bool,
-    /// The time, for the clocks that a window shows.
-    pub now: Moment,
-}
-
-/// What no rule allows.
-fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> {
-    // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
-    let asks = |c: &Control| {
-        let around = asks_with(app, c, view).unwrap_or_default();
-        around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
-    };
-    let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
-    if matches!(action, Action::Start(_)) && !(app.running || app.installed) {
-        let why = "It isn't where apps are installed, so it won't be opened.";
-        return Some(No::new(why, "always/installed"));
-    }
-    // A menu can type as well as any keys do, whatever its item is called.
-    if let (Action::Menu(_), Cursor::In(c)) = (action, cursor(view))
-        && secret(&c)
-    {
-        let why =
-            "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
-        return Some(No::new(why, PASSWORDS));
-    }
-    // A key that a menu item stands for goes as that item, whose name says nothing of it.
-    if puts && blind(&cursor(view)) {
-        return Some(No::new(done_on::UNTOLD, PASSWORDS));
-    }
-    let returns = matches!(action, Action::Keys(chord, _) if !chord.puts());
-    let why = reach(app, action, view).iter().find_map(|thing| match thing {
-        Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
-            Some("thirdhand doesn't type passwords. Ask the person to.")
-        }
-        Thing::Removed(all) if all.iter().any(secret) => {
-            Some("thirdhand takes nothing out of a password field. Ask the person to.")
-        }
-        // By Return or a double click, on a button that pastes.
-        Thing::Written(at) if blind(at) || returns && *at == Cursor::Nowhere => Some(done_on::UNTOLD),
-        _ => None,
-    });
-    why.map(|why| No::new(why, PASSWORDS))
-}
-
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";
-/// Nothing is typed into a password field, nor where it can't be told whether it is one.
-const PASSWORDS: &str = "always/passwords";

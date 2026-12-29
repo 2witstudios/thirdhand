@@ -9,10 +9,10 @@ use std::sync::{Condvar, Mutex, PoisonError};
 
 use engine::hands::{Event, Moment, What};
 use objc2_application_services::{AXError, AXObserver, AXUIElement};
-use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
+use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, Type, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{apps, called, clock, lock};
+use crate::{apps, called, clock, lock, theirs, typed};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -80,13 +80,17 @@ unsafe impl Send for Observer {}
 
 unsafe extern "C-unwind" fn hear(
     _: NonNull<AXObserver>,
-    _: NonNull<AXUIElement>,
+    el: NonNull<AXUIElement>,
     name: NonNull<CFString>,
     key: *mut c_void,
 ) {
     // SAFETY: macOS gives a name that lives as long as this call.
     let name = unsafe { name.as_ref() }.to_string();
     let opens = matches!(name.as_str(), "AXWindowCreated" | "AXSheetCreated" | "AXMenuOpened");
+    if name == "AXFocusedWindowChanged" {
+        // SAFETY: macOS lends it for as long as this call.
+        theirs::has_keys(key.addr(), El(unsafe { el.as_ref() }.retain()));
+    }
     if let Some(heard) = lock(&BOOK).apps.get_mut(&key.addr()) {
         heard.opened += usize::from(opens);
         heard.note(What::Changed);
@@ -114,6 +118,7 @@ impl Ears {
         static NEXT: AtomicUsize = AtomicUsize::new(1);
         let key = NEXT.fetch_add(1, Relaxed);
         lock(&BOOK).apps.insert(key, Heard { pid, events: Vec::new(), opened: 0 });
+        theirs::watch(key, pid);
         Ears { key, pid, observer: None, asked: 0 }
     }
 
@@ -148,6 +153,7 @@ impl Ears {
 impl Drop for Ears {
     fn drop(&mut self) {
         lock(&BOOK).apps.remove(&self.key);
+        theirs::forget(self.key);
         if let (Some(Observer(o)), Some(main)) = (&self.observer, CFRunLoop::main()) {
             // SAFETY: a source of the observer's own, and a constant.
             unsafe { main.remove_source(Some(&o.run_loop_source()), kCFRunLoopCommonModes) };
@@ -215,46 +221,14 @@ pub(crate) fn take(key: usize, until: Moment) -> Vec<Event> {
         quit(pid);
     }
     let heard = wait(until, || {
-        let events = std::mem::take(&mut lock(&BOOK).apps.get_mut(&key)?.events);
+        // First, since the app can have ended by that key.
+        let mut events = pid.map(typed::take).unwrap_or_default();
+        events.append(&mut lock(&BOOK).apps.get_mut(&key)?.events);
         (!events.is_empty()).then_some(events)
     });
     heard.unwrap_or_default()
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::*;
-
-    #[test]
-    fn a_wait_ends_with_the_bell_or_on_time() {
-        // This process runs, though AppKit counts it among no apps. No process has the other number.
-        let own = Ears::new(std::process::id().cast_signed());
-        assert!(take(own.key(), clock::now()).is_empty());
-        let ears = Ears::new(i32::MAX);
-        let from = clock::now();
-        let heard = take(ears.key(), from + Duration::from_secs(5));
-        assert_eq!(heard.iter().map(|e| e.what).collect::<Vec<_>>(), [What::Quit]);
-        assert!(wait(from + Duration::from_millis(30), || None::<()>).is_none());
-        assert!(clock::now().since(from) >= Duration::from_millis(30));
-        std::thread::scope(|s| {
-            let (tell, told) = std::sync::mpsc::channel();
-            s.spawn(move || {
-                let _ = tell.send(7);
-                ring();
-            });
-            assert_eq!(wait(from + Duration::from_secs(5), || told.try_recv().ok()), Some(7));
-        });
-        assert!(clock::now().since(from) < Duration::from_secs(4));
-    }
-
-    #[test]
-    fn of_many_changes_the_first_and_the_last_are_kept() {
-        let mut heard = Heard { pid: 0, events: Vec::new(), opened: 0 };
-        (0..5).for_each(|_| heard.note(What::Changed));
-        heard.note(What::Quit);
-        assert_eq!(heard.events.len(), 3);
-        assert!(heard.events[0].at < heard.events[1].at);
-    }
-}
+#[path = "../tests/unit/ears.rs"]
+mod tests;

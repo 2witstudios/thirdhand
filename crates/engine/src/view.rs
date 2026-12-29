@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
-pub use crate::handing::{Asked, COMES, FileWindow};
+pub use crate::handing::{Asked, FileWindow};
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
 use crate::text::{begun, long};
@@ -24,6 +24,9 @@ pub struct View {
     pub files: Vec<File>,
     /// The system's own windows for opening files that are open.
     pub file_windows: Vec<FileWindow>,
+    /// What isn't used from here, and why: in the system's window for files, all but what is known to rename none and to put
+    /// none into the Trash. No rule allows it, and nobody is asked.
+    pub withheld: Vec<(Id, &'static str)>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
     /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
@@ -335,12 +338,12 @@ impl View {
         self.same(other) && but_when(self) == but_when(other)
     }
 
-    /// The rows of the list this one is in, with what is in them: what follows one another without anything else
-    /// in between.
+    /// The rows or options of the list this one is in, with what is in them: what follows one another without anything
+    /// else in between.
     pub fn list(&self, id: Id) -> &[Control] {
         let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &[] };
-        let depth = self.controls[at].depth;
-        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == Role::Row;
+        let (depth, role) = (self.controls[at].depth, self.controls[at].role);
+        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == role;
         let before = self.controls[..at].iter().rev().take_while(part).count();
         let after = self.controls[at..].iter().take_while(part).count();
         &self.controls[at - before..at + after]

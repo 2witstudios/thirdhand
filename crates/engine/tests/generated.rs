@@ -120,10 +120,23 @@ fn no_list_of_steps_gets_a_false_word_out_of_it() {
 }
 
 /// Lists that a night found something wrong with: a list of options that was left open as it loaded, and an app that gave
-/// no answer and the time a person thought, which were both held against the engine.
+/// no answer and the time a person thought, which were both held against the engine. And an app that was asked to come
+/// forward, came late, and stayed. A key in an app of the person's own, which ended
+/// later, and was then held against the engine. And a list that opened only
+/// after it had been closed. And a text that is cut by no more than what isn't shown of it. And an app that
+/// says only once the front is given back what its cursor is in.
 #[test]
 fn what_a_night_found_stays_mended() {
-    for seed in [20_815_312_055, 20_815_739_636, 88_010_399] {
+    for seed in [
+        20_815_312_055,
+        20_815_739_636,
+        88_010_399,
+        89_057_456,
+        20_816_733_286,
+        20_816_293_714,
+        20_816_943_124,
+        30_000_024_753,
+    ] {
         let what = wrong(&Scenario::from(seed), &mut Tally::default());
         assert!(what.is_none(), "seed {seed}: {}", what.unwrap().0);
     }

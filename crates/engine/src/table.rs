@@ -15,12 +15,12 @@ use std::sync::{Arc, LazyLock};
 use crate::chord::Chord;
 use crate::deed::No;
 use crate::hands::{App, Kind, Moment, Ticket};
+use crate::in_layer::in_layer;
 use crate::jobs::Jobs;
-use crate::letters::readable;
 use crate::list::distinct;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
-use crate::text::plain;
+use crate::text::named;
 use crate::told::Told;
 
 /// Says that a rule allows `upload` and that this is a file, which takes one for its folder and website.
@@ -104,6 +104,8 @@ pub struct Table {
     pub(crate) shown: Option<Moment>,
     /// Whether this agent has used nothing yet in the window that a key goes to.
     pub(crate) strange: Cell<bool>,
+    /// Whether the page that a step is on keeps by itself what is chosen there.
+    pub(crate) kept: Cell<bool>,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -116,8 +118,8 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        let (chord, shown, strange) = (None, None, Cell::default());
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange }
+        let (chord, shown, strange, kept) = (None, None, Cell::default(), Cell::default());
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange, kept }
     }
 
     /// The rules for a call that began after this many stops.
@@ -210,6 +212,12 @@ impl Table {
         Ruling { by: distinct(all.by), lets: distinct(all.lets), ..all }
     }
 
+    /// Whether a rule wants to be asked about this button by its name.
+    pub(crate) fn asks_for(&self, deed: &Deed) -> bool {
+        let named = |r: &Rule| r.control.as_ref().is_some_and(|c| deed.button.names.contains(&named(c)));
+        self.layers().any(|(_, l)| l.rules.iter().any(|r| r.answer == Answer::Ask && named(r)))
+    }
+
     /// Whether every website may be read, so that the name of any page may be told.
     pub(crate) fn opens_all(&self, unknown: &Deed) -> bool {
         let closes = |r: &Rule| {
@@ -238,7 +246,10 @@ impl Table {
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
-                r.what == need.what && there && r.presses(button) && self.lives(r, From::Kept, date)
+                // Where it is both, the question was about both. One called Save is no other kind while it is that button.
+                let both =
+                    need.what == Some(What::Unclear) && r.what == Some(What::Keep) && r.control.is_some();
+                (r.what == need.what || both) && there && r.presses(button) && self.lives(r, From::Kept, date)
             };
             let kept = self.caller.kept.iter().filter(|r| covers(r, &exactly));
             let one = |r: &&Rule| !gives || r.control.is_some() && matches!(r.place, Some(Where::Site(_)));
@@ -275,7 +286,7 @@ impl Table {
         let deeds = WHATS.iter().filter(|(w, _)| !matches!(w, What::See | What::Front | What::Unclear));
         let mut all: Vec<(What, Button)> = deeds.map(|(what, _)| (*what, Button::default())).collect();
         for rule in self.layers().flat_map(|(_, l)| &l.rules).filter(|r| r.answer == Answer::Never) {
-            let names: Vec<String> = rule.control.iter().map(|name| crate::table::named(name)).collect();
+            let names: Vec<String> = rule.control.iter().map(|name| crate::text::named(name)).collect();
             if !names.is_empty() {
                 all.push((rule.what.unwrap_or(What::Unclear), Button { names, ..Button::default() }));
             }
@@ -350,47 +361,4 @@ impl Table {
         }
         (used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect(), log)
     }
-}
-
-/// The rule of a layer that counts, of those that live.
-fn in_layer<'l>(
-    layer: &'l Layer,
-    need: &Need,
-    button: &Button,
-    named: bool,
-    lives: &dyn Fn(&Rule) -> bool,
-) -> Option<&'l Rule> {
-    let strictest = |rules: &'l [Rule], fits: &dyn Fn(&Rule) -> bool| {
-        // A rule for a button can leave out what it does: a person can't know what we call it. It says nothing of
-        // being in its place.
-        let about = |r: &Rule| match r.control {
-            Some(_) => need.what.is_some() && (r.what.is_none() || r.what == need.what),
-            None => r.what == need.what,
-        };
-        rules.iter().filter(|r| about(r) && lives(r) && fits(r)).max_by_key(|r| r.answer)
-    };
-    let at = |r: &Rule, is: &dyn Fn(&Where) -> bool| r.place.as_ref().is_some_and(is);
-    // The closest of these: for this very place, for every place, and what holds where there is none. Those that hold
-    // on another port, or for a website that can't be told, only add to it: each can be about this one.
-    let closest = |of: &dyn Fn(&Rule) -> bool, none: &dyn Fn() -> Option<&'l Rule>| {
-        let own = strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.names(&need.spot)));
-        let own = own.or_else(|| strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.is_any(&need.spot))));
-        let adds = |w: &Where| w.on_port(&need.spot) || w.may_be(&need.spot);
-        let more = strictest(&layer.rules, &|r| of(r) && r.answer != Answer::Allow && at(r, &adds));
-        own.or_else(none).into_iter().chain(more).max_by_key(|r| r.answer)
-    };
-    let everywhere = |r: &Rule| r.control.is_none() && r.place.is_none();
-    let level = |r: &Rule| r.place.is_none() || at(r, &|w| w.is_any(&need.spot));
-    let wide = || strictest(&layer.rules, &everywhere).or_else(|| strictest(layer.level.rules(), &level));
-    let whole = closest(&|r| r.control.is_none(), &|| if named { None } else { wide() });
-    let this = closest(&|r| r.control.is_some() && r.presses(button), &|| None);
-    match (this, whole) {
-        (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
-        (this, whole) => this.or(whole),
-    }
-}
-
-/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
-pub(crate) fn named(label: &str) -> String {
-    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
 }

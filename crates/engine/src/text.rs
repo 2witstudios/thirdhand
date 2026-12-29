@@ -2,6 +2,8 @@
 
 use unicode_normalization::UnicodeNormalization;
 
+use crate::letters::readable;
+
 /// Characters of a label or value an agent sees.
 const LONGEST: usize = 160;
 
@@ -133,3 +135,8 @@ pub(crate) fn same_but_for_spacing(typed: &str, now: &str) -> bool {
 #[cfg(test)]
 #[path = "../tests/unit/text.rs"]
 mod tests;
+
+/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
+pub(crate) fn named(label: &str) -> String {
+    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
+}
