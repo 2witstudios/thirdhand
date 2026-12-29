@@ -94,8 +94,8 @@ jobs:
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
       - name: The window worked in, and theirs in the same app
         if: success() || failure()
-        timeout-minutes: 3
-        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3

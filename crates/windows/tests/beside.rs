@@ -1,7 +1,7 @@
 //! The person comes to a window of the app that the agent has just worked in, and not to the one it worked in. If that one
 //! comes forward by itself, theirs comes back. If they went there, it stays. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Seven faults that must turn it red, in `src/beside.rs` but for the last:
+//! Eight faults that must turn it red, in `src/beside.rs` but for the seventh:
 //! - `came` does nothing.
 //! - `back` never asks whether they went there.
 //! - It doesn't wait for a click that isn't heard yet.
@@ -9,6 +9,7 @@
 //! - `back` doesn't ask whether they have minimised theirs.
 //! - `back` doesn't ask whose the front is.
 //! - `clicked` in `src/choice.rs` keeps the window of the taskbar's preview.
+//! - `back` compares the windows themselves, and not by `claim::number`.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -21,8 +22,9 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
 use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation};
+use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowRect, SC_MINIMIZE, SendMessageW, WM_APP, WM_SYSCOMMAND,
+    FindWindowW, GetWindowRect, SC_MINIMIZE, SendMessageW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -129,6 +131,39 @@ fn theirs_comes_back_unless_they_went_there() {
         person::put_back(own);
     }
     assert!(wrong.is_empty(), "the wrong window is in front: {wrong:?}");
+}
+
+/// They click in the window that a dialog of its own has switched off, and Windows brings up the dialog for that.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_click_behind_a_dialog_brings_it_up_for_good() {
+    let folder = folder("dialog");
+    let form = open(&folder, 0, "two");
+    let (elsewhere, owner, own) = (shown(form.front().unwrap()), named("Contract"), named("Theirs"));
+    let (engine, call) = at_full();
+    switch_to(owner);
+    wait(&form.hands, "the app", || title_in_front() == "Contract");
+    // SAFETY: a window of the test's form, and the number of its button "Opens a dialog".
+    unsafe { SendMessageW(owner, WM_COMMAND, Some(WPARAM(4)), None) };
+    wait(&form.hands, "its dialog", || title_in_front() == "Dialog");
+    // SAFETY: as above.
+    let _ = unsafe { EnableWindow(owner, false) };
+    for round in 0..5 {
+        switch_to(elsewhere);
+        wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
+        pass(&form, 1300);
+        let text = serde_json::json!([{ "do": "type", "target": "Dialog", "text": format!("a{round}") }]);
+        let said = engine.act(&call, "Contract", &text).text;
+        assert!(said.contains(&format!("= \"a{round}\"")), "it wasn't done, so this shows nothing: {said}");
+        click_in(own);
+        wait(&form.hands, "their window of the app", || title_in_front() == "Theirs");
+        pass(&form, 300);
+        click_in(owner);
+        wait(&form.hands, "the dialog over the window they clicked in", || title_in_front() == "Dialog");
+        pass(&form, 500);
+        println!("{round}, a click behind the dialog: {:?} is in front", title_in_front());
+        assert_eq!(title_in_front(), "Dialog", "round {round}");
+    }
 }
 
 /// While the front is lent, the app brings up its other window and then this one again. That is its own doing, or the agent's.

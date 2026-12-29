@@ -176,7 +176,11 @@ fn more_lines_in_one_part_than_allowed() {
         "crates/windows/src/last.rs",
         "10014 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "10014 shipped lines in crates/windows/ and app/windows/,");
+    one_more(
+        "suite",
+        "app/windows/suite/last.rs",
+        "10014 shipped lines in crates/windows/ and app/windows/,",
+    );
     one_more("mac", "crates/mac/src/last.rs", "8463 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
