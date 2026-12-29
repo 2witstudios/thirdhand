@@ -8,14 +8,14 @@ use engine::hands::Moment;
 
 use crate::ax::{El, Lost};
 use crate::drawn::Screen;
-use crate::{clock, lock, pool, quirks};
+use crate::{clock, lock, pool};
 
 /// How long a window has to have been in sight for its page to be told. A script that is busy for longer is a known limit.
 pub(crate) const LONG: Duration = Duration::from_secs(3);
 /// How often it is looked at in between. Chromium goes on drawing until it has been covered for 1 s, by its source.
 const EVERY: Duration = Duration::from_millis(250);
-/// After a longer pause than this, as in sleep, nobody knows what was.
-const GAP: Duration = Duration::from_secs(1);
+/// After a longer pause than this, as in sleep or on a busy computer, nobody knows what was.
+const GAP: Duration = Duration::from_millis(800);
 /// How long nobody has to have asked for the looking to end. Whoever comes back later waits once more.
 const IDLE: Duration = Duration::from_secs(60);
 /// How long a browser has to say whether a tab is still the one it shows.
@@ -38,6 +38,10 @@ struct Sight {
 impl Sight {
     fn since(&mut self, window: i64, now: Moment) -> Moment {
         self.wanted = Some(now);
+        // Whoever looks is behind, and may have missed something. Then none counts until it has looked again.
+        if self.looked.is_some_and(|last| now.since(last) > GAP) {
+            return now;
+        }
         if let Some((_, since)) = self.windows.iter().find(|(known, _)| *known == window) {
             return *since;
         }
@@ -94,16 +98,24 @@ pub(crate) fn since(window: i64) -> Moment {
     if sight.looked.is_none() {
         (sight.windows, sight.tabs, sight.looked) = (Vec::new(), Vec::new(), Some(now));
         std::thread::spawn(|| {
-            let looks = || pool(|| (Screen::now(), quirks::locked(), clock::now()));
+            let looks = || {
+                let began = clock::now();
+                (pool(Screen::now), began)
+            };
             loop {
                 std::thread::park_timeout(EVERY);
                 let tabs = lock(&SIGHT).tabs.clone();
-                for (window, tab) in tabs.into_iter().filter_map(|(w, tab, _)| Some((w, tab?))) {
-                    let shown = pool(|| is_shown(&tab));
-                    lock(&SIGHT).heard(window, &tab, shown, clock::now());
-                }
-                let (screen, locked, now) = looks();
-                if !lock(&SIGHT).looks(now, |window| !locked && screen.why(window).is_none()) {
+                // Side by side: a browser that doesn't answer mustn't cost another one its time.
+                std::thread::scope(|all| {
+                    for (window, tab) in tabs.into_iter().filter_map(|(w, tab, _)| Some((w, tab?))) {
+                        all.spawn(move || {
+                            let shown = pool(|| is_shown(&tab));
+                            lock(&SIGHT).heard(window, &tab, shown, clock::now());
+                        });
+                    }
+                });
+                let (screen, now) = looks();
+                if !lock(&SIGHT).looks(now, |window| screen.why(window).is_none()) {
                     return;
                 }
             }

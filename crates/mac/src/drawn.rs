@@ -177,18 +177,23 @@ fn is_young(window: &El, began: Moment) -> bool {
 /// What can be seen of which window.
 pub(crate) struct Screen {
     displays: Vec<CGRect>,
+    /// Then nothing is drawn for anybody, whatever lies over it.
+    locked: bool,
     all: Option<Vec<(i64, CGRect)>>,
 }
 
 impl Screen {
     pub(crate) fn now() -> Screen {
-        Screen { displays: windows::displays_on(), all: windows::from_the_front() }
+        Screen { displays: windows::displays_on(), locked: quirks::locked(), all: windows::from_the_front() }
     }
 
     /// Why nothing of this one can be seen, by the window server's number.
     pub(crate) fn why(&self, window: i64) -> Option<&'static str> {
         if self.displays.is_empty() {
             return Some(OFF);
+        }
+        if self.locked {
+            return Some(NOT);
         }
         let Some(all) = &self.all else { return Some(UNKNOWN) };
         let Some(at) = all.iter().position(|w| w.0 == window) else { return Some(NOT) };

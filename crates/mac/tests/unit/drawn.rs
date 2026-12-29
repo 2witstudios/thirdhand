@@ -47,3 +47,17 @@ fn only_what_was_tried_goes_on() {
     // Firefox answers neither mark, and one that answers both isn't known.
     assert!(!tried(false, false, false) && !tried(true, true, false) && !tried(true, true, true));
 }
+
+/// Unlocked again, the screen saver gone, the display on: each was a break, so the time begins anew after it.
+#[test]
+fn a_lock_a_screen_saver_and_the_display_off_are_breaks() {
+    let whole = |locked, displays: &[CGRect], saver: bool| {
+        let over = saver.then_some((1, DISPLAY));
+        let all = over.into_iter().chain([(7, r(10.0, 10.0, 500.0, 400.0))]).collect();
+        Screen { displays: displays.to_vec(), locked, all: Some(all) }
+    };
+    assert_eq!(whole(false, &[DISPLAY], false).why(7), None);
+    let locked = whole(true, &[DISPLAY], false);
+    let (saver, off) = (whole(false, &[DISPLAY], true), whole(false, &[], false));
+    assert_eq!([locked.why(7), saver.why(7), off.why(7)], [Some(NOT), Some(COVERED), Some(OFF)]);
+}
