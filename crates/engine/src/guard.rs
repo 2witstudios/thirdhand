@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::{Case, No};
-use crate::deed::{ONCE, Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::deed::{ONCE, PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
 use crate::folders::looks_into;
 use crate::forbidden::forbidden;
@@ -20,13 +20,13 @@ use crate::held;
 use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
+use crate::question::question;
 pub use crate::question::{Ask, Question, Said};
 use crate::reason::{NOT_ALL, hint};
 use crate::risk::{self, Risk};
-use crate::rules::{Answer, By, Caller, What, Where};
+use crate::rules::{Answer, By, What, Where};
 use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
-use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Id};
 
@@ -374,32 +374,6 @@ fn arrives(table: &Table, app: &App, deed: &Deed, anyway: bool) -> Result<Vec<By
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
-}
-
-/// What to ask the person, with what can be said of any step.
-fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
-    let Caller { name, job, until_closed, .. } = table.caller();
-    let mut question = Question {
-        app: plainly(&app.name),
-        window: String::new(),
-        risk,
-        hint: None,
-        first: what.clone(),
-        what,
-        caller: clip(&plainly(name), 40),
-        changed: false,
-        always: offer.always,
-        for_job: offer.for_job.filter(|_| job.is_some()),
-        until_closed: *until_closed,
-        never: offer.never,
-        each_time: offer.each_time,
-        now: None,
-        open: Vec::new(),
-        exactly,
-    };
-    let was = table.rested.as_ref().filter(|was| was.is_alike(&question));
-    question.changed = was.is_some_and(|was| !was.exactly.still(&question.exactly));
-    question
 }
 
 /// No list of options that we opened stays open.

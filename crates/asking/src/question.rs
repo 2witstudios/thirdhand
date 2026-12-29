@@ -302,10 +302,10 @@ impl<C> Talk<C> {
         }
     }
 
-    /// Whether it is done and nobody was there to be told, though its question went out.
+    /// Whether it is done and nobody was there to be told, though its question went out, or nobody wants it any more.
     pub(crate) fn kept(&self) -> bool {
         let state = self.state();
-        state.kept.is_some() && state.asked.is_some()
+        state.kept.is_some() && (state.asked.is_some() || state.ended)
     }
 
     /// A reply is about to go out, which can have waited long for a client that didn't read. If the tool is done by now, that

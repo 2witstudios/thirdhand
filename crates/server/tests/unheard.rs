@@ -131,3 +131,42 @@ fn a_client_that_asks_on_and_reads_nothing_comes_to_an_end() {
     drop(to);
     end.recv_timeout(LONG).unwrap();
 }
+
+/// Stopped, and then cancelled before its question went out: nobody can come back for it, so it keeps no place.
+#[test]
+fn calls_that_are_stopped_and_then_cancelled_leave_room() {
+    let desk = form();
+    let long = |i: usize| w(Role::Text, &format!("{i} {}", "long ".repeat(50))).on(0);
+    desk.fake.world().apps[0].widgets.extend((0..50).map(long));
+    let (from, mut to, end) = desk.connect(Some(FRIEND));
+    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
+    let mut client = desk.friend();
+    let look = json!({"name": "look", "arguments": {"app": "Form"}});
+    for _ in 0..10 {
+        let line = client.message("tools/call", look.clone()).1;
+        to.write_all(format!("{line}\n").as_bytes()).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    for _ in 0..32 {
+        let (id, line) = client.message("tools/call", json!({"name": "act", "arguments": arguments()}));
+        to.write_all(format!("{line}\n").as_bytes()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(desk.host.stop());
+        desk.host.go_on().unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        let gone =
+            json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
+        to.write_all(format!("{gone}\n").as_bytes()).unwrap();
+    }
+    let (last, line) = client.message("tools/call", look);
+    to.write_all(format!("{line}\n").as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    drop(to);
+    let all: Vec<Value> =
+        BufReader::new(from).lines().map(|line| serde_json::from_str(&line.unwrap()).unwrap()).collect();
+    end.recv_timeout(LONG).unwrap();
+    let asked = |m: &&Value| m["result"]["resultType"] == "input_required";
+    assert!(!all.iter().any(|m| m.to_string().contains("Too many calls at once")), "{all:?}");
+    assert!(read(all.iter().find(|m| m["id"] == last).unwrap()).0);
+    assert_eq!(all.iter().filter(asked).count(), 0, "{all:?}");
+}
