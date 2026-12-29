@@ -176,15 +176,16 @@ class Test:
             print(f"   {name} {k}: {what}, {after} ms after its window was shown; looks, in ms from then: {' '.join(f'{(b - shown[-1]) * 1000:.0f}..{(e - shown[-1]) * 1000:.0f}:{n}' for b, e, n in looks[-6:])}; windows: {' '.join(f'{e}:{w:x}@{(when - shown[-1]) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
             if what != "in time" or k < 2: print("".join(f"      | {l}\n" for l in said_since(said)[-40:]), end="", flush=True)
         print(f"THROUGH {name}: {dict(got)} of {many}; told at the soonest {min(soon or [0])} ms after its window was shown", flush=True); return got
-    def at_once(self, name, slow, waits, young=0, most=60):
+    def at_once(self, name, slow, waits, young=0, most=60, page=None, ends=9e9):
         """A page that is made ready ahead, and a link to it so many ms after it is. Its window can be as new as that of any link then, and yet the page was hidden. It becomes another as it is shown.
         `young`: go on until so many windows were made less than 50 ms before the last one went, or it was tried `most` times."""
-        got, home, k, ages = collections.defaultdict(collections.Counter), self.w.url + self.page, 0, []
-        while k < len(waits) or sum(a < 50 for a in ages) < young and k < most:
+        got, home, k, ages, ends = collections.defaultdict(collections.Counter), self.w.url + (page or self.page), 0, [], time.time() + ends
+        while (k < len(waits) or sum(a < 50 for a in ages) < young and k < most) and time.time() < ends:
             wait = waits[k % len(waits)]; at = len(self.w.posts); self.w.goes.put(f"go {home}")
             if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
-            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}{'&turns=1' if wait >= 5000 else ''}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"ahead {there}"); k += 1
-            if until(lambda: self.since("readied", at), 6, 0): wait and time.sleep(wait / 1000); self.w.goes.put(f"go {there}"); until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
+            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}{'&turns=1' if wait >= 5000 else ''}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}" if page else f"ahead {there}"); k += 1
+            if page: until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
+            elif until(lambda: self.since("readied", at), 6, 0): wait and time.sleep(wait / 1000); self.w.goes.put(f"go {there}"); until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
             else: self.w.goes.put(f"go {there}")
             if not self.since("ahead", at): got["any age"]["it wasn't ready when it was shown"] += 1; continue
             began = time.perf_counter()
@@ -213,6 +214,7 @@ class Test:
             if k % 2: number = self.number(out := self.c.look(self.app)[1]); what = "true" if number == was + 1 else "OLD" if number == was else "not told"
             else: _, out, _ = self.c.act(self.app, ("click", f"Option {was}")); until(lambda: self.since("pressed", at), slow / 1000 + .3); what = "WRONG PRESS" if self.since("pressed", at) else nothing(name, out)
             took = round((time.perf_counter() - began) * 1000)
+            got["without the wait"] += k % 2 and took < 2500 and what in ("true", "OLD")
             got[what] += 1; print(f"   {name} {k}: {what} after {took} ms; its windows: {' '.join(f'{e}:{w:x}@{(when - began) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
             until(lambda: self.since("painted", at), 5); self.n = was + 1
         counted = got["true"] + got["nothing pressed"] + wrong_of(got); print(f"SUM {name}, busy for {slow / 1000} s: {wrong_of(got)} wrong of {counted} that count, of {many}: {dict(got)}", flush=True); return got, counted
@@ -416,6 +418,30 @@ if __name__ == "__main__":
             """A row that breaks off is red, and the next ones run all the same."""
             try: return does()
             except Exception as e: traceback.print_exc(); bad(f"{name} broke off: {e!r}"); test.c = mcp.start(full=True); return collections.Counter(), 0
+        if "young" in sys.argv:
+            # A link so soon after the browser was told to make its page ready that the page's window is as new as any link's.
+            threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True); test.known(); waits = (5, 10, 15, 20, 25, 30, 35, 40)
+            def under(name, fault, slow, young, ends):
+                if fault: os.environ[fault] = "1"; test.c = mcp.start(full=True)
+                try: got = row(name, lambda: test.at_once(name, slow, waits, young, 2000, "undrawn", ends))
+                finally: fault and os.environ.pop(fault); test.c = mcp.start(full=True)
+                got = got if isinstance(got, dict) else {}; new = got.get("under 50 ms", collections.Counter()); n = sum(new[w] for w in ("true", "OLD", "WRONG PRESS", "nothing pressed")); print(f"YOUNG {name}: {n} under 50 ms, of them {new['taken over']} without the wait, {sum(wrong_of(c) for c in got.values())} wrong in all; all: { {a: dict(b) for a, b in got.items()} }", flush=True); return got, n, new["taken over"]
+            got, n, _ = under("young", None, 500, 20, 780)
+            if sum(wrong_of(c) for c in got.values()): bad("young: wrong")
+            if n < 20: print(f"young: only {n} under 50 ms", flush=True)
+            # The faults, one for each condition. That of two windows made then:
+            got, n, over = under("TRIAL_TWO", "TRIAL_TWO", 0, 6, 300); print(f"TRIAL_TWO was noticed: {over} of {n}", flush=True); n and not over and bad("TRIAL_TWO wasn't noticed")
+            def turned(name, faults, ahead):
+                for f in faults: os.environ[f] = "1"
+                test.c = mcp.start(full=True); got = row(name, lambda: test.moves_on(name, 4, 0, ahead))[0]
+                for f in faults: del os.environ[f]
+                test.c = mcp.start(full=True); return got["without the wait"] + wrong_of(got)
+            # Kept for Back: only that it was shown before keeps it from being taken for new, once the age doesn't count.
+            if n := turned("Back, as it is", (), False): bad(f"Back: {n} without the wait")
+            if n := turned("Back, TRIAL_MADE alone", ("TRIAL_MADE",), False): bad(f"Back, TRIAL_MADE alone: {n} without the wait")
+            for name, faults, ahead in (("TRIAL_MADE and TRIAL_SPENT, Back", ("TRIAL_MADE", "TRIAL_SPENT"), False), ("TRIAL_MADE, made ready ahead", ("TRIAL_MADE",), True), ("TRIAL_TAKES, Back", ("TRIAL_TAKES",), False), ("TRIAL_TAKES, made ready ahead", ("TRIAL_TAKES",), True)):
+                n = turned(name, faults, ahead); print(f"{name} was noticed: {n}", flush=True); n or bad(f"{name} wasn't noticed")
+            reasons(); raise SystemExit(bool(BAD))
         if "atonce" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); name = "made ready and opened at once"; all_ = []; os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True); test.known()
             all_ += [row(name, lambda: test.at_once(name, 500, (0, 0, 10, 0, 30, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (0, 10, 30, 100, 500) * 2)) for slow in (0, 2000)]

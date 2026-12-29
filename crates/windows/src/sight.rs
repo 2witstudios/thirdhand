@@ -110,11 +110,14 @@ impl Heard {
         let last = self.pages.get(&last).copied();
         let Some(Shown { since, gone: Some(gone), .. }) = last else { return false };
         let any = fault("TRIAL_TAKES");
-        let most = if fault("TRIAL_MADE") { Duration::from_secs(10) } else { MADE };
+        let most = if fault("TRIAL_MADE") { Duration::from_secs(60) } else { MADE };
         let just = |s: &Shown| s.made.is_some_and(|made| made <= gone && gone.since(made) <= most);
         let all = self.pages.values().filter(|s| just(s)).count();
         let Some(now) = self.pages.get_mut(&page) else { return false };
-        let new = just(now) && (all == 1 || most > MADE) && !now.spent && now.since.since(gone) <= TURN;
+        let new = just(now)
+            && (all == 1 || most > MADE || fault("TRIAL_TWO"))
+            && (!now.spent || fault("TRIAL_SPENT"))
+            && now.since.since(gone) <= TURN;
         let led = (new || any) && since < now.since;
         clock::trace(&format!(
             "from one page to another in the same tab: taken over {led}; made {:?} ms before the last one went, {all} made then, spent {}, it came {} ms after that",
