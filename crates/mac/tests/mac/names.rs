@@ -3,6 +3,7 @@
 //! front, so it runs on machines nobody is using: `cargo test -p mac-hands --test names -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod half;
 mod held;
 mod opens;
 mod panel;
@@ -138,9 +139,9 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
         }
         t.the_field(saves);
     }
-    t.a_click_beside();
     opens::by_no_key(&mut t);
     t.without_the_look();
+    t.half_a_name();
     t.names_a_file();
     t.names_no_other(&address);
     [FILE, BESIDE].iter().for_each(|name| drop(std::fs::remove_file(t.at.join(name))));
