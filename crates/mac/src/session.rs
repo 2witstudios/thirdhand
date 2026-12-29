@@ -152,7 +152,7 @@ impl Session {
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
         // Its reason is the first that is found, and says more.
-        view.withheld.extend(more);
+        view.withheld.extend(panels::but_rows(more, &view.controls));
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
