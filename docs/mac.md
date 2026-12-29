@@ -429,8 +429,9 @@ While a window for files, a sheet or a modal dialog is open, command keys are re
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
 A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu
-what they say. Until this was found, an agent that may do everything could do all of that there, on macOS 15 and 26. So only what is known is
-used in the system's windows for opening and saving (`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
+what they say. That an agent's step does any of it on a Mac isn't shown: in
+Safari on macOS 15 and 26, x and Return sent to the app while a name was being written changed nothing (run 52461081027). By the code
+nothing here stopped it, so only what is known is used in the system's windows for opening and saving (`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
 
 - its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
   file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
@@ -441,7 +442,8 @@ window that isn't an app's ordinary one, nothing is sent while such a window is 
 small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
 that one's window. Such a window is looked for on sheets over sheets too (a browser saves a page as a PDF from over the one that
 prints), and around the cursor even if the app tells of none. But whether one hangs on that one's window is known only of a sheet
-right on it: with one over another sheet, a key can still go to what the app says has the cursor in the window below [guess]. The program in which macOS runs these windows for some apps is off limits.
+right on it: with one over another sheet, a key can still go to what the app says has the cursor in the window below [guess]. The program in which macOS may run these windows for some apps is on the
+list of what is off limits, by a name that no run has found yet (52461081027, 52471467890).
 
 ## Options in a page's own list
 
