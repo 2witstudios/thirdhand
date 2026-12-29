@@ -306,7 +306,11 @@ The rows are gone through from the top, and the first that fits holds.
   | Win32, WinForms, WPF and WinUI | 20 of 20 looks true, and 20 of 20 presses arrived, for each. The same with the window covered as well | they go on as today, without a check |
   | Electron | 20 of 20 looks old, and 20 of 20 wrong presses | the check. _Not shown yet: that it works as this rule has it. A first build refused all 20, but looked for the inner window in another way. The next one never found it, and so refused every page built on Chromium, those in sight too (run 52431126707)._ |
   | WebView2, in one test app | 20 of 20 looks true, and no wrong press | the check all the same, as other apps that hold one aren't measured |
-  | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | it goes on as today, which is a limit: it may be old, and nobody would notice. The first Windows release waits until it is known why, and whether it needs a check |
+  | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | it goes on as today while this is measured. The first Windows release has one of the two below |
+
+  **Firefox is in the first Windows release, in one of two ways.** Knowing why it was old isn't the condition; one of these is:
+  - Something is found that keeps a covered page of Firefox up to date, or that tells whether it is. Then it is worked in as any other.
+  - Or a page of Firefox whose window is covered or minimised is refused, and the agent hears why. One whose window is in sight works.
 
   Electron and WebView2 weren't tried with the window covered and the display off at once. An app built on Chromium in which the inner window isn't found is refused. None of this says anything of a locked PC.
 - With the display off only 8 looks counted, since the page never caught up there.
@@ -395,7 +399,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | whether what Windows says of the display, off or on, can be relied on behind the lock too | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| why Firefox told an old page while it was covered, and for how long it can | whether it needs a check as well. The first Windows release waits for it |
+| what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways the first Windows release has. It waits for one of them |
 | the first change in Chrome, Edge, an Electron app and a WebView2: a page in sight is read, and one that isn't drawn is refused | whether the first change can go in |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
 | a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, and with it the first Windows release |
@@ -462,6 +466,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | the window that keeps covered pages drawn doesn't come at all, then the same | the same |
 | that window is missing once, and comes when it is shown anew | the page is read and worked in as at any time |
 | a page in sight with the display on, in Chrome, Edge, an Electron app and a WebView2 | it is read and worked in as at any time. The fault: the inner window is looked for where it can't be found, and every page is refused |
+| Firefox covered, and minimised, with a page that changed since, then a look and a step by the old name, several times and at once after the change | nothing old is told and no wrong button pressed. With the second way it is refused with the reason, and the same page in sight is read |
 | two windows of one browser, one drawn and one not, then a look and a step in the one that isn't | the error. The fault: any inner window of that browser that is shown is enough |
 | Windows doesn't say whether it is shown, and an app built on Chromium where none is found | the error, with the reason that it can't be told, and not that the page isn't drawn |
 | a second window that is minimised, a step in its page and one in another window of the app, with the display on and off. The other step is one that is judged by what stands around it, such as "Pay now", and not only one such as "Downloads" | the first is refused, and only with the display on is the agent sent to `front`. The other goes as it would without the minimised window. The fault: with the display off, the minimised window counts for the others too |
