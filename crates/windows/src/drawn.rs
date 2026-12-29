@@ -204,7 +204,7 @@ fn why(top: isize, named: bool) -> &'static str {
     }
 }
 
-fn folded(top: isize) -> bool {
+pub(crate) fn folded(top: isize) -> bool {
     // SAFETY: takes a handle; for none it says no.
     unsafe { IsIconic(at(top)) }.as_bool()
 }
