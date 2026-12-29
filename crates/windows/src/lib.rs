@@ -75,7 +75,8 @@ impl No {
     );
 
     fn trouble(self, permit: Permit) -> Trouble {
-        if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
+        let why = if self == No::Front { person::can_work(true).err() } else { Some(self) };
+        why.map_or(Trouble::NeedsFront(permit), No::reading)
     }
 
     /// Reading never needs the front.
