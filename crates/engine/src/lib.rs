@@ -13,6 +13,7 @@
 
 mod again;
 mod asking;
+mod by_words;
 mod choosing;
 pub mod chord;
 pub mod claims;
@@ -82,5 +83,6 @@ mod whole;
 mod wire;
 mod words;
 
+pub use by_words::by_words;
 pub use engine::{Call, Engine, Limits, Outcome};
 pub use lacks::{COVERED, MINIMISED, MINIMISED_AND_OFF};

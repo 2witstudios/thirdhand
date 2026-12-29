@@ -495,6 +495,7 @@ selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || se
 option-said-of-another@selected_options ~ says.rs ~ rows || !in_list(t) || ~ rows || t.role != Role::Row ||
 ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option && ticked(t) ~ 
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
+named-by-a-frame@by_words ~ by_words.rs ~ c.place == of.place && ~ 
 LIST
 }
 
