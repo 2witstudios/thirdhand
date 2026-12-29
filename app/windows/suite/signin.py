@@ -1,11 +1,14 @@
 """Trial: a sign-in page to which keys were sent without a sign. For each key: what it was judged for, what has the cursor before and after by
-Windows' own word, which field holds the letter afterwards, and whether the person was asked. Nothing is sent off. signin.py chrome|edge ask|full"""
+Windows' own word, which field holds the letter afterwards, and whether the person was asked. Nothing is sent off. signin.py chrome|edge ask|full|quiet
+`quiet`: nothing extra is asked before a key, only afterwards who holds the letters"""
 import os, pathlib, re, subprocess, sys, tempfile, time
 import clicks, here, mcp
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 NAME, HOW = sys.argv[1:3]; EXE = {"chrome": "Google/Chrome/Application/chrome.exe", "edge": "Microsoft/Edge/Application/msedge.exe"}[NAME]
 exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists())
-os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=HOW == "full", chat=HOW == "ask")
+os.environ["THIRDHAND_TRACE"] = "1"
+if HOW == "quiet": os.environ["TRIAL_QUIET"] = "1"
+c = mcp.start(full=HOW != "ask", chat=HOW == "ask")
 if HOW == "ask": c.caller = {"agent": "sign-in", "name": "Tests", "machine": "tests", "job": "turn-1", "layers": [{"who": "machine", "name": "tests", "level": "ask", "rules": []}]}; c.says = "yes"
 def traced(): return here.TRACE.read_text("utf8", errors="replace").splitlines() if here.TRACE.exists() else []
 # A password field's own text is never asked for, only its length as it is shown.

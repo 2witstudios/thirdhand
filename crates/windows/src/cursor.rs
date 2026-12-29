@@ -22,6 +22,11 @@ fn owns(n: &Node, window: isize) -> bool {
     n.window == window || n.control.role == Role::Combo && classic::field(n).is_some_and(|(f, _)| f == window)
 }
 
+/// Trial: whether nothing extra is asked before a key, as that takes time and the fault may be gone by then.
+pub(crate) fn quiet() -> bool {
+    std::env::var_os("TRIAL_QUIET").is_some()
+}
+
 impl Session {
     /// Which control of the window in use has the focus. Behind others hardly any app says: a page of a browser does, but
     /// each of its windows says so of its own, and also while the cursor is in the address bar.
@@ -78,6 +83,9 @@ impl Session {
 
     /// Trial: every control that said at the look that it has the focus, and what the system says now. No text.
     pub(crate) fn trial(&self, when: &str) {
+        if quiet() {
+            return;
+        }
         for n in self.nodes.values().filter(|n| n.focused) {
             let c = &n.control;
             clock::trace(&format!(
@@ -107,6 +115,9 @@ impl Session {
 
     /// Trial: everything in the window that says now that it has the focus.
     pub(crate) fn claims(window: isize) {
+        if quiet() {
+            return;
+        }
         let all = || -> windows::core::Result<Vec<String>> {
             let Ok(uia) = uia::uia() else { return Ok(vec!["no UI Automation".into()]) };
             // SAFETY: ordinary calls, and an index within the bounds.
