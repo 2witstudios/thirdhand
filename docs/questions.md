@@ -262,9 +262,12 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **In a browser, beside a page that isn't known to be up to date**, Back, Reload, the address and closing are refused too, and nobody is asked, as on Windows.
 - **Steadily in sight, idle and busy, 0.3.0 doesn't go out without the rows for Chrome and Safari:**
   - **Idle: no old look and no wrong press from 0.3 s after the change on.** Anything else holds up the release. By Chromium's source an idle page too can hold a change back for up to about 150 ms, and a person couldn't react faster either. Old looks and wrong presses before the 0.3 s are told apart, with their number, in the known limits. The 0.3 s were fixed before the numbers came, and stay whatever they say.
-  - **Busy: a known limit of 0.3.0, with its numbers, if the page is old only as long as its script is busy.** By Chromium's source it sends its changes only once the script lets go. A wrong press is possible then, and nobody is asked. If it is still old 0.3 s after the script has let go, that holds up the release.
+  - **Busy: a known limit of 0.3.0, with its numbers, if the page is old only as long as its script is busy.** By Chromium's source it sends its changes only once the script lets go. A wrong press is possible then, and nobody is asked. If it is still old 0.3 s after the script has let go, that holds up the release. These 0.3 s count from the end of the page's last task of 50 ms or longer, or from the change if that came later. There is no second wait on top.
   - **Whether the change was painted already is counted apart.** One that wasn't is as old on the screen, for a person too. One that was painted and is still told as it was is worse than what a person sees, and the text has to say so.
-  - Each number stands with the rounds that were done, since a row stops at its first wrong press.
+  - **What counts is the age:** how long a state of the page was out of date when it was told or pressed. The page gives each state a number and a time, and logs the begin and end of each of its tasks itself.
+  - **Two more rows.** A page that is idle otherwise and changes every 100 ms is never told or pressed more than 0.3 s behind. And a page with tasks of 40 ms and 10 ms between them counts as idle by the 50 ms above. If that one is old for longer than 0.3 s, it is decided anew before anybody calls it a known limit.
+  - **The busy rows don't stop at the first wrong press:** 20 rounds each, busy for 0.5 s and for 2 s, so that the known limit has a real number. Each number stands with the rounds that were done.
+  - These limits stand in the test before it runs.
   - **This is for the Mac's 0.3.0 alone.** The first Windows release keeps the stricter rule. On a Mac the sign closes it, with 0.3.1.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
