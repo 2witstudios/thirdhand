@@ -6,12 +6,12 @@ use crate::close;
 use crate::deeds::{begins, turns};
 use crate::found::Found;
 use crate::hands::{Action, App};
-use crate::instructs::{language, warns};
+use crate::instructs::{answering, warns};
 use crate::known::{CREATES, DETAILS, SAVES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
 use crate::money::amounts;
-use crate::names::{Answers, agrees, answers, commits};
+use crate::names::{Answers, answers, commits};
 use crate::risk::Risk;
 use crate::says::{said_around, scope};
 use crate::view::{Control, Role, View};
@@ -81,15 +81,18 @@ pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> b
         _ => return false,
     };
     let moves = |r: &Risk| *r == Risk::Unclear || *r < Risk::Upload && *r != Risk::Pay;
-    let said = |around| said_around(app, around, c, true);
-    let dialog = view.dialog(c.id).unwrap_or_default();
     // "Email Address" is somebody's own here, and no deed. A row's price is told of no other way.
     let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name) || !amounts(name).is_empty();
-    // A list can have the answers to a question.
-    let yes = |l: &str| (agrees(l) || answers(l).is_some()) && !language(c, view);
-    let row = matches!(c.role, Role::Row | Role::Option);
-    let own = deed() || row && yes(name) || !found.risks.iter().all(moves);
+    !deed() && found.risks.iter().all(moves) && waits(app, c, view)
+}
+
+/// Whether the dialog that this is in only takes what is chosen, until a button there commits it. A list can have the
+/// answers to a question, which does more.
+pub(crate) fn waits(app: &App, c: &Control, view: &View) -> bool {
+    let said = |around| said_around(app, around, c, true);
+    let dialog = view.dialog(c.id).unwrap_or_default();
     let warned =
         at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog)) || close::unread(view, dialog, c);
-    !own && !warned && form(c, view).is_some()
+    let row = matches!(c.role, Role::Row | Role::Option);
+    !(row && answering(c, view) || warned) && form(c, view).is_some()
 }

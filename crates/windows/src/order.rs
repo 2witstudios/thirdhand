@@ -107,9 +107,10 @@ pub(crate) fn reordered() {
 pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     // What is laid behind one that is always on top becomes one itself.
     let ordinary = || desk::windows().into_iter().filter(|w| !always_on_top(w.handle));
-    let before: Vec<_> = ordinary().map(|w| (w.handle, w.pid)).collect();
+    let (before, since): (Vec<_>, _) = (ordinary().map(|w| (w.handle, w.pid)).collect(), ears::tick());
     does();
-    if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+    // It can take as long as the app asks something. What the person laid otherwise by then stays so.
+    if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return;
     }
     for (window, above) in risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>()) {

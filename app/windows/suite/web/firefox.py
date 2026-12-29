@@ -33,6 +33,8 @@ NAMES = ("Pay now", "Two tickets", "Remarks", "ring twice", "Secret word")
 try:
     if not until(lambda: "open" in heard and windows(), 60): sys.exit(f"Firefox didn't open: {heard} {windows()}")
     window = windows()[0][0]; p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value); u.SetWindowPos(t.HWND(window), None, 40, 40, 900, 600, 0x14); c = mcp.start(full=True)
+    # One that has only just begun may not answer for a while, and the look says so. The rows are about what comes after.
+    began = time.time(); up = until(lambda: "The app doesn't answer" not in c.look(app)[1], 60); print(f"Firefox answered: {bool(up)}, after {time.time() - began:.1f} s", flush=True)
     def rounds(how):
         """The looks: at once, and once Firefox has had time to make its tree. Then each step by the page's own names."""
         for n in range(4):

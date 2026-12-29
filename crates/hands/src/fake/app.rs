@@ -7,7 +7,7 @@ use super::files::Opens;
 use super::keys::OPTIONS;
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
+use crate::{App, Chord, Control, File, Holds, Id, Kind, Moment, Place, Role, Site, Tick, What};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -85,6 +85,8 @@ pub enum Does {
     Load(u64),
     /// Takes the page that a control is on to another address, and changes nothing else about it.
     Lead(u64, String),
+    /// Something of this sort is put on the clipboard, by the app or by the person.
+    Copy(Holds),
     Quit,
 }
 
@@ -121,19 +123,18 @@ pub struct FakeApp {
     pub focus: Option<Id>,
     /// Says where its cursor is only when it has been in front for so many milliseconds.
     pub mum: Option<u64>,
-    /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
     /// Its window for opening files.
     pub opens: Option<Opens>,
     /// What the platform doesn't have used, by its number, and why.
     pub withheld: Vec<(u64, &'static str)>,
-    /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
     pub loads: Moment,
     /// Its windows that should hold a page and have none.
     pub pageless: Vec<(Id, Option<&'static str>)>,
+    pub instead: Option<&'static str>,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -243,6 +244,7 @@ impl FakeApp {
             cut: false,
             loads: Moment::default(),
             pageless: Vec::new(),
+            instead: None,
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -358,7 +360,9 @@ impl FakeApp {
             Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),
             Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
-            Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
+            Does::Later(..) | Does::ComeForward | Does::Heard(_) | Does::Copy(_) => {
+                return vec![does.clone()];
+            }
         }
         Vec::new()
     }

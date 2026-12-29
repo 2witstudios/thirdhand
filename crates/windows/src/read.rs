@@ -76,7 +76,7 @@ pub(crate) struct Walk {
     pub(crate) full: Vec<isize>,
     /// The windows that said nothing beside a message box.
     pub(crate) silent: Vec<isize>,
-    /// Which of its pages aren't told.
+    /// Whether its pages are drawn.
     pub(crate) drawing: drawn::Drawing,
     visited: usize,
     pub(crate) seen: HashSet<Vec<i32>>,
@@ -110,7 +110,7 @@ pub(crate) fn again(node: &Node) -> Option<Node> {
     let mut walk = Walk::default();
     walk.drawing.begins(node.host, 0);
     walk.go(&now, &around);
-    walk.nodes.into_iter().next().filter(|n| n.key == node.key)
+    walk.nodes.into_iter().next().filter(|n| n.key == node.key).map(pages::option)
 }
 
 pub(crate) fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
@@ -151,7 +151,7 @@ impl Walk {
             }
             node.control.place = Place::page(&address, Some(&around.place));
         }
-        if role == Role::Page && !framed && !self.draws(e, &node.key) {
+        if role == Role::Page && !framed && !self.draws(e, &mut node, around.host) {
             return;
         }
         let shuts = node.control.secure || role.writes() || role == Role::Popup && !open;
@@ -278,12 +278,6 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     if c.label.is_empty() && c.role != Role::Text {
         c.label = e.text(UIA_HelpTextPropertyId);
     }
-    if c.role == Role::Tab
-        && let Some(at) = c.label.find(" - Memory usage - ")
-    {
-        // Chrome adds how much memory a tab uses, which changes all the time.
-        c.label.truncate(at);
-    }
     if class == "MenuItemView"
         && let Some((name, keys)) = c.label.rsplit_once(' ')
         && (keys.contains('+') || keys.starts_with('F'))
@@ -309,7 +303,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         open,
         of: around.popup.clone().filter(|_| c.role == Role::Option),
         list: around.list.clone(),
-        ..bare(e, c, 0)
+        ..bare(e, c.without_memory(), 0)
     })
 }
 

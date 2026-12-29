@@ -15,6 +15,8 @@ use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Interface, Result};
 
+use crate::clock;
+
 /// A control, as the system hands it out. Nothing for one that was read without UI Automation.
 #[derive(Clone)]
 pub(crate) struct Element(pub(crate) Option<IUIAutomationElement>);
@@ -31,6 +33,8 @@ pub(crate) struct Uia {
     near: IUIAutomationCacheRequest,
     /// A row that its list keeps back.
     row: IUIAutomationCacheRequest,
+    /// What is right inside a control, and no more.
+    pub(crate) first: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -49,6 +53,7 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsOffscreenPropertyId,
     UIA_ClassNamePropertyId,
     UIA_AcceleratorKeyPropertyId,
+    UIA_AriaRolePropertyId,
     UIA_ValueValuePropertyId,
     UIA_ValueIsReadOnlyPropertyId,
     UIA_ToggleToggleStatePropertyId,
@@ -122,8 +127,27 @@ fn make() -> Result<Uia> {
         let (whole, near) =
             (request(&all, TreeScope_Subtree, ASKED)?, request(&shown, TreeScope_Subtree, ASKED)?);
         let row = request(&all, TreeScope_Element, OF_A_ROW)?;
-        Ok(Uia { api, whole, near, row })
+        let first = request(&all, TreeScope_Children, &[UIA_RuntimeIdPropertyId])?;
+        Ok(Uia { api, whole, near, row, first })
     }
+}
+
+/// What of an app is seen: all there is, or what it means to be told, as a look reads it.
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    All,
+    #[cfg_attr(not(test), expect(dead_code, reason = "what it must not be, for the test"))]
+    Told,
+}
+
+/// Where the window of a page is looked for. A browser doesn't mean it to be told.
+const LIES_IN: View = View::All;
+
+/// The first window on the way up, or 0 if there is none, one can't be asked or it takes a second.
+fn nearest<T>(from: T, up: impl Fn(&T) -> Option<T>, window: impl Fn(&T) -> Option<isize>) -> isize {
+    let end = clock::now() + Duration::from_secs(1);
+    let around = std::iter::successors(Some(from), up).take_while(|_| clock::now() < end);
+    around.map_while(|e| window(&e)).find(|w| *w != 0).unwrap_or(0)
 }
 
 impl From<IUIAutomationElement> for Element {
@@ -195,6 +219,22 @@ impl Element {
     pub(crate) fn window(&self) -> isize {
         // SAFETY: reads what was brought already.
         self.ask(|e| unsafe { e.CachedNativeWindowHandle() }).map_or(0, |h| h.0 as isize)
+    }
+
+    /// The nearest window that it lies in, as it says itself now, or 0. A browser leaves the one that a page is drawn in out of
+    /// what a look reads, so it is asked for by going up in all there is.
+    pub(crate) fn window_around(&self) -> isize {
+        // SAFETY: ordinary calls.
+        let found = self.ask(|e| unsafe {
+            let api = &uia()?.api;
+            let up = match LIES_IN {
+                View::All => api.RawViewWalker()?,
+                View::Told => api.ControlViewWalker()?,
+            };
+            let window = |e: &IUIAutomationElement| Some(e.CurrentNativeWindowHandle().ok()?.0 as isize);
+            Ok(nearest(e.clone(), |e| up.GetParentElement(e).ok(), window))
+        });
+        found.unwrap_or(0)
     }
 
     pub(crate) fn kids(&self) -> Vec<Element> {

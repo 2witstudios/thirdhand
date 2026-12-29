@@ -9,7 +9,6 @@ use engine::hands::{Action, Answer, Moment};
 use engine::view::{Id, Role};
 
 use windows::Win32::UI::Accessibility::UIA_SelectionItemIsSelectedPropertyId;
-use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::session::Session;
@@ -108,6 +107,7 @@ fn outermost(window: isize, owner: impl Fn(isize) -> Option<isize>) -> isize {
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
 }
 
+/// The window that has this one, as a browser's has an open list.
 pub(crate) fn owner(window: isize) -> Option<isize> {
     // SAFETY: takes a handle; one that is gone has no owner.
     unsafe { GetWindow(desk::at(window), GW_OWNER) }.ok().map(|o| o.0 as isize)
@@ -116,9 +116,7 @@ pub(crate) fn owner(window: isize) -> Option<isize> {
 /// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
 /// usable stands for itself, as the person can have a text in it while an agent works in the other.
 pub(crate) fn number(window: isize) -> u64 {
-    // SAFETY: takes a handle.
-    let usable = |w: isize| unsafe { IsWindowEnabled(desk::at(w)) }.as_bool();
-    outermost(window, |w| owner(w).filter(|o| !usable(*o))) as u64
+    outermost(window, |w| owner(w).filter(|o| !desk::usable(*o))) as u64
 }
 
 impl Facts {

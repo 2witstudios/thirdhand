@@ -8,7 +8,7 @@ use common::{Desk, allows};
 use engine::chord::{Chord, Stays};
 use engine::rules::{Caller, Level, Rule, What, Where};
 use hands::fake::{Does, Fake, FakeApp, w};
-use hands::{Id, Kind, Place, Role, Site};
+use hands::{Clipboard, Holds, Id, Kind, Place, Role, Site};
 use serde_json::{Value, json};
 
 const WHY: &str = "it is the name of a file, and that isn't changed from here";
@@ -39,6 +39,7 @@ fn desk(who: &str) -> Desk {
     app.withheld = vec![(NAME, WHY), (TRASH, WHY)];
     app.focus = Some(Id(1000 + NAME));
     let mut desk = Desk::new(vec![app]);
+    desk.fake.world().clipboard = Some(Clipboard { holds: Holds::Files, count: 0 });
     desk.caller = match who {
         "full" => Caller::at(Level::Full),
         _ => {
@@ -105,7 +106,9 @@ fn where_nothing_is_withheld_nothing_changes() {
 
 #[test]
 fn what_is_withheld_is_not_used_by_anybody() {
-    let steps = steps();
+    // With a file on the clipboard, which a page would be asked about.
+    let paste = json!({"do": "press", "target": "cmd+v"});
+    let steps = steps().into_iter().chain([paste]).collect::<Vec<_>>();
     let run = |who, step: &Value| {
         let desk = desk(who);
         let out = desk.engine.act(&desk.call(), "Browser", &json!([step]));

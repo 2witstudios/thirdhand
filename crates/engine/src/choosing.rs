@@ -70,7 +70,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
 pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     let few = |l: &str| spaced(&readable(l)).split_whitespace().count() <= 4;
     // What is in a long one was written by anyone: no name of something to do, and its price only a price.
-    if !blank(&c.label) && !few(&c.label) {
+    if c.role == Role::Row && !blank(&c.label) && !few(&c.label) {
         return None;
     }
     let mut found = names::worded(&c.label);

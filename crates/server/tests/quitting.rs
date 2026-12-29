@@ -129,3 +129,23 @@ fn it_ends_after_three_seconds_all_the_same() {
     let took = quits(&desk);
     assert!((3000..4500).contains(&took.as_millis()), "{took:?}");
 }
+
+/// Quitting stops nobody: only a stop of the person's is there after the next start, however often it is asked to end.
+#[test]
+fn quitting_alone_leaves_no_stop_behind() {
+    let after = |before: &dyn Fn(&Desk)| {
+        let desk = slow(0);
+        before(&desk);
+        for _ in 0..3 {
+            quits(&desk);
+        }
+        (desk.note.exists(), Desk::host(&desk.fake, &desk.person, &desk.note).is_stopped())
+    };
+    assert_eq!(after(&|_| ()), (false, false));
+    let goes_on = |desk: &Desk| {
+        desk.host.stop();
+        desk.host.go_on().unwrap();
+    };
+    assert_eq!(after(&goes_on), (false, false));
+    assert_eq!(after(&|desk| assert!(desk.host.stop())), (true, true));
+}
