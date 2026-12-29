@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-sign-cost] } }
+on: { push: { branches: [pu/measure-moved-back] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,14 +19,11 @@ jobs:
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
-      - run: |
-          python app/windows/suite/plant.py no-block; if ($LASTEXITCODE) { exit 1 }
-          Copy-Item app/windows/suite/build app/windows/suite/build-no-block -Recurse; Copy-Item app/windows/suite/build/at-full-no-block.exe app/windows/suite/build-no-block/at-full.exe -Force
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 65
+      - timeout-minutes: 25
         shell: bash
         run: |
           n=0; r() { echo "=== $*"; timeout "$@" || { echo "BROKE OFF OR RED: $*"; n=1; }; }; s=app/windows/suite; b=${{ matrix.part }}
           no="$(cygpath -w "$PWD/$s/build-no-block")"
-          r 900 python $s/web/landed.py $b 9; r 700 python $s/web/cost.py $b typing; BUILT=$no r 700 python $s/web/cost.py $b typing; r 700 python $s/web/cost.py $b sites; r 700 python $s/web/cost.py $b nav
+          r 1200 python $s/web/elsewhere.py $b 60 back
           exit $n
