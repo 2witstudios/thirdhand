@@ -26,7 +26,7 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 - **While a question is open on your phone, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. _Instead:_ the stop ends that.
 - **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there that uses thirdhand.
 - **Where a link leads isn't told.** The question can't name the address, and a rule for a website doesn't stop a link that leads there. _Instead:_ a rule that says Never for a website still keeps the agent from reading or using its pages once it is there.
-- **The question about a window for files may not name the website** that asked for the file, if that window was open before the agent began. The question then says that it can't be told. _Instead:_ look at the browser before you say yes, or say no and have the agent open that window anew.
+- **The question about a window for files may not name the website** that asked for the file, if thirdhand didn't see that window open, for example because it was there before the agent began. The question then says that it can't be told. _Instead:_ look at the browser before you say yes, or say no and have the agent open that window anew.
 
 **While you work beside an agent**
 
@@ -60,4 +60,5 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 - Answering with the keyboard or a screen reader (#59) is in neither the plan nor the tree for the first release. The plan spoke of 60 seconds "while you are in it with the keyboard", which can't happen without it. To be decided: in, or the entry stays.
 - That the agent finishes its step first when thirdhand is quit needs #215.
 - A quick click with a key held: the plan wants 400 each at 100 and 120 ms counted, and that isn't done. If `pu/keys-told` lands, the agent is told of letters that went into an app that came by itself, and that entry changes.
+- Most of the advice after _Instead:_ comes from reading how thirdhand is built. We haven't tried each one.
 - The question about other dialogs of a page: whether it names the website isn't measured.
