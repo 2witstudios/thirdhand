@@ -1,0 +1,27 @@
+name: part5
+on: { push: { branches: [try/part5] } }
+permissions: { contents: read }
+jobs:
+  times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { at: [9906ee82cc6af30b83a9e2891684baf3ca9bb9ee, b078a830e8505167b4510ca81712aba323445344], copy: [1, 2] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { fetch-depth: 0 }
+      - run: |
+          cp .github/limit.pl "$RUNNER_TEMP/limit.pl"; lscpu | grep -E 'Model name|^CPU\(s\)|MHz' || true
+          git checkout -q ${{ matrix.at }}
+          rustup toolchain install
+          # Each fault says when it is over and how long it took, and gets 12 minutes.
+          perl -0pi -e 's/said=\$\(LISTS=/began=\$(date +%s)\n    said=\$(LISTS=/; s/cargo test --profile proof/perl \$LIMIT 720 cargo test --profile proof/; s/(    printf .%s.n. "\$said" > said\n)/$1    echo "\$((\$(date +%s) - began)) s, \$name, ok \$ok" >> "\$TIMES"; grep -A9 "OVER THE LIMIT" said >> "\$TIMES" || :\n/' faults.sh
+          git diff --stat; git diff faults.sh
+      - name: The part
+        timeout-minutes: 50
+        env: { PART: 5/10 }
+        run: |
+          export LIMIT="$RUNNER_TEMP/limit.pl" TIMES="$RUNNER_TEMP/times"; touch "$TIMES"
+          tail -f "$TIMES" & ./faults.sh || echo "ended with $?"
+          kill %1
+      - if: always()
+        run: sort -rn "$RUNNER_TEMP/times" | head -60
