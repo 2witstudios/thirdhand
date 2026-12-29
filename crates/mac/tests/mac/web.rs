@@ -2,6 +2,7 @@
 //! runs on machines nobody is using: `cargo test -p mac-hands --test web -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod ask_lists;
 mod clicks;
 mod heap;
 mod slow;
@@ -57,7 +58,10 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = serve();
         let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
-            let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
+            let ok = std::panic::catch_unwind(|| {
+                if port > 0 { ask_lists::counts(browser) } else { sites(browser, port) }
+            })
+            .is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
