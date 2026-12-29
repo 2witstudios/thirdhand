@@ -109,14 +109,14 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     let ordinary = || desk::windows().into_iter().filter(|w| !always_on_top(w.handle));
     let (before, since): (Vec<_>, _) = (ordinary().map(|w| (w.handle, w.pid)).collect(), ears::tick());
     does();
-    // It can take as long as the app asks something. What the person laid otherwise by then stays so.
-    if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
-        return;
-    }
     let now = || ordinary().map(|w| w.handle).collect::<Vec<_>>();
     // At once, or the next focus takes the order before this for theirs. The owner of a dialog is found only once that is back.
     for _ in &before {
-        let Some(&(window, above)) = risen(pid, &before, &now()).first() else { break };
+        // It can take as long as the app asks something. What the person laid otherwise by then stays so.
+        if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            return;
+        }
+        let Some(&(window, above)) = risen(pid, &before, &now()).first() else { return };
         lay_now(window, above);
     }
 }
