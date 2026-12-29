@@ -109,6 +109,12 @@ impl Trial {
                 pause(1000);
             }
         }
+        let shows = |v: &View| v.controls.iter().find(|c| c.label == "Outer plan").map(|c| c.value.clone());
+        let now = self.read().and_then(|(_, view)| shows(&view));
+        println!("       the list shows {now:?} after both");
+        if now.as_deref() != Some("Free") {
+            self.bad(name, format!("another option was chosen in the list, or it isn't told: {now:?}"));
+        }
         println!("       NOT SHOWN: what is told while a list is open that the person opened");
     }
 
