@@ -372,3 +372,39 @@ fn a_reason_leaves_a_sent_step_sent() {
     assert!(line.contains("SENT, NOT CONFIRMED") && line.contains(OFF), "{line}");
     assert!(line.contains("Check before you call it done") && !line.contains("Nothing was done"), "{line}");
 }
+
+/// Whatever was done there: with the page gone nobody knows what came of it, at once or a moment later.
+#[test]
+fn no_step_is_confirmed_or_failed_by_a_page_that_goes() {
+    let steps = [
+        (w(Role::Field, "Name"), ("type", "Name", "Ada")),
+        (w(Role::Popup, "Size").offers(&["Small", "Large"]), ("choose", "Size", "Large")),
+        (w(Role::Slider, "Volume").holds("10"), ("type", "Volume", "40")),
+        (w(Role::Radio, "Express"), ("click", "Express", "")),
+        (w(Role::Row, "Lunch"), ("click", "Lunch", "")),
+        (w(Role::Button, "Next"), ("press", "return", "")),
+        (w(Role::Button, "Next"), ("press", "space", "")),
+        (w(Role::Button, "Next"), ("click", "Next", "")),
+    ];
+    for (widget, step) in steps {
+        for later in [0, 1, 40, 300] {
+            let goes = [8, 9].map(|id| Does::Show(id, false));
+            let goes = goes.map(|does| if later == 0 { does } else { Does::Later(later, Box::new(does)) });
+            let desk = with(widget.clone().at(SHOP).does(goes.to_vec()));
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            (app.pageless, app.focus) =
+                (vec![(app.widgets[0].control.id, Some(OFF))], Some(app.widgets[8].control.id));
+            drop(world);
+            let out = desk.does(&[step]);
+            let line = receipt(&out);
+            assert!(!desk.fake.world().journal.is_empty(), "{later} ms, {line}");
+            // Before it went the app may have shown it.
+            let shown = later > 0 && line.contains("confirmed:");
+            assert!(
+                shown || line.contains("SENT, NOT CONFIRMED") && line.contains(OFF),
+                "{later} ms, {line}"
+            );
+        }
+    }
+}
