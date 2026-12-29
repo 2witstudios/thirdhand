@@ -191,15 +191,22 @@ pub(crate) struct AtPhones<'a> {
     pub(crate) window: OwnWindow<'a>,
     /// What came with the client's last answer.
     pub(crate) newest: Mutex<Option<Caller>>,
-    /// Until when the person isn't asked the last question again.
-    pub(crate) until: Mutex<Option<Instant>>,
+    /// Until when the person isn't asked the last question again, and whether they already weren't.
+    pub(crate) until: Mutex<Option<(Instant, bool)>>,
 }
 
 impl AtPhones<'_> {
-    /// For how many more minutes the person isn't asked the last question again, if it had no yes.
-    pub(crate) fn minutes(&self) -> Option<u64> {
-        let left = lock(&self.until).as_ref()?.saturating_duration_since(Instant::now());
-        Some(left.as_secs().div_ceil(60).max(1))
+    /// What the agent hears of an answer that holds, if the last question had no yes. An agent that hears only of a no
+    /// takes it for an answer to what it did just now.
+    pub(crate) fn holds(&self) -> Option<String> {
+        let (until, earlier) = (*lock(&self.until))?;
+        let minutes = until.saturating_duration_since(Instant::now()).as_secs().div_ceil(60).max(1);
+        let what = if earlier {
+            "The person wasn't asked this time: what came of the same question before holds"
+        } else {
+            "The person isn't asked the same question again: this answer holds"
+        };
+        Some(format!("\n\n{what} for {minutes} more minutes."))
     }
 
     /// Puts it to both. Nothing if it can't be told whole.
@@ -251,7 +258,7 @@ impl Ask for AtPhones<'_> {
         }
         let same = (heading(question), lines(question, BY, false));
         if let Some((said, until)) = self.connected.answered(self.connection, &same) {
-            *lock(&self.until) = Some(until);
+            *lock(&self.until) = Some((until, true));
             return said;
         }
         if self.signs.locked() {
@@ -276,7 +283,7 @@ impl Ask for AtPhones<'_> {
             let until = Instant::now() + self.most;
             let (connection, question) = (self.connection, same);
             lock(&self.connected.answered).push(Answered { connection, question, said, until });
-            *lock(&self.until) = Some(until);
+            *lock(&self.until) = Some((until, false));
         }
         said
     }
