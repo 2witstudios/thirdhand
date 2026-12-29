@@ -385,6 +385,11 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
+file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
+file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
+file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false
+file-window-though-the-cursor-is-elsewhere@file_window_asks ~ handing.rs ~ known && on.iter().all(|c| w.holds(c, view)) ~ known
+file-window-tells-the-files@file_window_asks ~ asking.rs ~ files_from.is_none() && amounts(t) ~ amounts(t)
 withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
 withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
 withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())

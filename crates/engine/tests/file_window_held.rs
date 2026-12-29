@@ -186,7 +186,7 @@ fn also_by_a_key_while_the_cursor_is_on_another_page() {
     desk.fake.world().apps[0].focus = Some(Id(1014));
     let all = asked(&desk, &[("press", "alt+o", "")]);
     let told = |q: &Question| {
-        q.what.contains("can give the website a file")
+        q.what.contains("can give a file (it can't be told which) to the website")
             && q.what.contains("until now: “Store release” on, which")
     };
     assert!(all.iter().any(told), "{all:?}");

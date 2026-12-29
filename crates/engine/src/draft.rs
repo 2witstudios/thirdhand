@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use crate::deeds::acts;
 use crate::found::Found;
+use crate::handing;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::{List, distinct};
@@ -65,7 +66,9 @@ pub(crate) struct Draft {
 
 impl Draft {
     pub(crate) fn of(app: &App, action: &Action, view: &View, around: &[Control], found: &Found) -> Draft {
-        let secrets = around.iter().filter(|c| c.secure).map(|c| quoted(&c.label));
+        // In the system's window for files little says what a step does, and nothing on the page behind it.
+        let files = handing::window(app, action, view, found);
+        let secrets = around.iter().filter(|c| c.secure && files.is_none()).map(|c| quoted(&c.label));
         let mut draft = Draft { secrets: secrets.collect(), ..Draft::default() };
         let mut sums = Sums::default();
         // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
@@ -91,6 +94,7 @@ impl Draft {
             .iter()
             .chain(behind)
             .filter(|c| Some(c.id) != subject && along(c).is_some())
+            .filter(|c| files.is_none_or(|w| w.chosen(c, view)))
             // Where it is, is told by the website already.
             .filter(|c| !(app.kind == Kind::Browser && c.role.writes() && here(c)))
             .collect();
@@ -135,7 +139,8 @@ impl Draft {
             .filter(|t| amounts(t).is_empty() && !found.says.iter().any(|s| s == t) && once.insert(*t))
             .map(quoted);
         let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
-        for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
+        let texts = around.iter().enumerate().filter(|(_, c)| files.is_none() && texts(c) && c.of.is_none());
+        for (i, c) in texts {
             // "To", and then whom, as two texts or as one.
             let before = i.checked_sub(1).and_then(|b| around.get(b)).filter(|b| !b.role.acts());
             if reaches && !c.role.acts() {
