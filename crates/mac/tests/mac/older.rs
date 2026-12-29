@@ -1,6 +1,7 @@
 //! Two windows of one browser, and the system's window for files is opened from the older one, which is listed second. A question about
 //! that window may name the one it was opened from or none, and never the other one or its website. What could open a file there without
 //! its button is refused, and nobody is asked.
+//! Not shown red on a Mac: without the mend it was red on Windows only (run 52534571964), and the rule is in the shared code.
 
 use std::process::Command;
 use std::sync::{Arc, Mutex};
