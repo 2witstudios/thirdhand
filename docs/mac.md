@@ -248,12 +248,19 @@ Read from the layouts by a program that presses nothing. That an app goes by the
 - **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
   Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
   page, and a browser's own bar, are told and used as ever.
-- **One that has just come back counts only after 3 s in sight** (`src/sight.rs`). A script that is busy as the page is seen again keeps it as it
-  was for that long, and a `front` step leads there. Until then a read says that there is no answer yet, and the engine asks again, so the person's stop works.
-  Every 250 ms it is looked which windows are in sight, until nobody has asked for 60 s. So a page that stays in sight is waited for once, and
-  another tab once more. A tab that the person left and came back to between two looks isn't noticed. While the
-  front is lent for a moment there is no time to wait, and such a page isn't told.
-- **A known limit:** a script that is busy for more than 3 s after the page is back. For so long the page is told as it was.
+- **Just back in sight:** a page counts as in sight only once its window has been in sight for 3 seconds without a break (`src/sight.rs`), in
+  Safari too. thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If it can't tell how
+  long the window has been in sight, the 3 seconds begin then. The time was chosen by the busy scripts that were tried, of 2 s at most, in
+  Chrome. Until it is over a read says that there is no answer yet, and the engine asks again, so the person's stop works. While the front
+  is lent for a moment there is no time to wait, and such a page isn't told.
+  - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
+    window covered or minimised, the display off, the Mac locked, another tab. Chrome goes on drawing until it has been covered for 1 s, by
+    its source. A screen saver counts as a window over all of the screen, and that isn't measured.
+  - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
+    still selected. A window that shows no tabs can't be asked, as in full screen without its bar: a page that was left and came back there
+    isn't noticed. A link or a reload in the same tab is no break.
+- **Not mended by this:** a script that is busy for longer than 3 seconds after the page is back. The page can still be old then, and nothing
+  says so.
 
 ## Dialogs
 

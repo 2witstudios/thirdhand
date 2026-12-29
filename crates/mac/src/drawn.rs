@@ -35,8 +35,6 @@ pub(crate) struct Drawn {
     pages: Option<bool>,
     /// Each with since when it was in sight.
     told: Vec<(El, Option<Moment>, Vec<Id>)>,
-    /// Which tab each of them showed last.
-    tabs: Vec<(El, Id)>,
     /// One with a page that has only just come in sight.
     young: Option<El>,
     /// Whether the read that is under way can be asked again.
@@ -108,10 +106,8 @@ impl Drawn {
                 (None, Some(at)) if el(page.id).is_some_and(|page| is_tried(page, in_safari, until)) => {
                     let root = &roots[at];
                     let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
-                    if let (true, Some(number)) =
-                        (tab.is_some_and(|tab| self.turns(root, tab.id)), root.window())
-                    {
-                        sight::broke(number);
+                    if let Some(number) = root.window() {
+                        sight::shows(number, tab.and_then(|tab| el(tab.id)));
                     }
                     if !is_young(root, self.began) {
                         self.told.push((root.clone(), since(root), window.iter().map(|c| c.id).collect()));
@@ -138,14 +134,6 @@ impl Drawn {
             view.pageless.extend(lacking);
         }
         Ok(false)
-    }
-
-    /// Whether the window shows another tab than it did. That one's page has only just come in sight, however long the window has been.
-    fn turns(&mut self, window: &El, tab: Id) -> bool {
-        let same = self.tabs.contains(&(window.clone(), tab));
-        self.tabs.retain(|(known, _)| known != window);
-        self.tabs.push((window.clone(), tab));
-        !same
     }
 
     /// Right before a step: the page it was judged by is still drawn. For a control that is its own window's, else all that were told.

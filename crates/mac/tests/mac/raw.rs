@@ -24,11 +24,12 @@ pub(crate) fn minimises(pid: i32) {
     }
 }
 
-pub(crate) fn button(pid: i32) -> Option<CFRetained<AXUIElement>> {
+/// The first of this role with this word in its name.
+pub(crate) fn find(pid: i32, role: &str, word: &str) -> Option<CFRetained<AXUIElement>> {
     // SAFETY: takes any number.
     let mut open = vec![unsafe { AXUIElement::new_application(pid) }];
     while let Some(el) = open.pop() {
-        if title(&el).starts_with("Buy ") {
+        if text(&el, "AXRole").as_deref() == Some(role) && title(&el).contains(word) {
             return Some(el);
         }
         let Some(all) = get(&el, "AXChildren").and_then(|v| v.downcast::<CFArray>().ok()) else {
@@ -54,6 +55,14 @@ fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
 }
 
 pub(crate) fn title(el: &AXUIElement) -> String {
-    let text = |name| Some(get(el, name)?.downcast_ref::<CFString>()?.to_string()).filter(|t| !t.is_empty());
-    text("AXTitle").or_else(|| text("AXDescription")).unwrap_or_default()
+    text(el, "AXTitle").or_else(|| text(el, "AXDescription")).unwrap_or_default()
+}
+
+fn text(el: &AXUIElement, name: &'static str) -> Option<String> {
+    Some(get(el, name)?.downcast_ref::<CFString>()?.to_string()).filter(|t| !t.is_empty())
+}
+
+pub(crate) fn press(el: &AXUIElement) {
+    // SAFETY: an action that every button and tab has.
+    let _ = unsafe { el.perform_action(&CFString::from_static_str("AXPress")) };
 }

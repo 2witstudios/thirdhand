@@ -23,7 +23,6 @@ use engine::rules::{Caller, Level};
 use engine::{COVERED, Call, Engine, Limits, MINIMISED, Outcome};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
-use objc2_core_foundation::CFString;
 use serde_json::{Value, json};
 
 const PAGE: &str = "<!doctype html><title>Shop</title><button id=b>Buy 100</button><script>
@@ -299,7 +298,7 @@ impl Trial {
             assert!(right == ROUNDS / 2 && kept == ROUNDS / 2, "a way that should work didn't");
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        self.at_once();
+        self.at_once("windows", &|| self.covers(), &|| self.uncovers());
     }
 
     /// What the browser calls the tab whose page has this title.
@@ -311,12 +310,12 @@ impl Trial {
 
     /// The agent goes to a tab whose page has changed meanwhile and is busy as it is seen again. The window is in sight all the while.
     fn turns(&self, profile: &str, port: u16) {
-        SLOW.store(2000, SeqCst);
+        SLOW.store(500, SeqCst);
         let (mut was, mut from) = (self.now(), mark());
         let mut open = Command::new("open");
         open.args(["-a", self.browser, "-n", "--args", profile, &format!("http://127.0.0.1:{port}/other")]);
         assert!(open.status().unwrap().success());
-        for n in 0..ROUNDS / 2 {
+        for n in 0..2 * ROUNDS {
             let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
             let old = n % 2 == 0;
             let want = if old { was } else { number(&changed) };
@@ -324,36 +323,65 @@ impl Trial {
             let to = self.tab("Shop");
             let click = |to: &str| json!({"do": "click", "target": to});
             let out = self.act(&json!([click(&to), click(&format!("Buy {want}"))]));
-            let heard = said(from, "pressed ", 500);
-            println!("       another tab, {n}, wanted {want}, is {changed}: heard {heard:?}");
-            assert!(said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
-            let right = (!old).then(|| format!("pressed {want} {want}"));
-            assert_eq!(heard, right, "{}", out.text);
+            self.held(from, "another tab", (n, want), &changed, &out);
+            // What it is busy for next is asked as it is hidden.
+            SLOW.store(if n + 1 < ROUNDS { 500 } else { 2000 }, SeqCst);
             from = mark();
             assert!(!self.act(&json!([click(&self.tab("Other"))])).failed);
         }
+        said(from, "changed ", 10_000).expect("the page wasn't hidden");
+        self.leaves();
     }
 
-    /// As a program does it that doesn't wait: what stands on the button is read as soon as the window is back, and that is pressed.
-    fn at_once(&self) {
+    /// The person leaves the tab and comes back between two steps of the agent, who has seen the same tab each time.
+    fn leaves(&self) {
+        let tab = |title| raw::find(self.pid, "AXRadioButton", title).expect("no such tab");
+        let (shop, other) = (tab("Shop"), tab("Other"));
+        raw::press(&shop);
+        self.until(&format!("\"Buy {}\"", self.now()));
+        for n in 0..ROUNDS {
+            SLOW.store(if n < ROUNDS / 2 { 500 } else { 2000 }, SeqCst);
+            let (was, from) = (self.now(), mark());
+            raw::press(&other);
+            let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
+            pause(600);
+            let from = mark();
+            raw::press(&shop);
+            let want = if n % 2 == 0 { was } else { number(&changed) };
+            let out = self.act(&json!([{"do": "click", "target": format!("Buy {want}")}]));
+            self.held(from, "left and came back", (n, want), &changed, &out);
+        }
+        self.at_once("tabs", &|| raw::press(&other), &|| raw::press(&shop));
+    }
+
+    /// A button that it has become is pressed, and one that it was isn't.
+    fn held(&self, from: usize, what: &str, (n, want): (usize, u64), changed: &str, out: &Outcome) {
+        let heard = said(from, "pressed ", 500);
+        println!("       {what}, {n}, wanted {want}, is {changed}: heard {heard:?}");
+        assert!(said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
+        let right = (number(changed) == want).then(|| format!("pressed {want} {want}"));
+        assert_eq!(heard, right, "{}", out.text);
+    }
+
+    /// As a program does it that doesn't wait: what stands on the button is read as soon as the page is seen again, and that is pressed.
+    fn at_once(&self, what: &str, hides: &dyn Fn(), shows: &dyn Fn()) {
         let mut wrong = 0;
         for n in 0..ROUNDS / 2 {
             SLOW.store(if n % 2 == 0 { 500 } else { 2000 }, SeqCst);
-            let button = raw::button(self.pid).expect("no button");
+            let button = raw::find(self.pid, "AXButton", "Buy ").expect("no button");
             let from = mark();
-            self.covers();
+            hides();
             said(from, "changed ", 10_000).expect("the page wasn't hidden");
             let from = mark();
-            self.uncovers();
+            shows();
             said(from, "seen", 5000).expect("it wasn't seen again");
             let read = raw::title(&button);
-            // SAFETY: a button, and an action that every button has.
-            let _ = unsafe { button.perform_action(&CFString::from_static_str("AXPress")) };
+            raw::press(&button);
             let heard = said(from, "pressed ", 4000);
-            println!("       without the wait: read {read:?}, heard {heard:?}");
+            println!("       {what} without the wait: read {read:?}, heard {heard:?}");
             wrong += usize::from(heard.is_some_and(|l| format!("Buy {}", number(&l)) != read));
         }
-        println!("       without the wait {wrong} of {} presses were wrong", ROUNDS / 2);
+        println!("       {what} without the wait: {wrong} of {} presses were wrong", ROUNDS / 2);
         assert!(wrong > ROUNDS / 4, "nothing goes wrong without the wait, so the rounds above show nothing");
     }
 }
