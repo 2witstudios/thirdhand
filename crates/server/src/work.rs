@@ -1,4 +1,4 @@
-//! Whether anything is being done, so that thirdhand is never exchanged in the middle of it.
+//! Whether anything is being done, so that thirdhand is never exchanged in the middle of it, nor ends there.
 
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ struct Now {
     closed: Option<Instant>,
     /// The process that wanted it so.
     by: Option<u32>,
+    /// The person wants the process to end: nothing new begins any more.
+    ends: bool,
 }
 
 impl Now {
@@ -43,11 +45,23 @@ impl Work {
     /// Begins something, unless nothing new may begin.
     pub(crate) fn begin(&self) -> Option<Running<'_>> {
         let mut now = self.now();
-        if now.is_closed() {
+        if now.ends || now.is_closed() {
             return None;
         }
         now.running += 1;
         Some(Running(self))
+    }
+
+    /// Lets nothing new begin for good, and waits until all that runs is over, for this long at `most`.
+    pub(crate) fn end(&self, most: Duration) {
+        let mut now = self.now();
+        now.ends = true;
+        drop(self.less.wait_timeout_while(now, most, |now| now.running > 0));
+    }
+
+    /// Whether what runs has to end after the step that it is at.
+    pub(crate) fn ends(&self) -> bool {
+        self.now().ends
     }
 
     pub(crate) fn running(&self) -> usize {
