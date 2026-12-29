@@ -67,7 +67,7 @@ Doing something without an error is not evidence. Neither is a change that merel
 | choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
 | choose a file, or press the button of that window | never by the window alone: that it closed doesn't show that the page has the file, which can have gone elsewhere meanwhile | `sent`. The window doesn't show that file: `failed`, and nothing was opened |
 | click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
-| click a radio button, a tab, a row, or an option of a list that a page draws | it shows as selected, likewise | `sent` |
+| click a radio button, a tab, a row, or an option of a list that a page draws | it shows as selected, likewise, and didn't before unless the app said it handled the click | `sent`. If it was selected already, that is said |
 | click a text field | it has the cursor | `sent` |
 | click a pop-up | its options are showing | `sent` |
 | click a button or link, open, menu, keys | **the app itself said it handled this action**, and the window or a file then changed | `sent`, with what changed since |
