@@ -7,13 +7,13 @@
 // Only `bundle` of it is used here.
 #[allow(dead_code)]
 mod form;
+mod raw;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::Command;
-use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -23,8 +23,7 @@ use engine::rules::{Caller, Level};
 use engine::{COVERED, Call, Engine, Limits, MINIMISED, Outcome};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+use objc2_core_foundation::CFString;
 use serde_json::{Value, json};
 
 const PAGE: &str = "<!doctype html><title>Shop</title><button id=b>Buy 100</button><script>
@@ -100,7 +99,11 @@ fn serve() -> u16 {
                     SAID.lock().unwrap().push(what);
                 }
                 let slow = SLOW.load(SeqCst).to_string();
-                let text = if asked.contains("/slow") { slow.as_str() } else { PAGE };
+                let text = match () {
+                    () if asked.contains("/slow") => slow.as_str(),
+                    () if asked.contains("/other") => "<!doctype html><title>Other</title>",
+                    () => PAGE,
+                };
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
                 let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
             });
@@ -173,6 +176,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
     if browser != "Safari" {
         t.refused();
         t.returns();
+        t.turns(&profile, port);
     }
     let _ = Command::new("kill").arg(pid.to_string()).status();
 }
@@ -245,7 +249,7 @@ impl Trial {
         self.uncovers();
         self.until(&format!("\"Buy {}\"", self.now()));
         let from = mark();
-        self.minimises();
+        raw::minimises(self.pid);
         assert!(said(from, "changed ", 10_000).is_some(), "the page wasn't hidden");
         self.hidden(MINIMISED);
         // The way on takes it out of the Dock.
@@ -254,26 +258,6 @@ impl Trial {
         println!("       {}", step.text);
         assert!(!step.failed && said(from, "pressed ", 2000).is_some());
         assert!(!said(0, "pressed ", 0).unwrap().ends_with(" 100"));
-    }
-
-    fn minimises(&self) {
-        // SAFETY: takes any number, and what is given back belongs to us. The place for it is ours.
-        let all = unsafe {
-            let app = AXUIElement::new_application(self.pid);
-            let mut out: *const CFType = std::ptr::null();
-            let _ =
-                app.copy_attribute_value(&CFString::from_static_str("AXWindows"), NonNull::from(&mut out));
-            CFRetained::from_raw(NonNull::new(out.cast_mut()).expect("it tells no windows"))
-        };
-        let all = all.downcast::<CFArray>().unwrap();
-        for n in 0..all.count() {
-            // SAFETY: a list of windows, and one of those in it.
-            unsafe {
-                let window = &*all.value_at_index(n).cast::<AXUIElement>();
-                let name = CFString::from_static_str("AXMinimized");
-                let _ = window.set_attribute_value(&name, CFBoolean::new(true));
-            }
-        }
     }
 
     /// Covered, then `front`, then a press, of the button as it was and of what it is now. And the same without waiting, which has to go wrong.
@@ -318,19 +302,51 @@ impl Trial {
         self.at_once();
     }
 
+    /// What the browser calls the tab whose page has this title.
+    fn tab(&self, title: &str) -> String {
+        let look = self.look().text;
+        let its = look.split("tab \"").skip(1).filter_map(|l| l.split('"').next());
+        its.map(str::to_owned).find(|l| l.contains(title)).unwrap_or_else(|| panic!("no tab {title}: {look}"))
+    }
+
+    /// The agent goes to a tab whose page has changed meanwhile and is busy as it is seen again. The window is in sight all the while.
+    fn turns(&self, profile: &str, port: u16) {
+        SLOW.store(2000, SeqCst);
+        let (mut was, mut from) = (self.now(), mark());
+        let mut open = Command::new("open");
+        open.args(["-a", self.browser, "-n", "--args", profile, &format!("http://127.0.0.1:{port}/other")]);
+        assert!(open.status().unwrap().success());
+        for n in 0..ROUNDS / 2 {
+            let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
+            let old = n % 2 == 0;
+            let want = if old { was } else { number(&changed) };
+            (was, from) = (number(&changed), mark());
+            let to = self.tab("Shop");
+            let click = |to: &str| json!({"do": "click", "target": to});
+            let out = self.act(&json!([click(&to), click(&format!("Buy {want}"))]));
+            let heard = said(from, "pressed ", 500);
+            println!("       another tab, {n}, wanted {want}, is {changed}: heard {heard:?}");
+            assert!(said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
+            let right = (!old).then(|| format!("pressed {want} {want}"));
+            assert_eq!(heard, right, "{}", out.text);
+            from = mark();
+            assert!(!self.act(&json!([click(&self.tab("Other"))])).failed);
+        }
+    }
+
     /// As a program does it that doesn't wait: what stands on the button is read as soon as the window is back, and that is pressed.
     fn at_once(&self) {
         let mut wrong = 0;
         for n in 0..ROUNDS / 2 {
             SLOW.store(if n % 2 == 0 { 500 } else { 2000 }, SeqCst);
-            let button = self.button().expect("no button");
+            let button = raw::button(self.pid).expect("no button");
             let from = mark();
             self.covers();
             said(from, "changed ", 10_000).expect("the page wasn't hidden");
             let from = mark();
             self.uncovers();
             said(from, "seen", 5000).expect("it wasn't seen again");
-            let read = title(&button);
+            let read = raw::title(&button);
             // SAFETY: a button, and an action that every button has.
             let _ = unsafe { button.perform_action(&CFString::from_static_str("AXPress")) };
             let heard = said(from, "pressed ", 4000);
@@ -340,38 +356,4 @@ impl Trial {
         println!("       without the wait {wrong} of {} presses were wrong", ROUNDS / 2);
         assert!(wrong > ROUNDS / 4, "nothing goes wrong without the wait, so the rounds above show nothing");
     }
-
-    fn button(&self) -> Option<CFRetained<AXUIElement>> {
-        // SAFETY: takes any number.
-        let mut open = vec![unsafe { AXUIElement::new_application(self.pid) }];
-        while let Some(el) = open.pop() {
-            if title(&el).starts_with("Buy ") {
-                return Some(el);
-            }
-            let Some(all) = get(&el, "AXChildren").and_then(|v| v.downcast::<CFArray>().ok()) else {
-                continue;
-            };
-            for n in 0..all.count() {
-                // SAFETY: a list of elements, and one of those in it, kept for longer than the list is.
-                open.extend(unsafe {
-                    NonNull::new(all.value_at_index(n).cast_mut().cast()).map(|p| CFRetained::retain(p))
-                });
-            }
-        }
-        None
-    }
-}
-
-fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
-    let mut out: *const CFType = std::ptr::null();
-    // SAFETY: the place is ours to write to, and what it is given belongs to us.
-    unsafe {
-        let _ = el.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
-        NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
-    }
-}
-
-fn title(el: &AXUIElement) -> String {
-    let text = |name| Some(get(el, name)?.downcast_ref::<CFString>()?.to_string()).filter(|t| !t.is_empty());
-    text("AXTitle").or_else(|| text("AXDescription")).unwrap_or_default()
 }
