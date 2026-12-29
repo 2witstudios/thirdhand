@@ -358,7 +358,7 @@ fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
     elements(el, "AXChildren")
 }
 
-fn elements(el: &AXUIElement, what: &str) -> Vec<CFRetained<AXUIElement>> {
+pub(crate) fn elements(el: &AXUIElement, what: &str) -> Vec<CFRetained<AXUIElement>> {
     let Some(all) = get(el, what).and_then(|all| all.downcast::<CFArray>().ok()) else {
         return Vec::new();
     };

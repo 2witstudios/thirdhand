@@ -34,7 +34,8 @@ fn lies_over(t: &Try) -> bool {
 /// The page isn't drawn then, and the button that opens is asked about all the same: for the website that asked, with the whole path.
 pub(super) fn covered(t: &mut Try, file: &Path) {
     *t.wants.lock().unwrap() = "";
-    std::thread::park_timeout(Duration::from_secs(3));
+    // A letter that they pressed before, as in the last row, would leave it untold which website asks.
+    std::thread::park_timeout(Duration::from_secs(21));
     let (open, _) = t.opens();
     t.row("proof.txt");
     let cover = Cover;

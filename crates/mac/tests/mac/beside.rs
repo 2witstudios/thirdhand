@@ -128,7 +128,9 @@ pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
         right,
         &(&there, &asked, &came, &out.borrowed, &out.text),
     );
+    window::aside(run);
     t.cancels();
+    println!("       the page's button is told again: {:?}", t.button());
 }
 
 /// A key of the person's, as from the hardware.

@@ -275,7 +275,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 18] = [
+    let rows: [(&str, Row<'_>); 19] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
@@ -287,6 +287,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("by hand", &|t| by_hand(t, one)),
         ("a folder", &|t| a_folder(t, made)),
         ("not that kind", &|t| not_that_kind(t)),
+        // With the page's window alone, and at the end with those that the rows between bring: whether they cost the time.
+        ("a menu item, one window", &|t| nowhere::an_item_does_what_it_says(t, &[("menu", 10)])),
         ("another window, young", &|t| beside::another_window(t, one, short)),
         ("another window", &|t| beside::another_window(t, one, Duration::from_secs(4))),
         ("their window", &|t| beside::their_window(t)),
@@ -294,7 +296,10 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("names", &|t| nowhere::names(t, one)),
         ("keys that open", &|t| nowhere::keys_that_open(t, one)),
         ("their own", &|t| nowhere::their_own(t)),
-        ("a menu item", &|t| nowhere::an_item_does_what_it_says(t)),
+        // Safari has no answer in 5 s from the busiest. There it counts only that nothing is said to be done that the page doesn't have.
+        ("a menu item", &|t| {
+            nowhere::an_item_does_what_it_says(t, &[("menu", 10), ("light", 1), ("busy", 0)])
+        }),
     ];
     rows.iter().for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);

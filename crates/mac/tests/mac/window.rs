@@ -1,5 +1,6 @@
 //! What the test for files asks of the window past our hands: when its button is awake, what it hangs on, and the cursor put in it.
 
+use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -8,10 +9,10 @@ use std::time::Duration;
 use engine::front::Borrowed;
 use hands::Moment;
 use mac_hands::{clock, front};
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFBoolean, CFRetained, CFString};
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CGPoint};
 
-use super::panel::{find, get};
+use super::panel::{elements, find, get};
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
 pub(crate) struct Times {
@@ -93,6 +94,33 @@ pub(crate) fn hangs(run: i32, when: &str) {
                 to.unwrap_or("none".into())
             );
         }
+    }
+}
+
+/// Moves the other windows of this app to the right, so that a strip of the one with the page shows. Safari puts a new one right over
+/// it, and a page that nothing can be seen of isn't told (run 52584617311).
+pub(crate) fn aside(run: i32) {
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let title = |el: &AXUIElement| get(el, "AXTitle")?.downcast::<CFString>().ok().map(|v| v.to_string());
+    let of_the_page = |el: &AXUIElement| title(el).is_some_and(|title| title.starts_with("Shop"));
+    let at = |el: &AXUIElement| {
+        let (mut at, value) = (CGPoint::new(0.0, 0.0), get(el, "AXPosition")?.downcast::<AXValue>().ok()?);
+        // SAFETY: a point is read into a point, and the kind is checked by the call.
+        unsafe { value.value(AXValueType::CGPoint, NonNull::from(&mut at).cast()) }.then_some(at)
+    };
+    let all = elements(&app, "AXWindows");
+    let Some(page) = all.iter().find(|w| of_the_page(w)).and_then(|w| at(w)) else {
+        return println!("       the window with the page isn't there");
+    };
+    for other in all.iter().filter(|w| !of_the_page(w)) {
+        let mut to = CGPoint::new(page.x + 150.0, page.y);
+        // SAFETY: a point is given as a point.
+        let done = unsafe {
+            let to = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut to).cast()).unwrap();
+            other.set_attribute_value(&CFString::from_str("AXPosition"), &to)
+        };
+        println!("       {:?} is put aside: {done:?}, from {page:?} to {:?}", title(other), at(other));
     }
 }
 

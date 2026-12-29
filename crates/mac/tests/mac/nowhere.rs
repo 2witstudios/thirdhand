@@ -162,9 +162,8 @@ pub(super) fn their_own(t: &mut Try) {
 
 /// A press on a menu item does something only right after macOS said that it can be used, and says "done" all the same. So the page
 /// tells whether its text was selected, also while it keeps the browser busy.
-pub(super) fn an_item_does_what_it_says(t: &mut Try) {
-    // Safari has no answer in 5 s from the busiest. There it counts only that nothing is said to be done that the page doesn't have.
-    for (mode, least) in [("menu", 10), ("light", 1), ("busy", 0)] {
+pub(super) fn an_item_does_what_it_says(t: &mut Try, modes: &[(&'static str, usize)]) {
+    for &(mode, least) in modes {
         *t.wants.lock().unwrap() = mode;
         std::thread::park_timeout(Duration::from_secs(2));
         let mut done = Vec::new();
