@@ -6,7 +6,7 @@ import clicks, here, mcp
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 u, NAME, PART, WHO = clicks.u, sys.argv[1], sys.argv[2], os.environ.get("BUILT", "ours")[-8:]; SHOWN, PASSWORD = "The field it was meant for changed just as this key changes it.", "password field"
 EXE = {"Chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}[NAME]
-PAGE = b"""<!doctype html><title>Landed</title><body><input aria-label=First size=60 autofocus><textarea aria-label=Notes rows=3 cols=60></textarea><div contenteditable role=textbox aria-label=Editor style="min-height:2em;border:1px solid"></div><script>
+PAGE = b"""<!doctype html><title>Landed</title><body><input aria-label=First size=60 autofocus><input aria-label=Upper size=20 oninput="this.value=this.value.toUpperCase()"><textarea aria-label=Notes rows=3 cols=60></textarea><div contenteditable role=textbox aria-label=Editor style="min-height:2em;border:1px solid"></div><script>
 const doc=Math.random().toString(36).slice(2),say=(...w)=>navigator.sendBeacon('/did',[doc,Math.round(performance.timeOrigin+performance.now()),...w].join('|'));let row='',n=0,was=null;
 addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.key=='Shift')return;n++;say('key',n,e.key,e.target.ariaLabel||e.target.tagName,Math.round(performance.timeOrigin+e.timeStamp));
  const ms=row=='slow300'?300:row=='slow1300'&&n%6==5?1300:0,end=performance.now()+ms;while(performance.now()<end);},true);
@@ -37,10 +37,10 @@ said = lambda out: {int(m[1]): m[2] for m in re.finditer(r"^(\d+)\. (.*)$", out,
 def kind(k): return "letter" if len(k) == 1 and k.isalpha() else k if k in ("space", "backspace", "left", "return") else "capital" if k.startswith("shift+") else "digit or sign"
 def typing():
     """Text as an agent writes it, one key at a time. How many keys that landed where they were meant to are told so?"""
-    random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); n = 0
+    random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); deletions = collections.defaultdict(collections.Counter); n = 0
     def text(count): return ["space" if x < .16 else "backspace" if x < .25 else "left" if x < .27 else "shift+" + random.choice("tas") if x < .30 else random.choice("0125.,-") if x < .34 else random.choice("eeeeetttaaaooiinnsshhrrdlu") for x in (random.random() for _ in range(count))]
     try:
-        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 4), ("tab", "First", 4), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
+        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 3), ("tab", "First", 3), ("paste", "First", 3), ("upper", "First", 3), ("long", "First", 1), ("long-upper", "First", 1), ("long-return", "Notes", 1), ("long-paste", "First", 1), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
             for _ in range(rounds):
                 n += 1; now[0] = f"{n} {row}"
                 # A page of its own for each round, as the block ends with the page.
@@ -51,16 +51,22 @@ def typing():
                 # One Return in the text, or a Tab that led here from the field before: how many deletions after it are still told?
                 if row == "return": c.act(app, ("click", field), ("press", "e"), ("press", "enter"))
                 if row == "tab": c.act(app, ("click", "First"), ("press", "tab"))
+                if "paste" in row: subprocess.run("clip", input="zq", text=True); c.act(app, ("click", field), ("press", "ctrl+v"))
+                # Letters that this field turns into capitals, so none of them gets a sign.
+                if "upper" in row: c.act(app, ("click", "Upper"), ("press", "e"), ("press", "o"))
+                if row == "long-return": c.act(app, ("click", field), ("press", "e"), ("press", "enter"))
                 c.act(app, ("click", field)); had = len(did); index = 0
-                for part in range(3):
+                for part in range(14 if row.startswith("long") else 3):
                     keys = text(8); ok, out, ms = c.act(app, *[("press", k) for k in keys]); lines = said(out); times[row, field].append((sum(SHOWN not in l for l in lines.values()), ms)); until(lambda: sum(d[2] == "key" for d in did[had:]) >= index + 8, 5); time.sleep(.1)
                     got = [d for d in did[had:] if d[2] == "key"][index:]; index += len(got)
                     for i, k in enumerate(keys):
                         line = lines.get(i + 1, "no line"); place = got[i][5] if i < len(got) else "nowhere"; told = "told" if SHOWN in line else "PASSWORD" if PASSWORD in line else "not told" if "SENT" in line else "not pressed: " + re.sub(r"\d+", "#", line)[:110]
                         table[row, field][kind(k), "meant field" if place == field else f"in {place}", told] += 1
+                        if k == "backspace" and place == field: deletions[row, field]["first 3 calls" if part < 3 else "later", told] += 1
                     if n % 3 == 1 and part == 0: print(f"   {row} {field}: {keys} {ms} ms\n" + "\n".join("      " + l[:170] for l in out.splitlines()[:9]), flush=True)
     finally: mcp.stop(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
     for k, v in times.items(): print(f"TIMES {WHO} {NAME} {k}: of 8 keys so many weren't told, and the ms of the call: {sorted(v)}", flush=True)
+    for k, v in deletions.items(): print(f"DELETIONS {WHO} {NAME} {k}: {sorted(v.items())}", flush=True)
     for (row, field), got in table.items():
         print(f"SUM typing {WHO} {NAME} {row} {field}:", flush=True)
         for k, v in sorted(got.items(), key=str): print(f"     {v:4}x {k}")
