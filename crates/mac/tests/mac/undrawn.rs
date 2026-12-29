@@ -149,7 +149,8 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     ];
     // A red one keeps none of the others from being gone through. What it leaves behind can make the next one red too, so the first counts.
     let mut red = Vec::new();
-    for (name, _, row) in rows.iter().filter(|(_, goes, _)| *goes) {
+    let only = std::env::var("THIRDHAND_ONLY").unwrap_or_default();
+    for (name, _, row) in rows.iter().filter(|(name, goes, _)| *goes && name.contains(&only)) {
         t.wrong.set(0);
         let ok = catch_unwind(AssertUnwindSafe(row)).is_ok();
         println!("       {browser}, row {name}: {}", if ok { "ok" } else { "RED" });

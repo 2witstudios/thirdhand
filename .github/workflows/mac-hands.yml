@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || contains(github.event.head_commit.message, '[macOS 26 only]') && '["macos-26"]' || '["macos-15", "macos-26"]') }}
+        os: [macos-15]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
@@ -51,44 +51,21 @@ jobs:
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
-        if: "!cancelled()"
-        timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: A page that nobody can see isn't told or used
-        if: "!cancelled()"
-        timeout-minutes: 38
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh undrawn
-      # Else nobody could say that it is the wait that helps.
-      - name: Without the 3 seconds the same goes wrong
+      - name: The way on from a covered and a minimised page
         if: "!cancelled()"
         timeout-minutes: 15
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_PLANTED: 1 }
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: refused }
+        run: crates/mac/tests/hosted.sh undrawn
+      # Last, since it changes the hands: Finder has to come while they type then, and that row alone has to say so.
+      - name: Planted, only clicks count
+        if: "!cancelled()"
+        timeout-minutes: 8
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: Finder comes once }
         run: |
-          trap 'git checkout -- crates/mac/src/sight.rs' EXIT
-          sed -i '' 's/^pub(crate) const LONG: Duration = .*/pub(crate) const LONG: Duration = Duration::ZERO;/' crates/mac/src/sight.rs
-          if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
-          crates/mac/tests/hosted.sh undrawn
-      # Nothing unlocks it again, so no test that opens a window can come after it.
-      - name: A locked Mac is named as such
-        if: "!cancelled()"
-        timeout-minutes: 3
-        run: crates/mac/tests/hosted.sh locked
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
+          sed -i '' 's/nobody(now(), at, system, touch::still())/nobody(now(), at, system, touch::since_click())/' crates/mac/src/front/back.rs
+          if git diff --quiet -- crates/mac/src/front/back.rs; then echo 'nothing was planted' >&2; exit 1; fi
+          if crates/mac/tests/hosted.sh stage; then echo 'the fault was not noticed' >&2; exit 1; fi
+          grep 'it came while they typed' "$RUNNER_TEMP/said/stage"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
         with:

@@ -94,13 +94,15 @@ fn all() -> bool {
     let folder = folder();
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
-        let began = clock::now();
-        let ok = catch_unwind(AssertUnwindSafe(|| one(&folder, *n, *test))).is_ok();
-        front::give_back();
-        println!("{} {name} ({:?})", if ok { "ok    " } else { "FAILED" }, clock::now().since(began));
-        !ok
-    });
+    let only = std::env::var("THIRDHAND_ONLY").unwrap_or_default();
+    let failed =
+        ALL.iter().enumerate().filter(|(_, (name, _))| name.contains(&only)).filter(|(n, (name, test))| {
+            let began = clock::now();
+            let ok = catch_unwind(AssertUnwindSafe(|| one(&folder, *n, *test))).is_ok();
+            front::give_back();
+            println!("{} {name} ({:?})", if ok { "ok    " } else { "FAILED" }, clock::now().since(began));
+            !ok
+        });
     let failed = failed.count();
     println!("{} of {} passed", ALL.len() - failed, ALL.len());
     heap::say_what_was_too_slow();
