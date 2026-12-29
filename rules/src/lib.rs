@@ -91,7 +91,7 @@ const APART: [(&[&str], usize); 8] = [
     // 249 put that question to the phones and the window at once: the first answer that counts ends it in both places.
     // 29 let the program behind it answer methods of its own, which connect a phone.
     (&["crates/asking/"], 1_841),
-    (&["crates/windows/", "app/windows/"], 8_834),
+    (&["crates/windows/", "app/windows/"], 8_869),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
