@@ -6,18 +6,38 @@ from here import Watch
 from mcp import start, stop
 from web.files import folder
 HERE = pathlib.Path(__file__).parent; how = sys.argv[1]; bad = []
-# Each part of that window as Windows tells it, and what has the cursor with all that is around it.
-PARTS = r"""
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [Windows.Automation.AutomationElement]; $W = [Windows.Automation.TreeWalker]::RawViewWalker
-function Say($e, $n) { $c = $e.Current; $v = $null; $p = ''; if ($e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $p = if ($v.Current.IsReadOnly) { 'value, read only' } else { 'value, writable' } }
-  '{0}{1} "{2}" id={3} class={4} hwnd={5} {6}' -f (' ' * $n), $c.ControlType.ProgrammaticName.Substring(12), $c.Name, $c.AutomationId, $c.ClassName, $c.NativeWindowHandle, $p }
-function Down($e, $n) { if ($n -gt 14) { return }; Say $e $n; $k = $W.GetFirstChild($e); while ($k) { Down $k ($n + 1); $k = $W.GetNextSibling($k) } }
-if ($args[1] -eq 'all') { $A::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$args[0]))) | ForEach-Object { Down $_ 0 } }
-'the cursor:'; $e = $A::FocusedElement; $n = 0; while ($e -and $n -lt 15) { Say $e $n; $e = $W.GetParent($e); $n++ }
-"""
-script = HERE / "out" / "parts.ps1"; script.write_text(PARTS, "utf-8")
+# Each part of that window as Windows tells it, and what has the cursor with all that is around it. Measuring only: `pip install comtypes`.
+import comtypes, comtypes.client
+comtypes.client.GetModule("UIAutomationCore.dll"); from comtypes.gen import UIAutomationClient as U
+uia = comtypes.CoCreateInstance(comtypes.GUID("{ff48dba4-60ef-4201-aa87-54103eef594e}"), interface=U.IUIAutomation, clsctx=1); walk = uia.RawViewWalker
+KINDS = {getattr(U, n): n[4:-13] for n in dir(U) if n.startswith("UIA_") and n.endswith("ControlTypeId")}
+def says(e):
+    def of(id, what): p = e.GetCurrentPattern(id); return p.QueryInterface(what) if p else None
+    more = []; v, l = of(U.UIA_ValuePatternId, U.IUIAutomationValuePattern), of(U.UIA_LegacyIAccessiblePatternId, U.IUIAutomationLegacyIAccessiblePattern)
+    if v: more.append("value, read only" if v.CurrentIsReadOnly else "value, writable")
+    if of(U.UIA_InvokePatternId, U.IUIAutomationInvokePattern): more.append("Invoke")
+    if l and l.CurrentDefaultAction: more.append(f"default action {l.CurrentDefaultAction!r}")
+    if e.CurrentHasKeyboardFocus: more.append("HAS THE CURSOR")
+    return f'{KINDS.get(e.CurrentControlType)} "{e.CurrentName}" id={e.CurrentAutomationId} class={e.CurrentClassName} hwnd={e.CurrentNativeWindowHandle or 0} {"; ".join(more)}'
+def told(e, n):
+    try: return " " * n + says(e)
+    except comtypes.COMError as x: return " " * n + f"gone: {x.hresult}"
 def parts(pid, which="cursor"):
-    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(pid), which], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60); return (r.stdout + r.stderr[:300]).rstrip()
+    out = []
+    def down(e, n):
+        if n > 14 or len(out) > 260: return
+        out.append(told(e, n)); k = walk.GetFirstChildElement(e)
+        while k: down(k, n + 1); k = walk.GetNextSiblingElement(k)
+    try:
+        if which == "all":
+            k = walk.GetFirstChildElement(uia.GetRootElement())
+            while k:
+                if k.CurrentProcessId == pid: down(k, 0)
+                k = walk.GetNextSiblingElement(k)
+        out.append("the cursor, and what is around it:"); e = uia.GetFocusedElement(); n = 0
+        while e and n < 15: out.append(told(e, n)); e = walk.GetParentElement(e); n += 1
+    except comtypes.COMError as x: out.append(f"no more: {x.hresult}")
+    return "\n".join(out)
 def disk(at): return {str(p.relative_to(at)): p.read_text() if p.is_file() else "folder" for p in sorted(at.rglob("*"))}
 START = {"alpha.txt": "a", "bravo.txt": "b", "inner": "folder", "inner\\charlie.txt": "c"}
 def endings(shown):
