@@ -41,8 +41,8 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: Lists on a page, with the mend
+      - name: Parts of a page that are called a document
         if: "!cancelled()"
         timeout-minutes: 10
-        env: { THIRDHAND_ROWS: ordinary }
+        env: { THIRDHAND_ROWS: same-document }
         run: crates/mac/tests/hosted.sh frames

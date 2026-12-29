@@ -204,6 +204,46 @@ pub(super) const CASES: &[(&str, &str, Want)] = &[
     ("same-none", "<iframe role=none src=HERE></iframe>", Alike),
     ("same", "<iframe src=HERE></iframe>", Own),
     (
+        "same-document-dialog",
+        "<div role=dialog aria-label='Outer dialog'><div role=document><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div></div>",
+        Own,
+    ),
+    (
+        "same-document-bootstrap",
+        "<div class=modal tabindex=-1 role=dialog aria-modal=true aria-labelledby=t style='position:fixed;top:60px;left:60px;background:white'><div class=modal-dialog role=document><h5 id=t>Outer heading</h5><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div></div>",
+        Own,
+    ),
+    (
+        "same-document-alone",
+        "<div role=document><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div>",
+        Own,
+    ),
+    (
+        "same-document-named",
+        "<div role=document aria-label='Outer document' tabindex=0><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div>",
+        Own,
+    ),
+    (
+        "same-document-written",
+        "<div role=document contenteditable=true><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div>",
+        Own,
+    ),
+    (
+        "same-document-article",
+        "<div role=article><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div>",
+        Own,
+    ),
+    (
+        "same-document-application",
+        "<div role=application><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div>",
+        Own,
+    ),
+    (
+        "same-document-no-document",
+        "<div role=dialog aria-label='Outer dialog'><div><p>Inner text</p><button onclick=\"fetch('/did?inner')\">Inner button</button><input aria-label='Inner field'></div></div>",
+        Own,
+    ),
+    (
         "no-frames",
         "<a role=group href=THERE><button>Outer in a group</button></a><a href=THERE><div><button>Outer in a link</button><p>Outer words</p></div></a>\
       <img src=DOT usemap=#m alt='Outer picture' width=60 height=60><map name=m><area href=THERE alt='Outer area' shape=rect coords='0,0,50,50'></map>\

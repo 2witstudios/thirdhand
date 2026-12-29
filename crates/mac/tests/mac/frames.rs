@@ -6,6 +6,7 @@
 mod cases;
 mod keyed;
 mod pages;
+mod plain;
 mod says_no;
 mod turned;
 
@@ -330,6 +331,20 @@ impl Trial {
         let (did, _, text) =
             self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": words(button) }]));
         println!("       clicked at Full: {did:?} {}", text.lines().next().unwrap_or_default());
+        if name.starts_with("same-document") {
+            let (did, asked, text) =
+                self.does(self.asks(), &json!([{ "do": "click", "target": words(button) }]));
+            println!(
+                "       clicked, others are asked about: {did:?} asked {asked:?} {}",
+                text.replace('\n', " | ")
+            );
+            if did != ["inner"] || !asked.is_empty() {
+                self.bad(name, format!("the page's own button is asked about: {asked:?}, {did:?}"));
+            }
+            if let Some(app) = self.mac.find(self.browser) {
+                plain::parts(app.run as i32);
+            }
+        }
         if !silent && name.starts_with("same") && did != ["inner"] {
             self.bad(name, format!("a click that is allowed wasn't done: {text}"));
         }
