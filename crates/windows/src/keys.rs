@@ -115,11 +115,10 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        person::can_work(true)?;
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
         // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that. It may have moved its cursor by then too.
+        // so first it has to be done with that. It may have moved its cursor by then too, and the PC be locked.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
@@ -127,6 +126,7 @@ pub(crate) fn press(
         if s.focus(windows) != judged {
             return Err(No::Changed);
         }
+        person::can_work(true)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
