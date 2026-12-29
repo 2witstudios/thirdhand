@@ -6,6 +6,7 @@ mod clicks;
 mod heap;
 mod opened;
 mod pasted;
+mod probe;
 mod slow;
 mod whose;
 
@@ -77,6 +78,7 @@ fn answer(mut to: TcpStream, port: u16) {
         () if asked.contains("/frame") => FRAME,
         () if asked.contains("/clicks") => clicks::PAGE,
         () if asked.contains("/pasted") => pasted::PAGE,
+        () if asked.contains("/selects") => probe::PAGE,
         () if asked.contains("/opened") => opened::PAGE,
         () => PAGE,
     }
@@ -194,6 +196,10 @@ fn sites(browser: &str, port: u16) {
         });
         assert!(hung <= 3, "{hung} reads had no answer in time");
     };
+    if std::env::var("THIRDHAND_ROWS").is_ok() {
+        let page = |path: &str| show(browser, port, &format!("http://127.0.0.1:{port}/{path}"));
+        return probe::tries(browser, &mac, &app, &page);
+    }
     reads("reads of the page at first", 640);
     slow::loads(&mac, &app, |address| show(browser, port, address));
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
