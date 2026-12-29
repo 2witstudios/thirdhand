@@ -172,6 +172,7 @@ impl Host {
         in_time(&*self.window, self.patience, &|| self.work.ends(), |over| {
             self.window.confirm(heading, &words, over)
         }) == Ok(true)
+            && !self.work.ends()
     }
 
     /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.

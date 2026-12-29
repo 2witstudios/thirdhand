@@ -441,6 +441,7 @@ put-back-unsaid@used ~ front.rs ~ find(|s| s.put_back) ~ find(|s| s.put_back && 
 server-quits-in-the-middle@quitting ~ work.rs ~ (now, most, |now| now.running > 0) ~ (now, most, |_| false)
 server-quit-waits-for-the-whole-call@quitting ~ host.rs ~ chat.ended() || self.host.work.ends() ~ chat.ended()
 server-begins-as-it-ends@quitting ~ work.rs ~ if now.ends || now.is_closed() ~ if now.is_closed()
+server-late-yes-at-the-end@quitting ~ host.rs ~ && !self.work.ends() ~
 server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &|| self.work.ends(), ~ self.patience, &|| false,
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 LIST

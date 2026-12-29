@@ -89,9 +89,10 @@ fn nothing_new_begins_once_it_ends() {
     one.answer(id);
 }
 
-/// A question that nobody answers closes, also one about thirdhand itself.
+/// The person stopped the agents, and their yes to "let agents go on" comes just as it ends. That is too late: they stay
+/// stopped, also after its next start.
 #[test]
-fn an_open_question_is_not_waited_for() {
+fn a_yes_as_it_ends_lets_nobody_go_on() {
     let desk = slow(0);
     desk.host.stop();
     desk.person.away.store(true, Ordering::SeqCst);
@@ -100,8 +101,14 @@ fn an_open_question_is_not_waited_for() {
     until("it was asked", || !desk.person.confirms.lock().unwrap().is_empty());
     let took = quits(&desk);
     assert!(took < Duration::from_secs(1), "{took:?}");
-    assert!(says.join().unwrap().is_err() || desk.host.go_on().is_ok());
+    let said = says.join().unwrap();
+    assert!(said.is_err() && desk.host.is_stopped(), "{said:?}");
+    assert!(Desk::host(&desk.fake, &desk.person, &desk.note).is_stopped());
+}
 
+/// A question that nobody answers closes.
+#[test]
+fn an_open_question_is_not_waited_for() {
     let desk = slow(0);
     desk.person.away.store(true, Ordering::SeqCst);
     let mut c = desk.client();
