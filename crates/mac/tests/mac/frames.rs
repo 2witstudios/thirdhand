@@ -310,7 +310,7 @@ impl Trial {
             println!("       {} things on the page", view.controls.iter().filter(|c| c.in_page()).count());
         }
         if name == "ordinary" {
-            self.opens_a_list(name);
+            self.opens_no_list(name);
         }
         let button = view.controls.iter().find(|c| words(c).contains("Inner button") && c.role.acts());
         match want {
