@@ -1,8 +1,7 @@
 //! What a click does with the name of a file that the person has half written: the agent's on another file and on the window's own two
 //! buttons, and the person's, to compare with. A round that doesn't show what it is about is red.
 
-use engine::guard::{Ask, Said};
-use engine::question::Question;
+use engine::guard::{Ask, Question, Said};
 use hands::{Action, Answer, LONGEST_CALL, Role, Trouble, View};
 use mac_hands::clock;
 use objc2_core_graphics::CGEventFlags;

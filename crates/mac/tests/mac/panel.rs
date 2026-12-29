@@ -172,7 +172,8 @@ fn cursor(run: i32) -> Option<CFRetained<AXUIElement>> {
 
 /// The text in what has the cursor.
 pub(crate) fn written(run: i32) -> Option<String> {
-    Some(get(&cursor(run)?, "AXValue")?.downcast::<CFString>().ok()?.to_string())
+    let el = cursor(run)?;
+    Some(get(&el, "AXValue")?.downcast::<CFString>().ok()?.to_string())
 }
 
 /// Sets the text of what has the cursor, as our hands do, but without looking what it is.
