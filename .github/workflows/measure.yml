@@ -1,0 +1,34 @@
+name: Measure
+on: { push: { branches: [pu/measure-own-cursor] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  cursor:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - name: Ours, main's, and ours with each fault
+        shell: bash
+        run: |
+          rustup toolchain install
+          build() { cargo build --release --locked -p thirdhand-windows --bins --examples || exit 1; mkdir -p $1; cp target/release/thirdhand.exe target/release/examples/at-full.exe $1/; }
+          build app/windows/suite/build
+          for f in page own; do python .github/plant.py $f; build $f; git checkout -q crates; done
+          cp .github/plant.py ../plant.py; git checkout -q 00fe5ab4 -- crates app/windows/src app/windows/tests app/windows/Cargo.toml Cargo.toml Cargo.lock; python ../plant.py trace; build main; git checkout -q HEAD -- .
+      - run: ./.github/clear-desktop.ps1
+      - shell: bash
+        if: success() || failure()
+        run: |
+          n=0; r() { echo "=== $*"; timeout 900 "$@"; e=$?; echo "=== exit $e: $*"; }
+          s="python app/windows/suite/web/elsewhere.py ${{ matrix.browser }}"
+          r $s 18 held there back; [ $e = 0 ] || n=1
+          r $s 20 list; [ $e = 0 ] || n=1
+          r env BUILT="$PWD/main" $s 18 held there back
+          r env BUILT="$PWD/main" $s 20 list
+          r env BUILT="$PWD/page" $s 12 held there; [ $e = 1 ] || { echo "the fault for the page wasn't noticed"; n=1; }
+          r env BUILT="$PWD/own" $s 12 back; [ $e = 1 ] || { echo "the fault for the browser's own wasn't noticed"; n=1; }
+          exit $n
