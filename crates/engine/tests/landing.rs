@@ -47,6 +47,10 @@ fn what_changes_nothing_or_cannot_be_foretold_has_no_text() {
         (3, 3, "cmd+v"),
         (3, 3, "ctrl+alt+q"),
         (3, 3, "shift+1"),
+        // A German keyboard gives "?" here, and no letter's own capital says so.
+        (3, 3, "shift+ß"),
+        (3, 3, "shift+ı"),
+        (3, 3, "shift+é"),
         (3, 3, "left"),
         (3, 3, "f5"),
         (3, 3, "return"),
@@ -86,12 +90,15 @@ fn a_key_that_is_still_on_its_way_never_passes_for_another() {
         // What these give is up to the keyboard.
         ("shift+1", "!"),
         ("shift+é", "2"),
+        // Some keyboards lock more than letters.
+        ("é", "2"),
+        ("1", "2"),
         ("ctrl+alt+q", "@"),
     ] {
         assert!(!seen_after(first, second), "{first}, then {second}");
     }
     let others = [("n", "a"), ("shift+1", "a"), ("ctrl+alt+q", "a"), ("left", "backspace"), ("space", "n")];
-    for (first, second) in others.into_iter().chain([("cmd+n", "n"), ("n", "backspace"), ("1", "2")]) {
+    for (first, second) in others.into_iter().chain([("cmd+n", "n"), ("n", "backspace"), ("1", "a")]) {
         assert!(seen_after(first, second), "{first}, then {second}");
     }
 }

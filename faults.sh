@@ -502,6 +502,8 @@ late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
 late-deletion-passes@landing ~ landing.rs ~ replaced > 1 && takes(other) ~ replaced > 99 && takes(other)
 late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
 locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
+capital-of-any-letter@landing ~ landing.rs ~ if key.shift && c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()) ~ if key.shift && c.is_alphabetic() => c.to_uppercase().next()
+locked-digits@landing ~ landing.rs ~ (third || !plain(other)) ~ (third || other.shift && !plain(other))
 break-at-the-end-cut@landing ~ landing.rs ~ (0..=self.ends) ~ (0..=0)
 same-text-is-a-sign@landing ~ landing.rs ~ .filter(|new| *new != self.text) ~ .filter(|_| true)
 page-renamed-asks-again@page_renamed ~ asking.rs ~ in_page && like_the_page(c) ~ false && in_page && like_the_page(c)

@@ -31,7 +31,7 @@ fn gives(all: &[char], mut from: usize, mut to: usize, key: &Chord) -> Option<St
         ("backspace" | "delete", _) if from != to => None,
         ("backspace", _) => (from = from.checked_sub(1)?, None).1,
         ("delete", _) => (to += 1, None).1,
-        (_, Some(c)) if key.shift && c.is_alphabetic() => c.to_uppercase().next(),
+        (_, Some(c)) if key.shift && c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()),
         (_, Some(c)) if !key.shift => Some(c),
         _ => return None,
     };
@@ -67,12 +67,12 @@ fn takes(key: &Chord) -> bool {
     matches!(&*key.key, "backspace" | "delete") && !key.commands()
 }
 
-/// Whether another key can do to a text what this one does. Capitals can be locked, and what a key gives with shift or
-/// AltGr is the keyboard's to say, but for the letters of English.
+/// Whether another key can do to a text what this one does. Capitals can be locked, on some keyboards for more
+/// than letters, and what a key gives then or with AltGr is the keyboard's to say, but for the letters of English.
 fn alike(other: &Chord, key: &Chord) -> bool {
     let plain = |k: &Chord| letter(k).is_none_or(|c| c.is_ascii_alphabetic());
     let third = other.ctrl && other.alt;
-    let unsure = letter(other).is_some() && (third || other.shift && !plain(other));
+    let unsure = letter(other).is_some() && (third || !plain(other));
     (third || !other.commands())
         && (other.key == key.key || takes(other) && takes(key) || unsure && !plain(key))
 }
