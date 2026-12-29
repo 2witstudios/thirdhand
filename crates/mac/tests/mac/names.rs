@@ -51,10 +51,6 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = serve();
         let failed = ["Safari", "Google Chrome"].into_iter().filter(|browser| {
-            if std::env::var("THIRDHAND_LEAVES_OUT").is_ok_and(|out| out == *browser) {
-                println!("       left out here: {browser}");
-                return false;
-            }
             let wrong = catch_unwind(AssertUnwindSafe(|| tries(browser, port)))
                 .unwrap_or_else(|_| vec!["it panicked".into()]);
             println!(
