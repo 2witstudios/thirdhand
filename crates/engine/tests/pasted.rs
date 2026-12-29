@@ -16,7 +16,7 @@ use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Action, Clipboard, Holds, Id, Kind, Moment, Role, Site};
+use hands::{Action, Clipboard, Holds, Id, Kind, Moment, Place, Role, Site};
 
 type Step = (&'static str, &'static str, &'static str);
 const KEY: Step = ("press", "cmd+v", "");
@@ -230,36 +230,40 @@ fn meanwhile(desk: &Desk, changes: Vec<Change>) -> Outcome {
     )
 }
 
-/// What the yes was for is gone: it is asked once more, and the second time it is given up.
+/// What the yes was for is gone: it is asked once more, and the second time it is given up. Text in its place is no file, and
+/// needs no yes.
 #[test]
 fn a_yes_is_for_what_was_on_the_clipboard_then() {
     for what in [Files, Unknown] {
-        let desk = site(Kind::Browser);
-        holds(&desk, what);
-        let out = meanwhile(&desk, vec![copies(what)]);
-        let all = asked(&desk);
-        assert_eq!((all.len(), done(&desk)), (2, 1), "{}", out.text);
-        assert!(!all[0].what.starts_with(ONCE_MORE) && all[1].what.starts_with(ONCE_MORE), "{all:?}");
-        let desk = site(Kind::Browser);
-        holds(&desk, what);
-        let out = meanwhile(&desk, vec![copies(what), copies(what)]);
-        assert_eq!((asked(&desk).len(), done(&desk)), (2, 0), "{}", out.text);
+        for (copied, asks, goes) in [(vec![what], 2, 1), (vec![what, what], 2, 0), (vec![Plain], 1, 1)] {
+            let desk = site(Kind::Browser);
+            holds(&desk, what);
+            let out = meanwhile(&desk, copied.into_iter().map(copies).collect());
+            let all = asked(&desk);
+            assert_eq!((all.len(), done(&desk)), (asks, goes), "{}", out.text);
+            let again: Vec<_> = all.iter().map(|q| q.what.starts_with(ONCE_MORE)).collect();
+            assert_eq!(again, [false, true][..asks], "{all:?}");
+        }
     }
-    // Text in its place is no file, and needs no yes.
-    let desk = site(Kind::Browser);
-    holds(&desk, Files);
-    let out = meanwhile(&desk, vec![copies(Plain)]);
-    assert_eq!((asked(&desk).len(), done(&desk)), (1, 1), "{}", out.text);
 }
 
+/// The cursor goes elsewhere, the page to another website, or the field turns out to be in a frame of one.
 #[test]
 fn a_yes_is_for_where_the_cursor_was_then() {
-    let desk = site(Kind::Browser);
-    let other = desk.fake.world().apps[0].nth(3).unwrap().control.id;
-    holds(&desk, Files);
-    let out = meanwhile(&desk, vec![Box::new(move |desk| desk.fake.world().apps[0].focus = Some(other))]);
-    let all = asked(&desk);
-    assert!(all.len() == 2 && all[1].what.starts_with(ONCE_MORE), "{all:?} {}", out.text);
+    let (page, other) =
+        (|around| Place::page("https://example.net/", around), Place::page("https://example.com/", None));
+    let places = [None, Some(page(None)), Some(page(Some(&other)))];
+    for to in places {
+        let desk = site(Kind::Browser);
+        holds(&desk, Files);
+        let change: Change = Box::new(move |desk| match to.clone() {
+            None => desk.fake.world().apps[0].focus = Some(Id(NOTE + 2)),
+            Some(to) => desk.fake.world().apps[0].nth(1).unwrap().control.place = to,
+        });
+        let out = meanwhile(&desk, vec![change]);
+        let all = asked(&desk);
+        assert!(all.len() == 2 && all[1].what.starts_with(ONCE_MORE), "{all:?} {}", out.text);
+    }
 }
 
 /// Where it can't be told whether it is still the same, nothing goes, whatever is there and whoever says yes.
