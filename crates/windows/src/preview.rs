@@ -44,7 +44,8 @@ pub(crate) fn show(pid: u32) -> bool {
     true
 }
 
-/// Hides and shows it: a browser started since hasn't seen it come.
+/// Hides and shows it: a browser started since hasn't seen it come. A page that this hides for a moment has its own window hidden, which
+/// is heard, so no other page has to wait for it.
 pub(crate) fn anew() {
     let window = *WINDOW.get_or_init(make);
     // SAFETY: a window of ours, shown and hidden by its own thread.

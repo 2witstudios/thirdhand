@@ -76,7 +76,7 @@ pub(crate) struct Walk {
     pub(crate) full: Vec<isize>,
     /// The windows that said nothing beside a message box.
     pub(crate) silent: Vec<isize>,
-    /// Which of its pages aren't told.
+    /// Whether its pages are drawn.
     pub(crate) drawing: drawn::Drawing,
     visited: usize,
     pub(crate) seen: HashSet<Vec<i32>>,
@@ -151,7 +151,7 @@ impl Walk {
             }
             node.control.place = Place::page(&address, Some(&around.place));
         }
-        if role == Role::Page && !framed && !self.draws(e, &node.key) {
+        if role == Role::Page && !framed && !self.draws(e, &mut node, around.host) {
             return;
         }
         let shuts = node.control.secure || role.writes() || role == Role::Popup && !open;
