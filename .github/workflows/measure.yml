@@ -1,0 +1,29 @@
+name: Measure
+on: { push: { branches: [pu/measure-two-claims] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  claims:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - shell: bash
+        run: |
+          rustup toolchain install; mkdir -p app/windows/suite/build
+          cargo build --release --locked -p thirdhand-windows --bins --examples
+          cp target/release/thirdhand.exe target/release/examples/at-full.exe app/windows/suite/build/
+          python -X utf8 .github/without.py; cargo build --release --locked -p thirdhand-windows --example at-full
+          mkdir before; cp app/windows/suite/build/thirdhand.exe target/release/examples/at-full.exe before/; git checkout -q crates
+      - run: proof/apps/windows/build.ps1 wpf, winui
+      - run: ./.github/clear-desktop.ps1
+      - shell: bash
+        if: success() || failure()
+        run: |
+          n=0; r() { echo "=== $*"; timeout 600 "$@"; e=$?; echo "=== exit $e: $*"; }
+          r python app/windows/suite/claims.py wpf; [ $e = 0 ] || n=1
+          r env BUILT="$PWD/before" python app/windows/suite/claims.py wpf; [ $e = 1 ] || { echo "the fault wasn't noticed"; n=1; }
+          for a in wpf winui; do r python app/windows/suite/moves.py $a 40; [ $e = 0 ] || n=1; done
+          for b in chrome edge; do r python app/windows/suite/web/twice.py $b; done; exit $n
