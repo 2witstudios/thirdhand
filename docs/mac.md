@@ -265,6 +265,9 @@ Read from the layouts by a program that presses nothing. That an app goes by the
     tab nor which page it shows isn't known any more. Safari's page doesn't answer while it is busy, and it is asked first, so its tab has no
     time left to. Busy for 1.5 of every 4 s it was told in 7 of 30 looks on macOS 15 and 3 of 30 on 26 (run 52470313425), and in 29 of 30 on
     each without that question. Chrome answers all the while: 29 of 30.
+  - **After such a silence** the 3 seconds count from the first read that says again which page is there. Until that read nobody knows, so a
+    window isn't waited for before it. It was once, and then the read began the 3 seconds anew: a page that Safari was silent about for 1.5 s
+    while it was new was still not told 8 s after it had come (macOS 26, run 52635853106).
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
     still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
     a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.

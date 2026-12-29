@@ -257,3 +257,49 @@ fn what_may_not_be_the_agents_is_waited_for() {
     waited(&|s| s.steps(None, at(5100)), tab(1, 12), 5400, STILL);
     waited(&|s| s.steps(Some(8), at(5100)), tab(1, 12), 5400, STILL);
 }
+
+/// When the page of the window 7 is told, if there is a read each 0.1 s that goes by this as [`crate::drawn::Drawn`] does. `page`: which one is
+/// there at this time. The browser answers nothing while it is `silent`.
+fn told(page: impl Fn(u64) -> i32, silent: std::ops::Range<u64>) -> u64 {
+    let (mut sight, mut young) = (began(), false);
+    for ms in (0..20_000).step_by(50) {
+        let (now, awake, there, answers) = (at(ms), up(ms), tab(1, page(ms)), !silent.contains(&ms));
+        if ms % 250 == 0 {
+            if let Some((_, shown, _)) = sight.tabs.first().cloned() {
+                let is = if answers { [Some(true), Some(shown == there)] } else { [None; 2] };
+                sight.heard(7, &shown, is, now);
+            }
+            assert!(sight.looks(now, awake, |_| true));
+        }
+        if ms % 100 != 0 || !answers {
+            continue;
+        }
+        let since = sight.since(7, now, awake);
+        if young && sight.waits(7, since, now) {
+            continue;
+        }
+        sight.shows(7, there, now, Duration::ZERO);
+        if now.since(sight.since(7, now, awake)) >= LONG {
+            return ms;
+        }
+        young = true;
+    }
+    panic!("never told");
+}
+
+/// Safari said nothing for 1.5 s while its page was young, and the page was told 6 s later (macOS 26, run 52635853106).
+#[test]
+fn a_browser_that_was_silent_is_waited_for_once() {
+    assert_eq!(told(|_| 11, 0..0), 3000);
+    assert_eq!(told(|_| 11, 500..2000), 5000);
+}
+
+/// Whether it comes before the silence, in it, just after it or late in the wait.
+#[test]
+fn a_page_that_is_new_after_a_silence_still_has_all_its_time() {
+    for came in (0..5000).step_by(50) {
+        let told = told(|ms| if ms < came { 11 } else { 12 }, 500..2000);
+        assert!(told >= came + 3000, "it came at {came} and was told at {told}");
+    }
+    assert_eq!(told(|ms| if ms < 1500 { 11 } else { 12 }, 500..2000), 5000);
+}
