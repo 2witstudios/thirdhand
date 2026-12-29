@@ -1,6 +1,5 @@
 //! What the test for files asks of the window past our hands: when its button is awake, what it hangs on, and the cursor put in it.
 
-use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -9,10 +8,15 @@ use std::time::Duration;
 use engine::front::Borrowed;
 use hands::Moment;
 use mac_hands::{clock, front};
-use objc2_application_services::{AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CGPoint};
+use objc2_application_services::AXUIElement;
+use objc2_core_foundation::{CFBoolean, CFRetained, CFString};
 
-use super::panel::{elements, find, get};
+use super::panel::{find, get};
+
+// Only a little of it is used here.
+#[allow(dead_code)]
+#[path = "raw.rs"]
+mod raw;
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
 pub(crate) struct Times {
@@ -109,30 +113,9 @@ fn title(el: &AXUIElement) -> Option<String> {
     get(el, "AXTitle")?.downcast::<CFString>().ok().map(|v| v.to_string())
 }
 
-/// Moves the other windows of this app to the right, so that a strip of the one with the page shows. Safari puts a new one right over
-/// it, and a page that nothing can be seen of isn't told (run 52584617311).
+/// Has a piece of the window with the page show, and one of each other window of this app.
 pub(crate) fn aside(run: i32) {
-    // SAFETY: any number will do.
-    let app = unsafe { AXUIElement::new_application(run) };
-    let of_the_page = |el: &AXUIElement| title(el).is_some_and(|title| title.starts_with("Shop"));
-    let at = |el: &AXUIElement| {
-        let (mut at, value) = (CGPoint::new(0.0, 0.0), get(el, "AXPosition")?.downcast::<AXValue>().ok()?);
-        // SAFETY: a point is read into a point, and the kind is checked by the call.
-        unsafe { value.value(AXValueType::CGPoint, NonNull::from(&mut at).cast()) }.then_some(at)
-    };
-    let all = elements(&app, "AXWindows");
-    let Some(page) = all.iter().find(|w| of_the_page(w)).and_then(|w| at(w)) else {
-        return println!("       the window with the page isn't there");
-    };
-    for other in all.iter().filter(|w| !of_the_page(w)) {
-        let mut to = CGPoint::new(page.x + 150.0, page.y);
-        // SAFETY: a point is given as a point.
-        let done = unsafe {
-            let to = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut to).cast()).unwrap();
-            other.set_attribute_value(&CFString::from_str("AXPosition"), &to)
-        };
-        println!("       {:?} is put aside: {done:?}, from {page:?} to {:?}", title(other), at(other));
-    }
+    raw::apart(run, "Shop");
 }
 
 /// Puts the cursor on the first one whose `what` is that, and reads back whether it has it.

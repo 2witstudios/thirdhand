@@ -163,6 +163,8 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
         let has = |text: &str| lines(v).iter().any(|l| l.contains(text));
         !v.loading && has("The older page") && has("The newer page")
     };
+    until(mac, app, "the newer page", |v| windows(v).iter().any(|w| w.starts_with("Newer")));
+    raw::apart(run, "Older");
     let view = until(mac, app, "both windows", both);
     let listed = windows(&view);
     println!("       the windows of {browser}, as it lists them: {listed:?}");
@@ -180,7 +182,9 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
     println!("       with the window for files: {:?}", windows(&view));
     println!("{}", lines(&view).join("\n"));
     act(mac, app, &view, Action::Press(row(&view, "Downloads").unwrap())).unwrap();
-    until(mac, app, "the file in it", |v| row(v, &file).is_some());
+    let view = until(mac, app, "the file in it", |v| row(v, &file).is_some());
+    // Its row is called by its size and date too.
+    let whole = row(&view, &file).unwrap().words().to_owned();
 
     // It didn't press the page's button, so it can't tell which page asked, and has to ask about each click there.
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
@@ -222,9 +226,9 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
             }
         }
     };
-    asks("open", &file, true);
+    asks("open", &whole, true);
     until(mac, app, "the file after it", |v| row(v, &file).is_some());
-    asks("click", &file, false);
+    asks("click", &whole, false);
     let view = until(mac, app, "the file still in it", |v| row(v, &file).is_some());
     act(mac, app, &view, Action::Press(row(&view, &file).unwrap())).unwrap();
     // Each browser calls the button that opens the file in its own way.

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::ffi::c_int;
 use std::process::Command;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use hands::Moment;
@@ -76,9 +76,15 @@ pub(crate) enum Told {
     TooSlow,
 }
 
+/// How many minutes the step of this program has on the hosted machine, if not 12. Said before [`END`] is asked for.
+pub(crate) static STEP: OnceLock<u64> = OnceLock::new();
+
 /// When all measurements of a program are over: 45 s before its step on the hosted machine is. In those it ends the look it is at, up to
 /// some 15 s, does the tests that come after, some 5 s, and says what was too slow. `main` asks for it first, since it counts from then.
-pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(675));
+pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| {
+    let minutes = STEP.get().copied().unwrap_or(12);
+    clock::now() + Duration::from_secs(minutes * 60 - 45)
+});
 
 /// What was too slow to tell.
 static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());

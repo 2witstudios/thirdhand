@@ -95,7 +95,18 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
 pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     *t.wants.lock().unwrap() = "";
     std::thread::park_timeout(Duration::from_secs(3));
-    let (open, view) = t.opens();
+    let known =
+        |t: &Try| t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.is_some()));
+    let (mut open, mut view) = t.opens();
+    if !known(t) {
+        // As the button was pressed Safari didn't say in time that it draws the page, and then the file goes to nobody (macOS 26, run
+        // 52630946614).
+        println!("       NOT KNOWN which page asks, so it is opened once more");
+        t.cancels();
+        std::thread::park_timeout(Duration::from_secs(12));
+        (open, view) = t.opens();
+        println!("       it is known then: {}", known(t));
+    }
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     window::hangs(run, "one window");
     t.row("proof.txt");
