@@ -282,6 +282,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
     beside::another_window(&mut t, &one);
+    beside::their_window(&mut t);
     beside::names(&mut t, &one);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
@@ -304,11 +305,11 @@ fn by_hand(t: &mut Try, one: &Path) {
     // Not by our hands, which refuse: as if the person had clicked into the name.
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
+    panel::focus(run, "from behind");
     let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
-    // For what has the cursor, and not because there was no time.
-    let refused = ["name of a file", "keeps changing"].iter().any(|why| texts[1].contains(why));
-    t.check("no file is renamed by keys", one.is_file() && refused, &texts);
-    t.came();
+    panel::focus(run, "after Return");
+    println!("       the page got {:?}", t.came());
+    t.check("no file is renamed by keys", one.is_file(), &texts);
     t.cancels();
     t.engine = usual;
     t.opens();

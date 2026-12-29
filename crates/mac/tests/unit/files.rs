@@ -3,6 +3,7 @@ use std::os::unix::fs::symlink;
 
 use objc2_foundation::{NSString, NSURL};
 
+use super::whose::brought;
 use super::*;
 
 struct Folder(PathBuf);
@@ -122,14 +123,42 @@ fn what_could_go_to_a_window_that_came_meanwhile_looks_for_it() {
 /// Nothing can be read of this window, and so of what is chosen in it. A list of ours still closes.
 #[test]
 fn a_list_of_ours_closes_whatever_the_window_says() {
-    let mut files = Files::new();
+    let mut files = Files::new(i32::MAX, usize::MAX - 9);
     let told = FileWindow::found(None, Id(1), Some(vec!["/made-up/a.txt".into()]));
     let panel = El::app(i32::MAX);
     files.open.push(Open { panel, since: clock::now(), told, entries: Vec::new() });
     let until = clock::now() + Duration::from_secs(1);
     let list = Control { id: Id(2), role: Role::Popup, ..Control::default() };
-    assert!(files.still(&Action::Fold(list.clone()), i32::MAX, until).is_ok());
-    assert!(files.still(&Action::Press(list), i32::MAX, until).is_err());
+    assert!(files.still(&Action::Fold(list.clone()), None, until).is_ok());
+    assert!(files.still(&Action::Press(list), None, until).is_err());
+}
+
+/// Window 1 has the page that was pressed. They used the app, and it is told in which window they can have been.
+#[test]
+fn a_window_for_files_is_theirs_by_the_window_that_it_hangs_on() {
+    let by = |ways, on: Option<i32>, used: Option<i32>| {
+        brought(ways, on.as_ref(), true, |w| Some(used.is_some_and(|used| used == *w)))
+    };
+    let both = |w| [Ok(Some(w)), Ok(Some(w))];
+    assert!(!by(both(1), Some(1), Some(2)), "they browse in window 2, and the upload in window 1 goes on");
+    assert!(by(both(1), Some(1), Some(1)), "they clicked in window 1");
+    assert!(by(both(2), Some(1), None), "it hangs on window 2 after a press in window 1");
+    // The two ways don't agree, or name none.
+    for ways in [[Ok(Some(1)), Ok(Some(2))], [Ok(Some(1)), Ok(None)], [Err(Lost::Nothing), Ok(Some(1))]] {
+        assert!(by(ways, Some(1), None), "{ways:?}");
+    }
+    for ways in [[Ok(None), Ok(None)], [Err(Lost::Nothing), Err(Lost::Nothing)]] {
+        assert!(brought(ways, Some(&1), false, |_| Some(false)), "{ways:?}");
+    }
+    // Where it can't be told, all is as if there were one window.
+    for any in [false, true] {
+        for lost in [Lost::Late, Lost::Refused, Lost::Unclear, Lost::Gone] {
+            assert_eq!(brought([Err(lost), Ok(Some(1))], Some(&1), any, |_| Some(!any)), any, "{lost:?}");
+            assert_eq!(brought([Ok(Some(1)), Err(lost)], Some(&1), any, |_| Some(!any)), any, "{lost:?}");
+        }
+        assert_eq!(brought(both(1), None, any, |_| Some(!any)), any, "the window of the page isn't known");
+        assert_eq!(brought(both(1), Some(&1), any, |_| None), any, "nobody listened for so long");
+    }
 }
 
 /// The person's own stops what is done once. Then it is known, for as long as it is there.

@@ -95,6 +95,32 @@ pub(crate) fn hangs(run: i32, when: &str) {
     }
 }
 
+/// Prints what has the cursor in this app, and what that is in.
+pub(crate) fn focus(run: i32, when: &str) {
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let up = |el: &AXUIElement, what: &str| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
+    let text =
+        |el: &AXUIElement, what: &str| get(el, what)?.downcast::<CFString>().ok().map(|v| v.to_string());
+    let (mut at, mut all) = (up(&app, "AXFocusedUIElement"), Vec::new());
+    while let Some(el) = at.filter(|_| all.len() < 6) {
+        let told = ["AXRole", "AXIdentifier", "AXFilename", "AXValue"]
+            .map(|what| text(&el, what).unwrap_or("-".into()));
+        all.push(told.join(" "));
+        at = up(&el, "AXParent");
+    }
+    println!("       {when}, the cursor is in: {}", all.join(" < "));
+}
+
+/// Brings the window with the page over the others of its app.
+pub(crate) fn raise(run: i32) {
+    let window = find(run, "AXRole", "AXWebArea", &[]).and_then(|page| get(&page, "AXWindow"));
+    let window = window.and_then(|w| w.downcast::<AXUIElement>().ok()).unwrap();
+    // SAFETY: it takes a name and gives a number.
+    let done = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
+    println!("       the window with the page is raised: {done:?}");
+}
+
 /// Puts the cursor into this name in a window for files.
 pub(crate) fn cursor_in(run: i32, name: &str) -> bool {
     find(run, "AXFilename", name, &[]).is_some_and(|el| {

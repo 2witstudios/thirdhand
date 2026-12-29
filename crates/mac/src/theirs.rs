@@ -149,7 +149,6 @@ pub(crate) fn uses(key: usize, window: Option<&El>) -> Vec<(Option<El>, Moment)>
 }
 
 /// Whether they can have done something in this window in this time. Nothing if the app wasn't listened to for so long.
-#[cfg_attr(not(test), expect(dead_code, reason = "a window for files is the first to ask it"))]
 pub(crate) fn may_have_used(key: usize, window: &El, lately: Duration) -> Option<bool> {
     let uses = uses(key, None);
     let recent = |at: Moment| clock::now().since(at) < lately;

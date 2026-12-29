@@ -36,7 +36,7 @@ pub(crate) struct Session {
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
-    kept: Kept<El>,
+    pub(crate) kept: Kept<El>,
     /// When a step last wrote something.
     wrote: Moment,
     /// When its process began.
@@ -50,13 +50,14 @@ pub(crate) struct Session {
 
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
+        let ears = Ears::new(pid);
         Session {
             pid,
             app: El::app(pid),
-            ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
-            files: Files::new(),
+            files: Files::new(pid, ears.key()),
+            ears,
             aimed: None,
             wake: Wake::default(),
             kept: Kept::new(),
@@ -133,7 +134,7 @@ impl Session {
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
-        view.file_windows = self.files.windows(self.pid, &mut view, |id| self.kept.el(id), until);
+        view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)

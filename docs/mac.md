@@ -442,6 +442,14 @@ through its row or the list it is in, and in a list it unfolds a folder. Nothing
 for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
 selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
 
+Which browser window it hangs on is asked in two ways, `AXParent` and `AXWindow` of the sheet. Both named the window with the page
+that was pressed, in Safari and Chrome on 15 and 26, also with the person in another window (run 52403349427). Its own button names
+no window. What the person did in that one in the last 20 s, by `theirs.rs`, makes the page unknown (`files/whose.rs`):
+
+- A click or a key counts for the window that had the keyboard then, and for each that got it later until the one for files was seen.
+- If both don't name the same window, or it isn't the pressed page's, the page isn't known.
+- If one of them can't say, or the app was listened to for less than 20 s, the whole browser counts.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,

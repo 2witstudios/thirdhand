@@ -13,10 +13,12 @@ use objc2_core_foundation::CFBoolean;
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
-use crate::{clock, ears, front, quirks, touch};
+use crate::{clock, ears, front, quirks};
 
 mod disk;
+mod whose;
 use disk::{leads, path, whole};
+use whose::theirs;
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
@@ -48,17 +50,21 @@ pub(crate) struct Files {
     /// All there were right before the last step, also those of windows that weren't read.
     there: Vec<El>,
     pub(crate) asked: Asked<El>,
+    app: i32,
+    /// The number that the ears have for it, and the window that the last step was in, if it was in a page.
+    key: usize,
+    on: Option<El>,
 }
 
 impl Files {
-    pub(crate) fn new() -> Files {
-        Files { open: Vec::new(), there: Vec::new(), asked: Asked::new(quirks::FILES) }
+    pub(crate) fn new(app: i32, key: usize) -> Files {
+        let asked = Asked::new(quirks::FILES);
+        Files { open: Vec::new(), there: Vec::new(), asked, app, key, on: None }
     }
 
     /// The windows for files among these controls.
     pub(crate) fn windows(
         &mut self,
-        app: i32,
         view: &mut View,
         el: impl Fn(Id) -> Option<El>,
         until: Moment,
@@ -88,7 +94,8 @@ impl Files {
             o.entries(&mut view.controls[i..], &el, until);
         }
         let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();
-        self.asked.seen(&seen, |w| there(w, until), |_| theirs(app), clock::now());
+        let theirs = theirs(self.key, self.app, self.on.clone(), until);
+        self.asked.seen(&seen, |w| there(w, until), theirs, clock::now());
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel));
         self.open = now;
         self.open.iter().map(|o| o.told.clone()).collect()
@@ -100,8 +107,8 @@ impl Files {
         self.open.iter().any(|o| o.told.open == button && o.told.files.is_some())
     }
 
-    /// Looks right before a step whether the same files are chosen still, and where links lead.
-    pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
+    /// Looks right before a step whether the same files are chosen still, and where links lead. `on` is what in a page it is for.
+    pub(crate) fn still(&mut self, action: &Action, on: Option<El>, until: Moment) -> Result<(), No> {
         if matches!(action, Action::Fold(_)) {
             // A list of ours is closed whatever the window says.
             return Ok(());
@@ -112,7 +119,7 @@ impl Files {
         };
         let ready = self.open.iter().filter(opens).map(|o| o.since + YOUNG).max();
         if let Some(ready) = ready.filter(|at| *at > clock::now()) {
-            if front::has(app) {
+            if front::has(self.app) {
                 // The person has the front back sooner than that.
                 return Err(No::Cannot("its window has only just come. Do it once more"));
             }
@@ -120,20 +127,22 @@ impl Files {
         }
         self.same(until)?;
         if may_reach_one(action) {
-            self.come(app, until)?;
+            self.come(until)?;
         }
+        self.on = on.and_then(|el| el.get("AXWindow", until).ok()?.element());
         self.asked.before(action, clock::now());
         Ok(())
     }
 
     /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next. That is said
     /// once of each: the person may have one open too, and what was looked at again since may go on.
-    fn come(&mut self, app: i32, until: Moment) -> Result<(), No> {
+    fn come(&mut self, until: Moment) -> Result<(), No> {
         let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
-        let windows = of(&El::app(app), "AXWindows");
+        let windows = of(&El::app(self.app), "AXWindows");
         let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
         let all = panels(windows, |w| of(w, "AXChildren"), named)?;
-        self.asked.seen(&all, |w| all.contains(w) || there(w, until), |_| theirs(app), clock::now());
+        let theirs = theirs(self.key, self.app, self.on.clone(), until);
+        self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs, clock::now());
         let read = |w: &El| self.open.iter().any(|o| o.panel == *w);
         let new = news(&all, &self.there, read);
         self.there = all;
@@ -174,13 +183,6 @@ impl Files {
         };
         Ok(Some(if around.iter().any(takes) { Answer::Shown } else { Answer::Silent }))
     }
-}
-
-/// Whether the person used this app in the time that a page has to ask for files.
-fn theirs(app: i32) -> bool {
-    let lately = |at| clock::now().since(at) < quirks::FILES;
-    let theirs = front::has(app) || u64::try_from(app).ok().and_then(front::lost_by).is_some_and(lately);
-    theirs && touch::idle() < quirks::FILES
 }
 
 impl Open {

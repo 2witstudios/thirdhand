@@ -2,6 +2,7 @@
 //! shows files as they set it.
 
 use super::*;
+use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 
 /// Done by the hands alone, which are to refuse by themselves what the engine wouldn't come to.
 fn act(t: &Try, view: &View, action: Action) -> Result<Answer, Trouble> {
@@ -27,10 +28,19 @@ pub(super) fn names(t: &mut Try, file: &Path) {
         ("key", Action::Keys(Chord::parse("return").unwrap(), Some(name))),
     ] {
         if what == "key" {
+            // As the person has it who clicked there: their browser in front, and the cursor in the name.
+            let _ = Command::new("open").args(["-a", t.browser]).status();
+            std::thread::park_timeout(Duration::from_secs(2));
             println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
+            panel::focus(run, "in front");
         }
         let done = act(t, &view, action);
         println!("       the name itself, {what}: {done:?}");
+        if what == "key" {
+            panel::focus(run, "after the key");
+            let _ = Command::new("open").arg(&t.theirs_at).status();
+            std::thread::park_timeout(Duration::from_secs(1));
+        }
         let no = matches!(&done, Err(Trouble::Cannot(why)) if why.contains("it is the name of a file"));
         t.check(&format!("no {what} in a file's name"), no && file.is_file(), &done);
     }
@@ -134,6 +144,36 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     let right = (told || went) && stayed && out.borrowed.is_empty() && there.contains(t.browser);
     t.check("the person in another window of it", right, &(&there, &asked, &came, &out.borrowed, &out.text));
     t.cancels();
+}
+
+/// They press a letter in one window of the browser, and an upload in the other goes on. In the window that has the page it
+/// doesn't, as they may have asked for a file there themselves.
+pub(super) fn their_window(t: &mut Try) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    for own in [false, true] {
+        // Nothing of theirs or ours from before counts by then.
+        std::thread::park_timeout(Duration::from_secs(21));
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        if own {
+            panel::raise(run);
+            std::thread::park_timeout(Duration::from_secs(1));
+        }
+        panel::focus(run, "as they press a letter");
+        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+        for down in [true, false] {
+            let key = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+            CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+        }
+        std::thread::park_timeout(Duration::from_millis(500));
+        let _ = Command::new("open").arg(&t.theirs_at).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        t.opens();
+        let page = t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.clone()));
+        let when = if own { "in the window with the page" } else { "in another window" };
+        t.check(&format!("they pressed a letter {when}"), page.is_none() == own, &page);
+        t.cancels();
+    }
 }
 
 /// The next window for files shows them so: 1 is columns, 2 a list and 3 pictures.

@@ -45,7 +45,7 @@ pub const LONGEST_FILE: usize = 400;
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
 /// window came, and one question is enough to look through a person's folders. A change that needs more finds something to
 /// take out first.
-pub const MOST_SHIPPED: usize = 14_450;
+pub const MOST_SHIPPED: usize = 14_449;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -80,7 +80,7 @@ const APART: [(&[&str], usize); 8] = [
     // over, and that no key goes to a window that came meanwhile. About 60 are convenience: a file is chosen in its rows from
     // behind, so the person isn't interrupted.
     // 152 are for which windows of an app the person used last, so that nothing is put into one they are in.
-    (&["crates/mac/"], 8_292),
+    (&["crates/mac/"], 8_328),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
