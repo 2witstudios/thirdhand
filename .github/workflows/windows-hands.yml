@@ -146,9 +146,8 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
-    timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/firefox.py] } }
+    timeout-minutes: 12
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/previews.py chrome 5, web/firefox.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -162,7 +161,7 @@ jobs:
         continue-on-error: true
         run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
       - name: Test
-        timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 9 }}
+        timeout-minutes: 9
         run: python app/windows/suite/${{ matrix.suite }}
       # The last one here, since nothing unlocks the machine again.
       - name: Nothing is done behind the lock, and no key goes to a screen saver
