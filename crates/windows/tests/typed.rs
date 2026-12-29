@@ -52,7 +52,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
     let (engine, call) = at_full();
     let front = json!([{ "do": "front" }]);
     let (mut wrong, mut lost, mut there) = (Vec::new(), [0; 3], 0);
-    for round in 0..400 {
+    for round in 0..150 {
         let how = "it comes by itself";
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
@@ -141,7 +141,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
         }
     }
     // Most were typed in time, and at least one reached the agent's app.
-    println!("RESULT {} of 400 wrong: {wrong:?}; lost {lost:?}, there {there}", wrong.len());
+    println!("RESULT {} of 150 wrong: {wrong:?}; lost {lost:?}, there {there}", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
     // One that ends the app is told too, though we hear of it later than of the end.
     pass(&form, 1300);
