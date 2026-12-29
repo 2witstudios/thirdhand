@@ -4,6 +4,7 @@ import itertools, json, os, pathlib, random, re, shutil, subprocess, sys, tempfi
 from here import TRACE, Watch, front_app
 from clicks import at, click, t, u
 from mcp import ANSWER
+WINDOWS = lambda step: None
 HERE = pathlib.Path(__file__).parent.parent
 def folder():
     """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs". No longer than this, or a question with the longest sentences doesn't fit a chat."""
@@ -62,8 +63,8 @@ def asked(start, w, a, check):
     def opens(*rules): may("unclear", *rules); c.says = "yes"; ok, out, _ = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); ok or check("a file window opens for an agent at Ask", ok, (out, c.asked)); c.asked.clear()
     def does(says, step):
         """Whether it was done, what the agent heard, and each question. One longer than a chat takes is asked at the computer, and gets the same answer there."""
-        c.says = says; c.asked.clear(); ANSWER.write_text(says); ok, out, _ = c.act(a, step); there = ANSWER.read_text(encoding="utf8"); ANSWER.unlink()
-        for where, q in [("in the chat", q) for q, _, _ in c.asked] + [("at the computer", there)] * (there != says): print(f"asked  {where}, {len(q)} characters, {'with' if 'It hands a file to a website.' in q else 'without'} the sentence on handing over, then {says}", flush=True)
+        c.says = says; c.asked.clear(); ANSWER.write_text(says); WINDOWS(step); ok, out, _ = c.act(a, step); there = ANSWER.read_text(encoding="utf8"); ANSWER.unlink()
+        for where, q in [("in the chat", q) for q, _, _ in c.asked] + [("at the computer", there)] * (there != says): print(f"asked  {where}, {len(q)} characters, {'with' if 'It hands a file to a website.' in q else 'without'} the sentence on handing over, then {says}: {' '.join(q.split())}", flush=True)
         return ok, out.split("Window now")[0], [q for q, _, _ in c.asked] + [there] * (there != says)
     def new(name="proof.txt"): n = next(sizes); (long / name).write_bytes(b"x" * n); return str(long / name), [f"{name} {n}"]
     def got(want):
