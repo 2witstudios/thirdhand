@@ -801,7 +801,7 @@ It begins at the PC, so nobody can bring this window up unasked:
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
 5. **One wrong, or "None of these", ends it**: "This isn't your phone's code. Something on the way may have exchanged it. Nothing was connected." A new try begins at 1.
-6. **The phone keeps the keys it had until this PC no longer lists them**, so a try that fails takes nothing away. A phone that connects once more counts twice. So if one of the same name is there already, thirdhand asks after connecting whether to take the older one off.
+6. **The phone keeps the keys it had until this PC no longer lists them**, so a try that fails takes nothing away. A phone that connects once more counts twice. So if one of the same name is there already, thirdhand asks whether to take the older one off. It asks before it answers, and the older one goes only once the new one is connected.
 
 Whoever presses blindly gets through once in 81 times. An exchanged key has another code, so the person who looks finds none of theirs.
 
@@ -820,7 +820,7 @@ Whoever presses blindly gets through once in 81 times. An exchanged key has anot
 
 All of it comes through PurePoint, which can say "connected" though it isn't so. The settings on the PC are what holds.
 
-**`dev.thirdhand/phones`** asks for the key IDs of all that are connected, and `notifications/dev.thirdhand/phones` tells them whenever one is added or taken off. A phone that isn't among them any more says "This PC doesn't know your phone any more. Connect it again." One that hears of another says so. That helps only if PurePoint passes it on; the line in Q doesn't need it. `thirdhand status` lists them too.
+**`dev.thirdhand/phones`** asks for the key IDs of all that are connected, and **[later]** `notifications/dev.thirdhand/phones` tells them whenever one is added or taken off. A phone that isn't among them any more says "This PC doesn't know your phone any more. Connect it again." One that hears of another says so. That helps only if PurePoint passes it on; the line in Q doesn't need it. `thirdhand status` lists them too.
 
 PurePoint's own list of confirmed phones counts for nothing here: an agent can get one onto it. PurePoint says so where it shows that list, with one button that leads to connecting.
 

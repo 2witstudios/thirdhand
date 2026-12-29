@@ -151,11 +151,19 @@ fn only_one_key_is_looked_at_and_a_lock_or_the_time_ends_that() {
     none(&desk);
 }
 
-/// A lock between two looks, and one that is over again.
+/// A lock between two looks.
 #[test]
 fn a_lock_right_after_the_fourth_group_connects_nothing() {
     let (desk, here) = bare(60_000);
     here.locks.store(true, SeqCst);
+    assert_eq!(connects(&desk, &here, 1), no("locked"));
+    none(&desk);
+}
+
+#[test]
+fn a_lock_that_is_over_again_still_connects_nothing() {
+    let (desk, here) = bare(60_000);
+    here.locked_once.store(true, SeqCst);
     assert_eq!(connects(&desk, &here, 1), no("locked"));
     none(&desk);
 }

@@ -35,6 +35,8 @@ pub(crate) struct Here {
     pub(crate) none: AtomicBool,
     /// It locks as they press the fourth group.
     pub(crate) locks: AtomicBool,
+    /// It was locked while the second stood there, and isn't any more as they press it.
+    pub(crate) locked_once: AtomicBool,
     /// What each of the groups stood among, and what was told besides.
     pub(crate) picked: Mutex<Vec<[String; 3]>>,
     pub(crate) told: Mutex<Vec<String>>,
@@ -96,6 +98,15 @@ impl Signs for Pc {
         }
         if n == 4 && self.here.locks.load(SeqCst) {
             self.here.locked.store(true, SeqCst);
+        }
+        if n == 2 && self.here.locked_once.load(SeqCst) {
+            self.here.locked.store(true, SeqCst);
+            while !over() {
+                pause(5);
+            }
+            self.here.locked.store(false, SeqCst);
+            // Until it is looked at once more.
+            pause(1_100);
         }
         let theirs = key(self.here.phone.load(SeqCst).max(1) as u8);
         let at = three.iter().position(|group| *group == theirs.code()[n - 1])?;
