@@ -2,11 +2,15 @@
 //! what the hands do, and not about what the guard asks. With `--asks` the caller may use every app and
 //! website, and is asked about the rest: that shows whether a step is asked about, and not only the app it is
 //! in. With `--chat` the caller is one that speaks for the person, as PurePoint does: it says itself which rules hold
-//! and answers the questions. It isn't shipped, and works only on a hosted test machine.
+//! and answers the questions. What is too long for its chat is asked at the computer, and refused there; with `--answers` and a
+//! file, a "yes" in that file is the answer to the next one. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
 use engine::rules::{Answer, Caller, Level, Rule, Where};
 
+#[cfg(windows)]
+#[path = "../src/settings.rs"]
+mod settings;
 #[cfg(windows)]
 #[path = "../src/stays.rs"]
 mod stays;
@@ -35,6 +39,57 @@ impl server::Who for Everyone {
         caller.name = says.to_owned();
         server::Known { caller, speaks_for_person: self.chat }
     }
+}
+
+/// In place of the question window, which only a real hand can press. The file holds the answer to the next question, and
+/// after it what was asked, so that one yes is for one question.
+#[cfg(windows)]
+struct Paper(std::path::PathBuf);
+
+#[cfg(windows)]
+impl server::Window for Paper {
+    fn ask(&self, question: &engine::guard::Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
+        let yes = std::fs::read_to_string(&self.0).is_ok_and(|answer| answer == "yes");
+        let asked = format!("{}\n{}", server::heading(question), server::words(question));
+        // Nobody could tell later what a yes was given to.
+        if std::fs::write(&self.0, asked).is_ok() && yes {
+            engine::guard::Said::Once
+        } else {
+            engine::guard::Said::No
+        }
+    }
+
+    fn confirm(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> bool {
+        false
+    }
+}
+
+/// `stays::serve`, with that paper.
+#[cfg(windows)]
+fn serve(paper: Paper, who: Everyone) -> Result<String, String> {
+    use std::sync::Arc;
+    use windows_hands::{Windows, person, pipe};
+    let engine = engine::Engine::new(Arc::new(Windows::new()), engine::Limits::default());
+    let note = std::env::temp_dir().join("thirdhand-stopped-in-tests");
+    let host = Arc::new(server::Host::new(engine, Box::new(paper), Box::new(who), note));
+    let serves = Arc::clone(&host);
+    std::thread::spawn(move || {
+        let taken = pipe::listen(|pipe| {
+            let host = Arc::clone(&serves);
+            std::thread::spawn(move || {
+                let peer = server::Peer { process: pipe.client(), token: None };
+                if host.serve(pipe.clone(), pipe, peer) == server::Served::Quit {
+                    person::end();
+                }
+            });
+        });
+        drop(taken);
+        person::end();
+    });
+    person::stop_key(|| {
+        let _ = host.stop();
+    });
+    Err("Windows ended its messages".to_owned())
 }
 
 /// Writes down when the front begins to be held and when that ends, in milliseconds since 1970.
@@ -69,7 +124,11 @@ fn main() {
                 if let Some(book) = std::env::args().skip_while(|a| a != "--held").nth(1) {
                     std::thread::spawn(move || holds(&book));
                 }
-                stays::serve(true, Box::new(Everyone { asks: said("--asks"), chat: said("--chat") }))
+                let who = Everyone { asks: said("--asks"), chat: said("--chat") };
+                match std::env::args().skip_while(|a| a != "--answers").nth(1) {
+                    Some(file) => serve(Paper(file.into()), who),
+                    None => stays::serve(true, Box::new(who)),
+                }
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),
         };

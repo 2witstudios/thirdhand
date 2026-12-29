@@ -4,30 +4,38 @@
 //! window in front of theirs and takes what they type along, into the agent's form. So whoever wants it asks right before
 //! whether they are there, and right after whether they came. Test: `app/windows/suite/same_app.py`.
 
+use std::cell::Cell;
 use std::time::Duration;
 
-use engine::hands::What;
+use engine::hands::{Moment, What};
 use engine::view::Role;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GW_OWNER, GetAncestor, GetWindow};
+use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GW_OWNER, GetWindow};
 use windows::core;
 
-use crate::desk::{self, Joined, at};
+use crate::desk::{self, Joined, at, root};
 use crate::read::Node;
-use crate::{No, classic, clock, ears, front, quirks};
-
-fn root(window: isize) -> isize {
-    // SAFETY: takes a handle; for none it gives none.
-    unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
-}
+use crate::{No, boxes, classic, clock, ears, front, order, quirks};
 
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
-fn is_over(window: isize, below: isize) -> bool {
-    // SAFETY: as above.
+pub(crate) fn is_over(window: isize, below: isize) -> bool {
+    owners(window).any(|w| w == below)
+}
+
+/// This window, the one it belongs to, and so on.
+fn owners(window: isize) -> impl Iterator<Item = isize> {
+    // SAFETY: takes a handle; for one without an owner it gives none.
     let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
-    std::iter::successors(Some(window), owner).any(|w| w == below)
+    std::iter::successors(Some(window), owner)
+}
+
+/// The window that a control is in, for the person: WinUI's lists are windows of their own, and the one that comes in front
+/// is the one they belong to. An owner can be hidden, and is none then.
+pub(crate) fn window_of(control: isize) -> isize {
+    let mine = root(control);
+    owners(mine).find(|w| desk::titled(*w) && desk::shown(*w)).unwrap_or(mine)
 }
 
 /// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere. Who brought
@@ -89,21 +97,33 @@ fn give<T>(
     if late { Err(No::CAME) } else { Ok((said, there)) }
 }
 
-/// To a control that is a window of its own. A box gives it to its field. Its app stays behind.
-pub(crate) fn window(node: &Node) -> Result<bool, No> {
+/// To a control that is a window of its own. A box gives it to its field. Its app stays behind. [`No::Hung`] if the app didn't let
+/// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed.
+pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
-    let has = || desk::focus_of(window) == Some(window);
+    let held = Cell::new(false);
+    let has = || held.get() || desk::focus_of(window) == Some(window);
     let take = || {
-        // SAFETY: takes nothing.
-        let me = unsafe { GetCurrentThreadId() };
-        if !has()
-            && let Some(_joined) = Joined::new(me, desk::thread_of(window))
-        {
-            // SAFETY: takes a handle.
-            let _ = unsafe { SetFocus(Some(at(window))) };
+        if has() {
+            return;
         }
+        let app = desk::app_of(window);
+        // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
+        let moves = move || {
+            order::kept(app, || {
+                // SAFETY: takes nothing.
+                let me = unsafe { GetCurrentThreadId() };
+                if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
+                    // SAFETY: takes a handle.
+                    let _ = unsafe { SetFocus(Some(at(window))) };
+                    clock::trace("the focus: asked for, and back");
+                }
+            });
+        };
+        held.set(boxes::waited(app, until, moves).is_none());
     };
-    give(node, quirks::FRONT, take, has).map(|(_, there)| there)
+    let (_, there) = give(node, quirks::FRONT, take, has)?;
+    if held.get() { Err(No::Hung) } else { Ok(there) }
 }
 
 /// To a control of the app in front.

@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use crate::answer::{Answer, Why};
+use crate::phones::Phones;
 use crate::question::{Question, Talk};
+use crate::signed::Crypto;
 use crate::tells::{News, Tells};
 
 /// What a use of a tool has of the client that asked for it.
@@ -11,6 +13,7 @@ pub struct Chat<'a, C = ()> {
     pub(crate) talk: &'a Talk<C>,
     pub(crate) asks: bool,
     pub(crate) plans: bool,
+    pub(crate) signs: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
     pub(crate) send: &'a (dyn Fn(Tells) + Sync),
     pub(crate) tell: &'a (dyn Fn(News, Option<&'static str>, Duration) + Sync),
@@ -27,6 +30,11 @@ impl<C> Chat<'_, C> {
         self.plans
     }
 
+    /// Whether it says that it can take a question to the person's phones.
+    pub fn says_it_reaches_phones(&self) -> bool {
+        self.signs
+    }
+
     /// Whether the client doesn't want the answer any more, or is gone.
     pub fn ended(&self) -> bool {
         self.talk.ended()
@@ -36,6 +44,12 @@ impl<C> Chat<'_, C> {
     /// is true, or nobody wants the answer any more.
     pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
         self.talk.ask(question, self.token, most, over, self.send)
+    }
+
+    /// Puts a question to the person's phones, while it stands in the program's own window as well. A yes has the person's
+    /// signature or comes from that window.
+    pub fn ask_phones(&self, phones: &Phones<'_>, crypto: &dyn Crypto) -> Answer {
+        self.talk.ask_phones(phones, crypto, self.token, self.send)
     }
 
     /// Tells the client at once that the person is asked in the program's own window for so long, and why not in its chat.

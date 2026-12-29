@@ -49,6 +49,7 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsOffscreenPropertyId,
     UIA_ClassNamePropertyId,
     UIA_AcceleratorKeyPropertyId,
+    UIA_AriaRolePropertyId,
     UIA_ValueValuePropertyId,
     UIA_ValueIsReadOnlyPropertyId,
     UIA_ToggleToggleStatePropertyId,
@@ -239,6 +240,12 @@ impl Element {
             Ok(false)
         };
         self.ask(on).unwrap_or(false)
+    }
+
+    /// What it lies in.
+    pub(crate) fn around(&self) -> Option<Element> {
+        // SAFETY: ordinary calls.
+        self.ask(|e| unsafe { uia()?.api.ControlViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
     }
 
     /// The same control as it is now, or nothing if it is gone.

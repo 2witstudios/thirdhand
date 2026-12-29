@@ -7,6 +7,7 @@ more = []  # what else to start it with
 # What the program that shows the questions says of itself, and gives back for the person.
 CHAT = {"elicitation": {"form": {}}, "extensions": {"dev.purepoint/person-only": {}}}; BY = {"dev.purepoint/answered-by": "person"}
 PERSON = {"yes": {"action": "accept", "content": {"allow": "once"}, "_meta": BY}, "no": {"action": "decline", "_meta": BY}}
+ANSWER = OUT / "answer.txt"  # only with chat: "yes" in it answers the next question that is too long for one, and then it holds what was asked
 HELD = OUT / "held.txt"  # when thirdhand kept apps from coming forward; only at Full
 # Steps that were done and not confirmed: (what, why), and how often.
 sent = collections.Counter()
@@ -15,7 +16,7 @@ def stop():
     for exe in (BIN, FULL): subprocess.run([exe, "quit"], capture_output=True)
 def start(full=False, asks=False, chat=False):
     """Restarts the background app, and gives a client of it."""
-    global program; stop(); time.sleep(.3); program = FULL if full or asks or chat else BIN; serve(program, *(["--asks", "--held", HELD] if asks else ["--chat"] if chat else ["--held", HELD] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
+    global program; stop(); time.sleep(.3); ANSWER.unlink(missing_ok=True); program = FULL if full or asks or chat else BIN; serve(program, *(["--asks", "--held", HELD] if asks else ["--chat", "--answers", ANSWER] if chat else ["--held", HELD] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
 def not_confirmed():
     """What an agent was told isn't confirmed, for the list of where better evidence could come from."""
     for (step, why), n in sorted(sent.items()): print(f"sent  {n}x {step}: {why}")

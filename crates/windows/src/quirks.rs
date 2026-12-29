@@ -18,6 +18,11 @@ pub(crate) const THERE: Duration = Duration::from_secs(30);
 /// Test: the web suite. Goes when Chrome tells its pages without drawing them.
 pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
 
+/// Chrome 159. This long the window of our previews stays after it was hidden, when thirdhand ends: a browser goes by the class it has when it
+/// hears of that. With 0 ms it went on drawing in 79 of 80 rounds, with 5 ms and more in none of 320, on idle machines. The rest is for a busy
+/// one. Test: `previews.py`. Goes with [`PREVIEW`].
+pub(crate) const PREVIEW_ENDS: Duration = Duration::from_millis(100);
+
 /// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
@@ -40,6 +45,11 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// just as if the app hung. As a list of Chrome's closes, the window under it is empty, too. This long it is asked
 /// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
+
+/// WinUI, Windows App SDK. A row that is scrolled to takes the place of another, and is called what that one was until it is
+/// drawn. Nothing announces it. Not a wait by itself: it ends when the row has its own name.
+/// Test: `rows.py winui`. Goes if WinUI tells the name of what the row stands for.
+pub(crate) const DRAWN: Duration = Duration::from_millis(300);
 
 /// Chrome 159. A page tells some ms after a click that its list has closed, or never, if its control only knows how to
 /// open it. Not a wait by itself: it ends when the list is closed. Test: `web/test.py`, "Sticky". Goes if a page

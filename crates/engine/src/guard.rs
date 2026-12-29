@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
+use crate::clipboard::{self, Pastes};
 pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
@@ -14,7 +15,7 @@ use crate::folders::looks_into;
 use crate::forbidden::forbidden;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
-use crate::handing::Given;
+use crate::handing::{Given, withheld};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held;
 use crate::later::{LATER, later};
@@ -48,6 +49,7 @@ struct Leave {
     paused: Option<Moment>,
     first: Option<Moment>,
     beside: bool,
+    pastes: Option<Pastes>,
 }
 
 impl Permit {
@@ -97,6 +99,11 @@ impl Permit {
     /// they have done anything since, it is [`Trouble::Changed`](crate::hands::Trouble::Changed).
     pub fn paused(&self) -> Option<Moment> {
         self.0.paused
+    }
+
+    /// What it was judged to paste into a page, if it may.
+    pub(crate) fn pastes(&self) -> Option<Pastes> {
+        self.0.pastes
     }
 
     pub(crate) fn pause(&mut self, at: Moment) {
@@ -171,7 +178,7 @@ impl Guard {
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place)),
+            None => arrives(table, app, &reading(app, place), place.sites().get(1).copied()),
         }
     }
 
@@ -189,8 +196,9 @@ impl Guard {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
             let beside = first::beside(table, app.kind, action);
+            let pastes = table.pastes.get();
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside, pastes };
             Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
@@ -202,6 +210,7 @@ impl Guard {
         }
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let found = clipboard::note(table, &case, found);
         let found = held::along(&case, found);
         let found = first::theirs(table, &case, found);
         let deed = deed(app, action, view, found.as_ref());
@@ -211,10 +220,11 @@ impl Guard {
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there) {
+        if let Err(verdict) = arrives(table, app, &there, None) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts()) {
+        let no = forbidden(app, action, view, table.puts());
+        if let Some(no) = no.or_else(|| withheld(app, action, view, table)) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -256,7 +266,7 @@ impl Guard {
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
                 let confirms = asking::confirming(&case, &deed.button.name);
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
-                let exactly = Exactly::of(&case, &found);
+                let exactly = Exactly::of(&case, &found, table.pastes.get());
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
                     window: if found.given.as_ref().is_some_and(Given::is_known) {
@@ -311,8 +321,8 @@ impl Guard {
 }
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
-/// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
+/// say so. `around`: the page around it, for a question about one that can't be told.
+fn arrives(table: &Table, app: &App, deed: &Deed, around: Option<&Site>) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),
@@ -321,7 +331,12 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     };
     let reads = need.what.is_some();
     let what = match &need.spot {
-        Where::Site(site) => format!("{} {site}", if reads { "read" } else { "open and use" }),
+        Where::Site(site) => {
+            // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
+            let of = around.filter(|_| !matches!(site, Site::Host(_)));
+            let part = of.map(|of| format!("every part of {of} on ")).unwrap_or_default();
+            format!("{} {part}{site}", if reads { "read" } else { "open and use" })
+        }
         // It gives itself that name.
         _ => format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)),
     };

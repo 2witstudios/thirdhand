@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Moves</title>
+<label>Moves after <input id="after"></label> <label>Full name <input id="name"></label> <label>Password <input id="secret" type="password"></label>
+<script>
+// "300 80": after 300 ms its script is busy for 80 ms, and then the cursor goes from the name to the password. See app/windows/suite/moves.py.
+const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+const $ = id => document.getElementById(id)
+for (const [id, called] of [['name', 'Full name'], ['secret', 'Password']]) $(id).onkeydown = e => log('key there', called, e.key)
+$('after').oninput = e => {
+  const when = e.target.value, [after, busy] = when.split(' ').map(Number); if (when.split(' ').length < 3) return
+  $('name').focus(); log('armed', '', when)
+  setTimeout(() => { for (const end = performance.now() + busy; performance.now() < end;); $('secret').focus(); log('moved', '', when) }, after)
+}
+$('name').focus(); requestAnimationFrame(() => log('ready'))
+</script>

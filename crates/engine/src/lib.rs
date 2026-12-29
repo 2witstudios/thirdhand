@@ -18,6 +18,7 @@ mod choosing;
 pub mod chord;
 pub mod claims;
 mod clicks;
+mod clipboard;
 mod close;
 mod deed;
 mod deeds;

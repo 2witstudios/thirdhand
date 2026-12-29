@@ -6,6 +6,8 @@ use std::time::SystemTime;
 
 use engine::Engine;
 
+use crate::host::Host;
+
 pub(crate) struct Stop {
     /// There while this copy is stopped.
     note: PathBuf,
@@ -89,6 +91,37 @@ impl Stop {
         now.stopped = false;
         engine.stop(false);
         Ok("resumed")
+    }
+}
+
+impl Host {
+    /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
+    pub fn stop(&self) -> bool {
+        self.stop.everywhere(&self.engine)
+    }
+
+    /// Notes a stop again before this process ends, since any program can take the note away. The platform calls this too
+    /// when the system ends it. An error if the next process wouldn't know of the stop.
+    pub fn keep_stop(&self) -> Result<(), &'static str> {
+        self.stop.keep()
+    }
+
+    /// Looks for the note again, which another copy may have written: the platform calls this when something
+    /// changed beside it. That the note is gone means nothing here, since any program can take it away.
+    pub fn look_at_note(&self) {
+        self.stop.look(&self.engine);
+    }
+
+    /// Whether the person has stopped everything.
+    pub fn is_stopped(&self) -> bool {
+        self.stop.is_on()
+    }
+
+    /// Goes on, once the person has said so: with their own hand, in a window that no program can press.
+    pub fn go_on(&self) -> Result<&'static str, &'static str> {
+        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
+        self.look_at_note();
+        self.stop.end(&self.engine, self.stop.times())
     }
 }
 

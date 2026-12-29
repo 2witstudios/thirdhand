@@ -9,6 +9,8 @@ use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
 use hands::contract::Stage;
 use hands::{Hands, Moment};
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
 use windows_hands::Windows;
 
 use crate::person::{self, in_front};
@@ -79,6 +81,37 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
         form.hands.person().front.app == Some(pid)
     });
     form
+}
+
+#[allow(dead_code)]
+pub(crate) fn pass(form: &Form, ms: u64) {
+    let end = form.hands.now() + Duration::from_millis(ms);
+    while form.hands.now() < end {
+        std::thread::yield_now();
+    }
+}
+
+/// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
+#[allow(dead_code)]
+pub(crate) fn unheard(hands: &Windows, does: impl FnOnce()) {
+    // SAFETY: a thread of this program, and it goes on whatever happens in between.
+    unsafe {
+        let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
+        // It can be holding what others need just then. So they are asked first, and it goes on once more if they get no answer.
+        while !std::thread::scope(|s| {
+            assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
+            let asks = s.spawn(|| hands.person());
+            let end = hands.now() + Duration::from_millis(200);
+            while !asks.is_finished() && hands.now() < end {
+                std::thread::yield_now();
+            }
+            asks.is_finished() || ResumeThread(ears) == u32::MAX
+        }) {}
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
+        assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
+        CloseHandle(ears).unwrap();
+        done.unwrap();
+    }
 }
 
 pub(crate) struct Nobody;

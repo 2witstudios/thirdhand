@@ -12,14 +12,15 @@ use serde_json::Value;
 use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
-use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::guard::{Ask, Guard, Verdict};
 use crate::halt::Going;
 use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
+use crate::question::Asking;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::{Caller, Level};
+use crate::rules::Caller;
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -136,29 +137,6 @@ struct Chair {
     asking: AtomicBool,
 }
 
-/// The person, with a note at the chair while a question to them is open.
-struct Asking<'a> {
-    person: &'a dyn Ask,
-    note: &'a AtomicBool,
-}
-
-impl Ask for Asking<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        self.note.store(true, Ordering::SeqCst);
-        let said = self.person.ask(question, over);
-        self.note.store(false, Ordering::SeqCst);
-        said
-    }
-
-    fn newest(&self) -> Option<Caller> {
-        self.person.newest()
-    }
-
-    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
-        self.person.allows(app, level, over)
-    }
-}
-
 /// Turns look and act into work on a platform.
 pub struct Engine {
     pub(crate) hands: Arc<dyn Hands + Send + Sync>,
@@ -230,21 +208,25 @@ impl Engine {
                 }
                 let mut seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
+                let mut asked = None;
                 if let Some(page) = told.asks_for(filter) {
                     self.enter(call, table, &watch.app, &page).map_err(failed)?;
                     // It can have gone to another website in the meantime.
                     seen = watch.read(Scope::Whole)?;
                     told = Told::of(&seen, &watch.app, table);
+                    // A yes for once ends with this call, so the answer is that page, and not the lines with its name in them.
+                    asked = filter.filter(|name| page.is_called(name)).map(|_| page);
                 }
                 table.read(&told);
                 let mut refs = Refs::of(refs, table);
                 refs.learn(&told, &seen);
+                asked.as_ref().map_or(Ok(()), |page| told.only(page))?;
                 let app = &watch.app.name;
                 let one = filter.and_then(whole::asks);
                 let one = one.and_then(|asked| Some((asked, refs.numbered(asked.0, &told)?)));
                 let text = match one {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
-                    None => report::look(app, &told, &refs.lines(&told), filter),
+                    None => report::look(app, &told, &refs.lines(&told), filter.filter(|_| asked.is_none())),
                 };
                 let _ = (!(call.cancelled)()).then(|| refs.tells(&told, &text));
                 let _ = watch.listen(watch.now());

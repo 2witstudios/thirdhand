@@ -1,5 +1,7 @@
 //! What the person is asked, and what they said.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::asking::Exactly;
 use crate::hands::App;
 use crate::risk::Risk;
@@ -58,9 +60,10 @@ impl Question {
 
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
-        // What is read is made of what was judged, and has the clocks in it.
+        // What is read is made of what was judged, and has the clocks in it. So is the window's name.
+        let named = Question { window: now.window.clone(), ..self.clone() };
         let Question { exactly, open, what, first, always, for_job, never, each_time, .. } = now.clone();
-        let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..self.clone() };
+        let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..named };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
@@ -80,6 +83,8 @@ pub enum Said {
     Nothing,
     /// They couldn't be asked.
     Nobody,
+    /// Nobody was asked, since another question is open.
+    Busy,
     /// No answer, and this is why, without a full stop.
     Unanswered(&'static str),
 }
@@ -91,6 +96,7 @@ impl Said {
             Said::No => {
                 return "The person was asked and didn't allow it. Don't look for another way.".into();
             }
+            Said::Busy => return BUSY.into(),
             Said::Once | Said::Job | Said::Always | Said::Nothing => {
                 "The person was asked and didn't answer in time"
             }
@@ -100,6 +106,10 @@ impl Said {
         format!("{why}. Without their yes this isn't done. Don't look for another way.")
     }
 }
+
+/// It says nothing of the other one.
+const BUSY: &str = "Another question to the person is open, so this step couldn't be asked about. It wasn't done. Try again \
+    once that one is over. It can take 10 minutes or more.";
 
 /// The person, as far as the engine can reach them.
 pub trait Ask: Sync {
@@ -112,10 +122,40 @@ pub trait Ask: Sync {
         None
     }
 
+    /// Another step begins: the one they were last asked about is done, or won't be.
+    fn settled(&self) {}
+
     /// Whether the system lets us use this app, or what the agent hears if not. Asked before anything is done with it, and once
     /// the rules let the agent in. It may have the person allow it first, until `over` is true, in the way that fits the level.
     /// True if that took a while, so that what was known before may not be so any more.
     fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
         Ok(false)
+    }
+}
+
+/// The person, with a note at the chair while a question to them is open.
+pub(crate) struct Asking<'a> {
+    pub(crate) person: &'a dyn Ask,
+    pub(crate) note: &'a AtomicBool,
+}
+
+impl Ask for Asking<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        self.note.store(true, Ordering::SeqCst);
+        let said = self.person.ask(question, over);
+        self.note.store(false, Ordering::SeqCst);
+        said
+    }
+
+    fn newest(&self) -> Option<Caller> {
+        self.person.newest()
+    }
+
+    fn settled(&self) {
+        self.person.settled();
+    }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.person.allows(app, level, over)
     }
 }

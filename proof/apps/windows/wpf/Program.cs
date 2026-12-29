@@ -28,7 +28,7 @@ sealed class MainWindow : Window
     readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
     readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
     readonly CheckBox news = new() { Content = "Newsletter" };
-    readonly ListBox orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly ListBox orders = new() { ItemsSource = Shared.Rows, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock status = Said("Ready");
 
     public MainWindow()
@@ -40,7 +40,7 @@ sealed class MainWindow : Window
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
-        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", Shared.Mark(orders.SelectedItem)); orders.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Shared.Scrolled())); Shared.Call = (row, name) => AutomationProperties.SetName(orders.ItemContainerGenerator.ContainerFromItem(row), name);
         var refresh = new MenuItem { Header = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
         var actions = new MenuItem { Header = "Actions" }; actions.Items.Add(refresh);
         var menu = new Menu(); menu.Items.Add(actions);
@@ -48,13 +48,20 @@ sealed class MainWindow : Window
         var clears = Stack(Orientation.Horizontal, [note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
         if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(new WindowInteropHelper(this).Handle); ((StackPanel)Content).Children.Insert(1, ask); }
+        if (Shared.Moves)
+        {
+            var after = Field("Moves after"); var secret = new PasswordBox { Width = 240 }; AutomationProperties.SetName(secret, "Password");
+            name.PreviewKeyDown += (_, k) => Log.Write("key there", "Full name", k.Key.ToString()); secret.PreviewKeyDown += (_, k) => Log.Write("key there", "Password", k.Key.ToString());
+            after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(), () => secret.Focus());
+            ((StackPanel)Content).Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
+        }
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
-        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Shared.Change(); Log.Write("ready"); };
     }
 
     static void Theirs()
     {
-        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        Shared.BusyWhenAsked(); var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
         new Window { Title = "Theirs", Width = 320, Height = 200, Left = 680, Top = 80, Content = Stack(Orientation.Vertical, text) }.Show();
     }
 

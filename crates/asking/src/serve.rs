@@ -4,11 +4,10 @@ use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -17,14 +16,11 @@ use crate::question::{Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
-use crate::tells::{Reply, Tells};
+use crate::tells::{NEWS, Reply, Tells};
 use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
-
-/// How long a question elsewhere waits for the client to be told of it.
-const NEWS: Duration = Duration::from_millis(100);
 
 /// Uses of tools with what each was given, by a number of their own.
 type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
@@ -49,6 +45,8 @@ struct Connection<'p, P: Program> {
     news: Mutex<(bool, Queue<P::Caller>)>,
     /// What an older client said when it began.
     began: Mutex<Option<Client>>,
+    /// Whether the client is.
+    gone: AtomicBool,
     count: AtomicU64,
     chance: RandomState,
 }
@@ -71,6 +69,7 @@ impl<'p, P: Program> Connection<'p, P> {
             talks: Mutex::default(),
             news: Mutex::new((false, Queue::new())),
             began: Mutex::default(),
+            gone: AtomicBool::new(false),
             count: AtomicU64::new(1),
             chance: RandomState::new(),
         }
@@ -99,6 +98,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 }
             }
             // Whoever asked is gone: nothing more is done for them.
+            self.gone.store(true, Ordering::Relaxed);
             for (talk, _) in lock(&self.talks).values() {
                 talk.end();
             }
@@ -191,7 +191,10 @@ impl<'p, P: Program> Connection<'p, P> {
                 (reply.map(|reply| self.line(reply)), None)
             }
             // A request that came meanwhile gets the result, and needs no word of the end.
-            Tells::Ended(id, how) => (talk.untold().then(|| rpc::ended(&id, how)), None),
+            Tells::Ended(id, how, told) => {
+                let tells = if told.is_some() { !talk.ended() } else { talk.untold() };
+                (tells.then(|| rpc::ended(&id, how)), told)
+            }
             Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
         };
         let _ = line.map(|line| lines::say(&mut *out, &line));
@@ -250,7 +253,18 @@ impl<'p, P: Program> Connection<'p, P> {
                 let news = (token.is_string() || token.is_number()).then(|| (token.clone(), 0));
                 self.call(scope, Waiting { id, modern, news }, &params, &about);
             }
-            _ => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
+            _ => match self.program.own(&method) {
+                Some(own) => drop(scope.spawn(move || {
+                    let gone = || self.gone.load(Ordering::Relaxed);
+                    match catch_unwind(AssertUnwindSafe(|| own(&params, &gone))) {
+                        Ok(said) => {
+                            self.send(&rpc::result(&self.about, &id, modern, Kind::Complete, said));
+                        }
+                        Err(_) => self.refuse(&id, -32603, "It failed"),
+                    }
+                })),
+                None => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
+            },
         }
     }
 
@@ -274,12 +288,9 @@ impl<'p, P: Program> Connection<'p, P> {
             // Only the request that was asked about can be gone on with, and only once.
             let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
             let Some((talk, _)) = known else {
-                return self.refuse(
-                    &waiting.id,
-                    INVALID_PARAMS,
-                    "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
-                     known whether anything was done. Look before you try again.",
-                );
+                let why = "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
+                     known whether anything was done. Look before you try again.";
+                return self.send(&rpc::refused(&waiting.id, why));
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
             if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
@@ -306,7 +317,7 @@ impl<'p, P: Program> Connection<'p, P> {
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting, about.hears)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
-        let (asks, plans) = (about.asks, about.plans);
+        let (asks, plans, signs) = (about.asks, about.plans, about.signs);
         scope.spawn(move || {
             let (token, send) = (|| self.token(), |tells| self.tell(scope, &talk, tells));
             let tell = |count, why, most| {
@@ -315,7 +326,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 // Before the person is asked, if that is quick.
                 let _ = heard.recv_timeout(NEWS);
             };
-            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
+            let chat = Chat { talk: &talk, asks, plans, signs, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| {

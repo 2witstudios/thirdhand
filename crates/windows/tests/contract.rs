@@ -77,7 +77,8 @@ fn tabs_tables_and_lists_tell_their_app() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Windows lays a new window on top, and a click meant for the person's own would land in it.
+/// Windows lays a new window on top, and a click meant for the person's own would land in it. Nor does it come up later, when
+/// the agent types there.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn an_app_opened_for_an_agent_lies_behind() {
@@ -89,22 +90,35 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let front = person::what_is_in_front();
     let app = form.hands.find("Character Map").unwrap();
     // The topmost first.
-    let (mut order, mut last) = (Vec::new(), None);
-    // SAFETY: takes handles.
-    while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
-        // SAFETY: takes a handle.
-        if unsafe { IsWindowVisible(next) }.as_bool() {
-            order.extend(run_of(next));
+    let order = || {
+        let (mut order, mut last) = (Vec::new(), None);
+        // SAFETY: takes handles.
+        while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+            // SAFETY: takes a handle.
+            if unsafe { IsWindowVisible(next) }.as_bool() {
+                order.extend(run_of(next));
+            }
+            last = Some(next);
         }
-        last = Some(next);
-    }
+        order
+    };
+    let at = |order: &[u64], run: Option<u64>| order.iter().position(|r| Some(*r) == run);
+    let opened = order();
+    // Its first task, most often: the field gets the focus for that, and may bring the window up.
+    let text = serde_json::json!([{ "do": "type", "target": "Characters to copy :", "text": "Ada" }]);
+    let done = engine.act(&call, "Character Map", &text).text;
+    std::thread::park_timeout(Duration::from_millis(300));
+    let worked_in = order();
     let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
-    let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
-    assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
-    assert!(
-        at(theirs) < at(Some(app.run)),
-        "it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
-    );
+    // Not "confirmed": such a rich text field ends with a line end of its own, and is told as holding something else.
+    assert!(done.contains("= \"Ada"), "{done}, of {}", seen.text);
+    for (when, order) in [("opened", opened), ("worked in", worked_in)] {
+        assert!(at(&order, Some(app.run)).is_some(), "it has no window: {}", seen.text);
+        assert!(
+            at(&order, theirs) < at(&order, Some(app.run)),
+            "{when}, it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
+        );
+    }
 }
 
 /// "The app doesn't answer" is told as "nothing was done". That isn't true once a menu was opened.
@@ -224,22 +238,22 @@ fn how_long_reading_takes() {
 }
 
 /// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
-/// person's next click would land in it.
+/// person's next click would land in it. And a field that gets the focus brings its window up with it.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn what_an_app_raises_later_goes_back() {
     let folder = folder("raised");
     let (engine, call) = at_full();
     let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
-    for (n, over_before) in [true, false].into_iter().enumerate() {
+    let text = serde_json::json!([{ "do": "type", "target": "Name", "text": "Ada" }]);
+    for (n, (over_before, step)) in [(true, &click), (false, &click), (false, &text)].into_iter().enumerate()
+    {
         let form = open(&folder, n, "form");
         let theirs = shown(form.front().unwrap());
         let other = shown(form.hands.find("Contract").unwrap().run);
-        let raise = || {
-            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-            // SAFETY: a handle and numbers.
-            unsafe { SetWindowPos(other, Some(HWND_TOP), 0, 0, 0, 0, how) }.unwrap();
-        };
+        // The app does it itself: what this process does, where the hands are too, isn't announced to them.
+        // SAFETY: a handle and numbers. The app has done it once this is back.
+        let raise = || unsafe { SendMessageW(other, WM_APP + 1, None, None) };
         let over = || {
             // SAFETY: takes a handle.
             let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();
@@ -259,11 +273,11 @@ fn what_an_app_raises_later_goes_back() {
             // Raised before anything was done in it: that is how the person has it.
             raise();
             assert!(stays(300), "nobody works in it, and it was put back");
-            let done = engine.act(&call, "Contract", &click);
+            let done = engine.act(&call, "Contract", step);
             assert!(stays(500), "it lay there before: {}", done.text);
             continue;
         }
-        let done = engine.act(&call, "Contract", &click);
+        let done = engine.act(&call, "Contract", step);
         assert!(!over(), "{}", done.text);
         let took = (0..20)
             .map(|_| {

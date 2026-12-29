@@ -154,9 +154,13 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     print(f"       the agent's bubble: {came}, {lines(one[1])}, {lines(two[1])}, {lines(three[1])}", flush=True)
     check(f"{name}: a key goes into the agent's bubble over its own tab", len(came) > had and three[0] and left < len(came), (had, came, left, there))
     # Whether the tabs are still told behind a file window is only said. Untold, the key is refused.
-    ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); time.sleep(2.5); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
+    ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); came_by = time.time() + 15
+    # It takes the front once it is there. The first one on a machine can take longer than 2.5 s, and if nobody ends it, it stands in the way of all that follows.
+    while u.GetForegroundWindow() == window and time.time() < came_by: time.sleep(.05)
+    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
     print(f"       a file window: {came}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
     if not two[0]: c.act(a, ("click", "Cancel")); time.sleep(.5)
+    check(f"{name}: the file window is closed again, so the browser can be used", u.IsWindowEnabled(t.HWND(window)), facts(p.value))
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
     for n in range(3):

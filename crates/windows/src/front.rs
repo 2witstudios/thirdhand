@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use engine::hands::{Moment, Ticket};
+use engine::hands::{Answer, Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -12,8 +12,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::choice::{self, Lent, put_back};
-use crate::desk::{self, at};
-use crate::{clock, ears, held, lock, look, order, quirks};
+use crate::desk::{self, Win, at};
+use crate::{No, beside, clock, drawn, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -164,8 +164,10 @@ pub(crate) fn missed() {
     afresh();
 }
 
-/// Lends an app the front.
-pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
+/// Lends an app the front, by the first of its windows. If all are minimised, that one comes back on the screen.
+pub(crate) fn bring(pid: u32, windows: &[Win], ticket: Ticket) -> Result<Answer, No> {
+    let window = windows.first().ok_or(No::Gone)?.handle;
+    let folded = windows.iter().all(|w| drawn::folded(w.handle));
     afresh();
     order::lent(pid, window);
     state(|s| {
@@ -174,15 +176,16 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
-        return true;
+        return Ok(Answer::Shown);
     }
     let came = to_front(window);
     clock::trace(&format!("the front: lent, it came {came}"));
     if !came {
         // It may still come, once it wakes.
         look::out(engine::record::WAKES);
+        return Err(No::Hung);
     }
-    came
+    Ok(if folded { Answer::PutBack } else { Answer::Shown })
 }
 
 /// An app has answered, so it isn't hanging.
@@ -234,6 +237,7 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
 /// that came last in front, as nobody would look again.
 fn came(window: isize, when: Moment) -> bool {
+    beside::came(window);
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.

@@ -23,13 +23,19 @@ pub(crate) fn minimised(why: Option<&str>) -> bool {
 }
 
 /// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
-pub(crate) fn not_done(why: &str) -> String {
+pub(crate) fn not_done(why: &str, instead: Option<&str>) -> String {
     let way = match why {
         MINIMISED => "Begin with a `front` step to have it there",
         COVERED => "A piece of its window has to be in sight, and the person can move what lies over it",
         _ => "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn",
     };
+    let other = instead.map(always_so);
+    let way = other.as_deref().unwrap_or(way);
     format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
+}
+
+fn always_so(other: &str) -> String {
+    format!("It is always so in this browser. Use {other} instead")
 }
 
 fn says_all(c: &Control) -> bool {
@@ -43,6 +49,11 @@ pub(crate) fn ends_all(words: &str) -> bool {
 }
 
 impl View {
+    /// Whether there is more than what was read, apart from a missing page. Nothing here says then that something isn't there.
+    pub fn partial(&self) -> bool {
+        self.cut || self.loading
+    }
+
     /// The windows whose page is missing, without the reason.
     pub(crate) fn without_page(&self) -> Vec<Id> {
         self.pageless.iter().map(|(id, _)| *id).collect()
@@ -52,8 +63,9 @@ impl View {
     pub(crate) fn pageless_says(&self) -> Option<String> {
         let why = self.pageless.iter().map(|(_, why)| *why).max()?;
         let (why, so) = why.map_or((String::new(), ", so there"), |why| (format!(": {why}"), ". There"));
+        let other = self.instead.map(|other| format!(" {}.", always_so(other))).unwrap_or_default();
         Some(format!(
-            "A window of this app has no page that can be read{why}{so} may be more in it than is told here."
+            "A window of this app has no page that can be read{why}{so} may be more in it than is told here.{other}"
         ))
     }
 
