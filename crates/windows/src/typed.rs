@@ -1,6 +1,7 @@
 //! Whether a key of the person's may have gone to an app while that had their keyboard by our doing. Only when a key was pressed is
 //! ever known here, never which. It all goes by the system's milliseconds, as a key's own time does. They go in steps of 16, so near
-//! the beginning and the end a key can be told though it went to their own app. The other way round it never is. Test: `tests/typed.rs`.
+//! the beginning and the end a key can be told though it went to their own app. The other way round only if Windows doesn't report that
+//! an app came: then its time begins when it was seen. Test: `tests/typed.rs`.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -33,10 +34,18 @@ impl Typed {
 
     /// An app has it since then. A key can be heard before that is.
     fn begins(&mut self, pid: u32, from: u64) -> Option<(u32, u64)> {
-        if !self.holds.iter().any(|h| h.pid == pid && h.to.is_none()) {
+        if self.holds.last().is_none_or(|h| h.pid != pid || h.to.is_some()) {
             self.over(from);
             self.holds.drain(..self.holds.len().saturating_sub(7));
             self.holds.push(Holds { pid, from, to: None, told: false });
+        }
+        self.since(pid, from)
+    }
+
+    /// It came then. That can be known only after it was seen, and even once it is gone.
+    fn since(&mut self, pid: u32, from: u64) -> Option<(u32, u64)> {
+        if let Some(hold) = self.holds.iter_mut().rev().find(|h| h.pid == pid) {
+            hold.from = hold.from.min(from);
         }
         self.went()
     }
@@ -72,6 +81,11 @@ fn tell(went: impl FnOnce(&mut Typed) -> Option<(u32, u64)>) {
 /// The app was asked to come forward then, or came by itself.
 pub(crate) fn begins(pid: u32, from: u64) {
     tell(|t| t.begins(pid, from));
+}
+
+/// Windows reports that it came then.
+pub(crate) fn since(pid: u32, at: u64) {
+    tell(|t| t.since(pid, at));
 }
 
 /// What is in front now is the person's.

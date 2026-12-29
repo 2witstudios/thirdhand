@@ -46,3 +46,14 @@ fn another_app_ends_the_time_of_the_first() {
     assert_eq!(typed.pressed(250), None);
     assert_eq!(typed.pressed(150), Some((7, 150)));
 }
+
+#[test]
+fn a_report_that_comes_later_has_the_earlier_time() {
+    let mut typed = Typed::new();
+    assert_eq!(typed.pressed(100), None);
+    // It was seen before it was reported, and is gone again by then.
+    assert_eq!(typed.begins(7, 110), None);
+    typed.over(120);
+    assert_eq!(typed.since(8, 90), None);
+    assert_eq!(typed.since(7, 100), Some((7, 100)));
+}

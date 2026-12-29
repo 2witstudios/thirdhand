@@ -151,8 +151,12 @@ pub(crate) fn afresh() {
 
 /// The same for what may have been so since then.
 pub(crate) fn afresh_since(when: Moment) {
+    read(when, ears::ticked(when));
+}
+
+fn read(when: Moment, at: u64) {
     while let Some(window) = desk::front() {
-        if came(window, when, ears::ticked(when)) {
+        if came(window, when, at) {
             return;
         }
     }
@@ -223,14 +227,22 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, at: u64) {
     let pid = desk::app_of(window);
+    typed::since(pid, at);
     let ago = Duration::from_millis(ears::tick().saturating_sub(at));
     if came(window, Moment(clock::now().0.saturating_sub(ago)), at) {
         return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
     std::thread::spawn(move || {
-        if ears::until(pid, quirks::FRONT, || there().is_some()) {
-            afresh();
+        // When it was seen last not to be there yet: after a try that was refused it can come much later.
+        let mut from = at;
+        let mut came = || {
+            let came = there().is_some();
+            from = if came { from } else { ears::tick() };
+            came
+        };
+        if ears::until(pid, quirks::FRONT, &mut came) {
+            read(clock::now(), from);
         }
     });
 }
@@ -248,7 +260,11 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
         typed::over();
         return true;
     }
-    let Some(at) = choice::click_awaited(pid, when, at) else { return true };
+    if choice::click_awaited(pid, when) {
+        // It can be gone again before that is over.
+        typed::begins(pid, at);
+        return true;
+    }
     if state(|s| s.lent.came(pid)) {
         // Their keys are for it if they chose it, and that isn't known yet.
         typed::begins(pid, at);
@@ -287,18 +303,17 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
                 s.record.behind(pid.into(), *ticket, *end);
             }
-            return Some((back, false));
+            return Some((back, false, front));
         }
         if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) {
-            return Some((None, false));
+            return Some((None, false, front));
         }
         // The person went there, so it is let go at once.
         let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        Some((None, went))
+        Some((None, went, front))
     });
-    let Some((back, went)) = noted else { return false };
-    let front = state(|s| s.record.front());
+    let Some((back, went, front)) = noted else { return false };
     if front.theirs == Some(pid.into()) {
         typed::over();
     } else if matches!(front.by, Who::Us(_)) {
@@ -335,7 +350,7 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             // They may be clicking in it.
-            if choice::click_awaited(pid, clock::now(), ears::tick()).is_none() {
+            if choice::click_awaited(pid, clock::now()) {
                 continue;
             }
             if desk::choosing() {
