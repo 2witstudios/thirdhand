@@ -1,0 +1,23 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-key"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+env: { MAIN: 1af528bf70730cd746a90f35274abd5cc2d4d6f4 }
+jobs:
+  key:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          foreach ($fault in "none", "key", "none", "key", "none", "key") {
+            if ($fault -ne "none") { python plant.py $fault }; echo "FAULT $fault"
+            cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 only_a
+            echo "FAULT $fault ends with $LASTEXITCODE"; git checkout crates }
+          if ("${{ matrix.os }}" -match "arm") { cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 in_the }
+          exit 0
