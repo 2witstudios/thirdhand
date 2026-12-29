@@ -23,3 +23,11 @@ fn a_minimised_window_with_the_display_off_is_both() {
     }
     assert!(says(false, false, true) == NOT && says(false, false, false) == UNKNOWN);
 }
+
+/// As a link leads on, both windows of a tab could say that they hold its page.
+#[test]
+fn one_window_holds_a_page_or_none_is_taken() {
+    for (all, one) in [(&[][..], None), (&[7][..], Some(7)), (&[7, 8][..], None)] {
+        assert_eq!(only(all.iter().copied()), one, "{all:?}");
+    }
+}

@@ -42,6 +42,7 @@ fn up(from: isize) -> Option<isize> {
 /// The window that is shown and says that this page is in it. After a link a browser keeps the window of the last page, hidden, for Back.
 /// Every window of a tab says that the tab's page is in it, and Chromium takes any of them if it is asked in which the page is:
 /// [`GetFragmentRootParentOf`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+/// If two that are shown say so, one is just going, and none is taken.
 fn shows(e: &Element, top: isize) -> Option<isize> {
     let page = Some(e.number_in_system()).filter(|n| !n.is_empty())?;
     let inside = |w: isize| {
@@ -49,8 +50,13 @@ fn shows(e: &Element, top: isize) -> Option<isize> {
         // SAFETY: an ordinary call; a window that is gone gives an error.
         unsafe { uia.api.ElementFromHandleBuildCache(at(w), &uia.first) }.ok().map(Element::from)
     };
-    let mut all = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
-    all.find(|w| inside(*w).is_some_and(|w| w.kids().iter().any(|k| k.number_in_system() == page)))
+    let holds = |w: &isize| inside(*w).is_some_and(|w| w.kids().iter().any(|k| k.number_in_system() == page));
+    let shown = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
+    only(shown.filter(holds))
+}
+
+fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
+    all.next().filter(|_| all.next().is_none())
 }
 
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never

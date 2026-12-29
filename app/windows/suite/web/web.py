@@ -4,12 +4,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import here; from
 HERE = pathlib.Path(__file__).parent
 class Web:
     def __init__(self, page="", **browser):
-        self.state, self.asked, self.goes, self.posts, self.sent = {}, [], queue.Queue(), [], []; web = self; self.rest, self.picture = threading.Event(), threading.Event()
+        self.state, self.asked, self.goes, self.posts, self.sent = {}, [], queue.Queue(), [], []; web = self; self.rest, self.picture = threading.Event(), threading.Event(); self.parks = 0  # so many pages that ask what to do next never hear
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
                 web.asked.append((round(time.time(), 1), self.path))
                 if self.path in ("/slow", "/picture"): return self.slow()
+                if self.path == "/goes" and web.parks: web.parks -= 1; return threading.Event().wait()
                 if self.path == "/goes": where = web.goes.get(); web.sent.append(time.perf_counter()); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
                 if self.path == "/other": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'''<!doctype html><title>Other tab</title><button onclick="fetch('/', {method: 'POST', body: JSON.stringify({what: 'paid', n: 0, seen: document.visibilityState})})">Pay the other</button>''')
