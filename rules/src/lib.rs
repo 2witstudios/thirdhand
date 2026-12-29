@@ -65,8 +65,12 @@ pub const LONGEST_FILE: usize = 400;
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
 /// answer hears that nobody was asked this time. And 17 so that a row is never called by
-/// what another website's frame in it says, one way for all systems. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_113;
+/// what another website's frame in it says, one way for all systems.
+/// And 36 so that a page may call itself something else while the person reads the question, and a tab is told without its memory on every
+/// system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't read whole, and a name that says whom something
+/// is for or what a sum is for.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_149;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -117,7 +121,7 @@ const APART: [(&[&str], usize); 8] = [
     // that asks something as a field is left isn't waited for, what it switched off meanwhile isn't pressed, and how the person laid
     // the windows by then stays so.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
-    (&["crates/windows/", "app/windows/"], 9_453),
+    (&["crates/windows/", "app/windows/"], 9_447),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -145,7 +149,8 @@ const APART: [(&[&str], usize); 8] = [
     // 10 because the reader is in two files, as it gets longer than 400 lines with what comes next.
     // 191 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
     // told and used as the page's own.
-    (&["crates/mac/"], 9_164),
+    // And 1 for a tab that is told without its memory.
+    (&["crates/mac/"], 9_165),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

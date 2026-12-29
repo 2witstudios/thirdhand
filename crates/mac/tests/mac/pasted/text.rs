@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use super::super::{lines, until};
 
 const UNTOLD: &str = "It can't be told what the cursor is in";
+const LATE: &str = "There wasn't enough time in front; nothing was done.";
 
 pub(crate) const PAGE: &str = r#"<!doctype html><title>Pasted 0: ready</title><textarea aria-label=Here></textarea>
 <script>
@@ -44,8 +45,21 @@ impl Ask for Person {
     }
 }
 
-/// Does these steps in the page at Ask. What came of it, and how often they were asked about a file.
+/// Does these steps in the page at Ask. What came of it, and how often they were asked about a file. Where there wasn't enough time
+/// in front, nothing was done and nothing is shown. The agent is told to try again, and so it does, twice at most.
 pub(super) fn does(engine: &Engine, app: &App, files: bool, steps: &[&Value]) -> (Outcome, usize) {
+    for _ in 0..2 {
+        let (out, asked) = once(engine, app, files, steps);
+        // After a question it isn't tried again: one yes is for one paste.
+        if !out.text.contains(LATE) || asked > 0 {
+            return (out, asked);
+        }
+        println!("       {}: NOT SHOWN, once more", app.name);
+    }
+    once(engine, app, files, steps)
+}
+
+fn once(engine: &Engine, app: &App, files: bool, steps: &[&Value]) -> (Outcome, usize) {
     let person = Person { files, asked: AtomicUsize::new(0) };
     let call = Call { caller: Caller::at(Level::Ask), person: &person, cancelled: &|| false };
     let out = engine.act(&call, &app.run.to_string(), &json!(steps));
@@ -68,8 +82,13 @@ pub(super) fn copies() {
     assert!(copy.wait().unwrap().success());
 }
 
+/// Whether it was refused because it can't be told where the cursor is, and not for a page that is covered.
+pub(super) fn untold(out: &Outcome) -> bool {
+    matches!(out.receipts.last(), Some(Receipt::Refused(_))) && out.text.contains(UNTOLD)
+}
+
 /// Pastes text by each way, one after the other. The steps that have to come before one here, and whether text goes in at all:
-/// a browser that never says where its cursor is gets none.
+/// where it can never be told what the cursor is in, none does.
 pub(super) fn goes_in(mac: &Mac, engine: &Engine, app: &App) -> (Vec<Value>, bool) {
     let says =
         |text: &str| until(mac, app, text, |v| !v.loading && lines(v).iter().any(|l| l.contains(text)));
@@ -88,8 +107,9 @@ pub(super) fn goes_in(mac: &Mac, engine: &Engine, app: &App) -> (Vec<Value>, boo
             before.insert(0, json!({"do": "front"}));
             (out, asked) = steps(&before);
         }
-        let untold = matches!(out.receipts.last(), Some(Receipt::Refused(_))) && out.text.contains(UNTOLD);
-        if (n == 0 || !goes) && untold && asked == 0 {
+        if (n == 0 || !goes) && untold(&out) && asked == 0 {
+            // Any other way out would leave the rows for files undone, and the step green.
+            assert_eq!(app.name, "Safari", "only there it may be unknown where the cursor is");
             says("Pasted 0: ready");
             goes = false;
             continue;
@@ -98,7 +118,7 @@ pub(super) fn goes_in(mac: &Mac, engine: &Engine, app: &App) -> (Vec<Value>, boo
         says(&format!("Pasted {}: 0 files, 4 letters", n + 1));
     }
     if !goes {
-        println!("       {}: NOTHING IS PASTED, as it never says where its cursor is", app.name);
+        println!("       {}: NOTHING IS PASTED, as it can never be told where its cursor is", app.name);
     }
     (before, goes)
 }
