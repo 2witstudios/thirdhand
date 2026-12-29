@@ -194,3 +194,21 @@ fn with_the_display_off_nobody_is_sent_to_the_front() {
         );
     }
 }
+
+/// A menu's window has no page, so any page that is missing counts for it. A minimised window's doesn't.
+#[test]
+fn a_menu_beside_a_minimised_window_works_as_ever() {
+    for (why, works) in [(MINIMISED, true), (MINIMISED_AND_OFF, true), (OFF, false)] {
+        let menu = vec![w(Role::Window, ""), does(w(Role::Button, "Reload"), 1)];
+        let all = [bar("shop.example"), vec![page()], menu, vec![w(Role::Window, "")]].concat();
+        let desk = beside(desk(Level::Full, all));
+        desk.fake.world().apps[0].pageless[0].1 = Some(why);
+        let out = desk.does(&[("click", "Reload", "")]);
+        assert_eq!(
+            (out.failed, desk.fake.world().journal.is_empty()),
+            (!works, !works),
+            "{why}: {}",
+            out.text
+        );
+    }
+}
