@@ -1,7 +1,5 @@
 //! One action on one control, by the way its toolkit hears.
 
-use std::sync::mpsc::channel;
-
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, Moment, What};
 use engine::view::{Control, Role};
@@ -129,32 +127,22 @@ fn done(
     until: Moment,
     after: fn(&Error) -> Result<Answer, No>,
 ) -> Result<Answer, No> {
-    let (tell, done) = channel();
-    let (element, ways, app) = (node.element.clone(), ways.to_vec(), desk::owner(node.host));
-    let before = boxes::how_many(app);
+    let (element, ways) = (node.element.clone(), ways.to_vec());
     let chromium = desk::class(node.host).starts_with("Chrome_");
-    std::thread::spawn(move || {
-        let done = ways.into_iter().find_map(|w| {
+    let done = boxes::waited(desk::owner(node.host), until, move || {
+        ways.into_iter().find_map(|w| {
             // Chromium's own menu buttons say they expand, and only know how to be pressed. Of anybody else
             // this error can come after it was done, and then the next way would do it twice.
             let skip = |e: &Error| w == Way::Expand && chromium && e.code() == E_FAIL;
             let done = go(&element, w)?;
             clock::trace(&format!("{w:?}: {:?}", done.as_ref().map_err(Error::code)));
             Some(done).filter(|r| !r.as_ref().is_err_and(skip))
-        });
-        let _ = tell.send(done);
+        })
     });
-    let answer = loop {
-        let answer = done.recv_timeout(quirks::UNANNOUNCED.min(clock::left(until)));
-        // An app that asks something in a message box answers only once that is closed.
-        if answer.is_ok() || clock::left(until).is_zero() || boxes::how_many(app) > before {
-            break answer;
-        }
-    };
-    match answer {
-        Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
-        Err(_) => Ok(Answer::Silent),
-        Ok(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),
+    match done {
+        Some(None) => Err(No::Cannot("it offers no way to do that from behind")),
+        None => Ok(Answer::Silent),
+        Some(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),
     }
 }
 
@@ -231,7 +219,12 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
 fn cursor(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if classic::sort(&node).is_some() {
-        return if focus::window(&node)? { Ok(Answer::Shown) } else { Err(No::Front) };
+        return match focus::window(&node, until) {
+            Ok(true) => Ok(Answer::Shown),
+            Ok(false) => Err(No::Front),
+            Err(No::Hung) => Ok(Answer::Silent),
+            Err(no) => Err(no),
+        };
     }
     if node.control.in_page() {
         return pages::focus(s.pid, &node, until);
@@ -249,12 +242,13 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
     }
     if let Some((field, own)) = classic::field(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
-        let without = focus::window(&node).err();
-        if without == Some(No::CAME) {
-            return Err(No::CAME);
-        }
+        let without = match focus::window(&node, until) {
+            Err(No::CAME) => return Err(No::CAME),
+            Err(No::Hung) => return Ok(Answer::Silent),
+            has => has.is_err(),
+        };
         let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
-        if without.is_some() {
+        if without {
             ears::tell(s.pid, What::LeaveUnheard);
         }
         return Ok(answer);

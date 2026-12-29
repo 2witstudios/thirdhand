@@ -21,6 +21,7 @@ class Fronts(threading.Thread):
 c = mcp.start(full=True); app = check.App(NAME); order = Order(u.FindWindowW(None, f"Proof {NAME}")); seen = collections.Counter(); when = random.Random(7)
 STEPS = {"press": ("click", "Save"), "row": ("click", "Parcel {}"), "text": ("type", "Full name", "Ada {}"), "tick": ("click", "Newsletter"), "choose": ("choose", "Plan", "{}")}
 HANDLES = [u.FindWindowW(None, n) for n in ("Theirs", f"Proof {NAME}")]; PID = t.DWORD(); u.GetWindowThreadProcessId(HANDLES[1], ctypes.byref(PID))
+missed = []
 def others():
     """The windows of the app on the screen beside its two."""
     pid, found = t.DWORD(), []
@@ -38,8 +39,8 @@ def list_opens(before):
 try:
     find_field(app); print(f"## {NAME}", flush=True)
     for name, do in STEPS.items():
-        found = tries = 0; listed = name == "choose" and NAME == "winui"  # in 1 of 4 to 1 of 10 rounds it goes wrong without the mend, so it takes them all
-        while (found < 6 or listed) and tries < 24:
+        found = tries = 0; listed = name == "choose" and NAME == "winui"  # Without the mend 1 round in 10 goes wrong there on Server 2025, and 1 in 4 on ARM: 48 miss it 1 time in 100.
+        while tries < 48 if listed else found < 6 and tries < 24:
             tries += 1; order.leave(); time.sleep(.4); do_now = tuple(w.format({"row": 1001 + tries % 4, "choose": ("Team", "Enterprise", "Free")[tries % 3]}.get(name, tries)) for w in do)
             past = app.rows(); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, do_now)[1])); at = [0]
             own = lambda: app.rows()[len(past):]
@@ -55,7 +56,10 @@ try:
             found += late or NAME == "win32"
             if late or NAME == "win32" or title() != "Theirs" or not (whole or told): print(f"{name}: keys whole {whole}, typed {len(person.typed)}, there {len(rows) and sum(r['control'] == 'Theirs' for r in rows)}, told {told}, {title()!r} in front at the end; ms: {fronts.all[:14]}; heard {[(round((r['at'] - came) / 1000), r['what'], str(r['value'])[:20]) for r in heard[:3]]}; {re.sub(chr(10), ' / ', got['out'])[24:170]}", flush=True)
             seen[name, "done after they came" if late else "done before or not at all", "keys whole" if whole else "KEYS LOST", "told" if told else "not told", title()] += 1
+        # Where it can go wrong, some have to be done after they came. Else this shows nothing.
+        hits = sum(n for (step, when_, *_), n in seen.items() if step == name and when_ == "done after they came")
+        if name in {"win32": ("press", "row", "tick"), "winui": ("choose",)}.get(NAME, ()) and hits < 5: missed.append(f"{name}, {hits} of {tries}")
 finally: order.close(); app.close(); mcp.stop()
 for w, n in seen.items(): print(n, *w, sep=" | ")
 wrong = sum(n for (_, _, keys, told, front), n in seen.items() if front != "Theirs" or (keys, told) == ("KEYS LOST", "not told"))
-if wrong: sys.exit(f"{wrong} rounds of {sum(seen.values())} are wrong")
+if wrong or missed: sys.exit(f"{wrong} rounds of {sum(seen.values())} are wrong. Too few done after they came, so this shows nothing: {missed}")

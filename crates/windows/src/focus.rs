@@ -4,9 +4,10 @@
 //! window in front of theirs and takes what they type along, into the agent's form. So whoever wants it asks right before
 //! whether they are there, and right after whether they came. Test: `app/windows/suite/same_app.py`.
 
+use std::cell::Cell;
 use std::time::Duration;
 
-use engine::hands::What;
+use engine::hands::{Moment, What};
 use engine::view::Role;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -15,7 +16,7 @@ use windows::core;
 
 use crate::desk::{self, Joined, at, root};
 use crate::read::Node;
-use crate::{No, classic, clock, ears, front, order, quirks};
+use crate::{No, boxes, classic, clock, ears, front, order, quirks};
 
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
@@ -96,25 +97,32 @@ fn give<T>(
     if late { Err(No::CAME) } else { Ok((said, there)) }
 }
 
-/// To a control that is a window of its own. A box gives it to its field. Its app stays behind.
-pub(crate) fn window(node: &Node) -> Result<bool, No> {
+/// To a control that is a window of its own. A box gives it to its field. Its app stays behind. [`No::Hung`] if the app didn't let
+/// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed.
+pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
-    let has = || desk::focus_of(window) == Some(window);
+    let held = Cell::new(false);
+    let has = || held.get() || desk::focus_of(window) == Some(window);
     let take = || {
         if has() {
             return;
         }
+        let app = desk::app_of(window);
         // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
-        order::kept(desk::app_of(window), || {
-            // SAFETY: takes nothing.
-            let me = unsafe { GetCurrentThreadId() };
-            if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
-                // SAFETY: takes a handle.
-                let _ = unsafe { SetFocus(Some(at(window))) };
-            }
-        });
+        let moves = move || {
+            order::kept(app, || {
+                // SAFETY: takes nothing.
+                let me = unsafe { GetCurrentThreadId() };
+                if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
+                    // SAFETY: takes a handle.
+                    let _ = unsafe { SetFocus(Some(at(window))) };
+                }
+            });
+        };
+        held.set(boxes::waited(app, until, moves).is_none());
     };
-    give(node, quirks::FRONT, take, has).map(|(_, there)| there)
+    let (_, there) = give(node, quirks::FRONT, take, has)?;
+    if held.get() { Err(No::Hung) } else { Ok(there) }
 }
 
 /// To a control of the app in front.

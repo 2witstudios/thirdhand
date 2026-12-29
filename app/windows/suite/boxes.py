@@ -27,6 +27,16 @@ def looks(kind="#32770", title="Check"):
 def field_was(past, rows, front):
     """Of a round with keys astray: their field before and after, all the app wrote down meanwhile, and who was in front while they typed."""
     return f"their field before ...{shown(past)[-30:]!r}, after ...{shown(rows)[-30:]!r}, in front {dict(front)}, the app's record {[(x.get('control'), x.get('what'), str(x.get('value'))[-12:]) for x in rows[len(past):]][-14:]}"
+def left_a_field(c, app):
+    """The app looks at "Date" as it is left, and then Save may not go through: behind the box it asks in, behind a dialog of its own, or once it has switched Save off. A box holds
+    whoever takes the focus until it is closed."""
+    saved = lambda since: [r for r in app.rows()[since:] if r["what"] == "saved"]
+    for date, sees, closes in (("ask", "That is no date.", "OK"), ("own", 'dialog "Rename"', "Cancel"), ("off", "disabled", None)):
+        c.act(app.id, ("type", "Date", date)); before = len(app.rows()); ok, out, ms = c.act(app.id, ("click", "Save")); time.sleep(.5); now = c.look(app.id)[1]; print(f"left with {date!r}: {ms} ms, done {ok}, saved {len(saved(before))} times, told: {out[:240]!r}", flush=True)
+        says(f"win32, a field left with {date!r}", {"it was saved all the same": saved(before), f"it took {ms} ms": ms > SOON, f"the agent isn't told of {sees!r}": sees not in out + now}, out[:500])
+        if closes: c.act(app.id, ("click", closes)); time.sleep(.3)
+        c.act(app.id, ("type", "Date", "today")); before = len(app.rows()); c.act(app.id, ("click", "Newsletter"), ("click", "Save")); time.sleep(.5); says(f"win32, after {date!r}", {f"saved {len(saved(before))} times": len(saved(before)) != 1}, c.look(app.id)[1][:500])
+    before = len(app.rows()); c.act(app.id, ("click", "More")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["control"] == "More"]; says("win32, a button that goes by the mouse", {f"it heard {got}": got != ["pressed"]}, "")
 said = lambda app: [r["value"] for r in app.rows() if r["what"] == "said"]
 
 c = mcp.start(full=True); print("| App | Tick, ms | Its answer shows the question | A look, ms | The answer pressed, ms | The app got | The next step, ms |\n|---|---|---|---|---|---|---|", flush=True)
@@ -89,6 +99,7 @@ try:
                 before = len(app.rows()); c.act(app.id, ("click", "Rename…")); there = u.FindWindowW(None, "Rename"); looks(None, "Rename"); ok, out, _ = c.act(app.id, ("type", "New name", f"Ada {n}"), ("click", "Use this name")); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]
                 print(f"a dialog they left, {n}: {got}", flush=True); says(f"{name}, a dialog they left, {n}", {"no dialog, so this shows nothing": not there, f"it got {got}": got != [f"Ada {n}"]}, out[:300])
             if name == "win32":
+                left_a_field(c, app)
                 before = len(app.rows()); c.act(app.id, ("type", "Email", "ada@example.com"), ("click", "Save")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["what"] in ("left", "saved")]; says(f"{name}, a field that is left", {f"the app heard {got}": got != ["left", "saved"]}, "")
         finally: app.close()
     # Asked about, "Yes" is called what it does there, by the title and the text of its box. Nobody answers here, so it isn't pressed.

@@ -3,15 +3,17 @@
 //! nobody could press its button. Test: `app/windows/suite/boxes.py`.
 
 use std::collections::HashMap;
+use std::sync::mpsc::channel;
 
+use engine::hands::Moment;
 use engine::view::{Control, Id, Role};
 use windows::Win32::System::SystemServices::{SS_ICON, SS_LEFT, SS_TYPEMASK};
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, WS_DISABLED};
 
 use crate::desk::{self, class, id_in_parent, inside, shown, style};
-use crate::menus;
 use crate::read::{Node, bare};
 use crate::uia::Element;
+use crate::{clock, menus, quirks};
 
 /// The numbers a message box gives its buttons, from OK to Continue.
 const ANSWERS: std::ops::RangeInclusive<usize> = 1..=11;
@@ -52,6 +54,23 @@ pub(crate) fn read(window: isize) -> Option<Vec<Node>> {
 /// How many an app shows now.
 pub(crate) fn how_many(app: u32) -> usize {
     desk::windows().into_iter().filter(|w| w.pid == app && read(w.handle).is_some()).count()
+}
+
+/// What this says, done on another thread and waited for no longer than until then. An app that asks something in a message box
+/// meanwhile answers only once that is closed, so then nothing is said either.
+pub(crate) fn waited<T: Send + 'static>(
+    app: u32,
+    until: Moment,
+    does: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let ((tell, told), before) = (channel(), how_many(app));
+    std::thread::spawn(move || drop(tell.send(does())));
+    loop {
+        let said = told.recv_timeout(quirks::UNANNOUNCED.min(clock::left(until)));
+        if said.is_ok() || clock::left(until).is_zero() || how_many(app) > before {
+            return said.ok();
+        }
+    }
 }
 
 fn node(window: isize, within: isize, role: Role) -> Node {
