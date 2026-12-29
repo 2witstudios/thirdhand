@@ -110,7 +110,7 @@ pub(crate) fn again(node: &Node) -> Option<Node> {
     let mut walk = Walk::default();
     walk.drawing.begins(node.host, 0);
     walk.go(&now, &around);
-    walk.nodes.into_iter().next().filter(|n| n.key == node.key)
+    walk.nodes.into_iter().next().filter(|n| n.key == node.key).map(pages::option)
 }
 
 pub(crate) fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
