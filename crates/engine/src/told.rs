@@ -120,11 +120,22 @@ impl Told {
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
     pub(crate) fn asks_for(&self, named: Option<&str>) -> Option<Place> {
         let named = named.map(str::trim).filter(|n| !n.is_empty());
-        let is = |w: &&Withheld, name: &str| w.place.sites().first().is_some_and(|s| s.to_string() == name);
-        let this = named.and_then(|name| self.withheld.iter().find(|w| is(w, name)));
+        let this = named.and_then(|name| self.withheld.iter().find(|w| w.place.is_called(name)));
         let own = || self.withheld.iter().find(|w| w.place.pages().len() == 1);
         let page = this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask));
         page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
+    }
+
+    /// Leaves only the page that the person was asked about, with what lies in it. If two that can't be told lie in the
+    /// same page nothing tells them apart, and the question was about one: that is the first. Says so then.
+    pub(crate) fn only(&mut self, page: &Place) -> Option<&'static str> {
+        let apart = matches!(page.sites()[..], [Site::Host(_), ..]);
+        let mut pages = 0;
+        self.view.controls.retain(|c| {
+            pages += usize::from(c.role == Role::Page && c.place == *page);
+            (apart || pages < 2) && c.place.pages().contains(page)
+        });
+        (!apart && pages > 1).then_some("There is another page like this one in the same place. It isn't shown, as the person was asked about one.")
     }
 
     /// What the agent is told of the pages that it can't see.

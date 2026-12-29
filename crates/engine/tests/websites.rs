@@ -10,12 +10,13 @@ use common::{Desk, allows, confirmed};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{FakeApp, w};
+use hands::fake::{FakeApp, Widget, w};
 use hands::{Kind, Place, Role, Site};
 use serde_json::{Value, json};
 
 const BANK: &str = "https://bank.example.org/";
 const SHOP: &str = "https://example.com/";
+const FERRIES: &str = "https://ferries.example.net/";
 
 /// Says this to every question.
 struct Says(Said, Mutex<Vec<Question>>);
@@ -126,6 +127,61 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
     let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
     assert_eq!(asked(&desk), ["open and use bank.example.org"]);
     assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
+    // Once ends with that call, so what is in it is told right away. The page around it was there before.
+    assert!(out.text.contains("secret number") && !out.text.contains("Next page"), "{}", out.text);
+}
+
+const UNTOLD: &str = "a website that can't be told";
+
+/// What an agent hears that names this website as the filter, and what the person was asked.
+fn named(more: Vec<Widget>, yes: bool, name: &str) -> (Desk, String) {
+    let pages = vec![
+        w(Role::Window, "Shop"),
+        w(Role::Page, "Shop").at(SHOP),
+        w(Role::Button, "Next page").at(SHOP),
+        w(Role::Page, "Ferries").at(FERRIES),
+        w(Role::Button, "Timetable").at(FERRIES),
+    ];
+    let mut app = FakeApp::new(1, "App", pages.into_iter().chain(more).collect());
+    app.app.kind = Kind::Browser;
+    let mut desk = Desk::new(vec![app]);
+    desk.caller.layers[0].rules.push(allows("ferries", None, site(FERRIES)));
+    desk.person.yes.store(yes, Ordering::SeqCst);
+    let text = desk.engine.look(&desk.call(), Some("App"), None, Some(name)).text;
+    (desk, text)
+}
+
+fn frame(address: &str, around: &str, holds: &str) -> [Widget; 2] {
+    [w(Role::Page, holds).framed(address, around), w(Role::Text, "").framed(address, around).holds(holds)]
+}
+
+#[test]
+fn a_yes_for_a_frame_tells_that_one_and_no_other() {
+    let two = |other: [Widget; 2]| [frame("about:blank", SHOP, "first secret"), other].concat();
+    // Another website in the same page, and one that can't be told in another page. Both would open with the first by its name alone.
+    for other in [frame(BANK, SHOP, "second secret"), frame("about:blank", FERRIES, "second secret")] {
+        let (desk, text) = named(two(other), true, UNTOLD);
+        assert_eq!(asked(&desk), [format!("open and use {UNTOLD}")]);
+        assert!(text.contains("first secret") && !text.contains("second secret"), "{text}");
+        assert!(!text.contains("Next page") && !text.contains("There is another"), "{text}");
+    }
+    // Nothing tells these two apart.
+    let (_, text) = named(two(frame("about:blank", SHOP, "second secret")), true, UNTOLD);
+    assert!(text.contains("first secret") && !text.contains("second secret"), "{text}");
+    assert!(text.contains("There is another page like this one"), "{text}");
+    // These are the same website, which is what the yes was for.
+    let both = [frame(BANK, SHOP, "first secret"), frame(BANK, SHOP, "second secret")].concat();
+    let (_, text) = named(both, true, "bank.example.org");
+    assert!(text.contains("first secret") && text.contains("second secret"), "{text}");
+}
+
+#[test]
+fn after_a_no_to_a_frame_nothing_is_told_and_it_is_asked_again() {
+    let (desk, text) = named(frame(BANK, SHOP, "secret").into(), false, "bank.example.org");
+    assert!(!text.contains("secret"), "{text}");
+    let again = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
+    assert!(!again.text.contains("secret"), "{}", again.text);
+    assert_eq!(asked(&desk).len(), 2);
 }
 
 #[test]

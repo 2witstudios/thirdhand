@@ -496,6 +496,8 @@ Until a website is allowed the agent hears its name and nothing else: not what i
 
     Not shown, since the person hasn't allowed it yet: pay.example.net. To ask them, look with the name as the `filter`.
 
+After a yes that look shows all of that frame, and nothing around it. Two that can't be told and are in the same page can't be told apart, and the question was about one. So only the first is shown, and the answer says that there is another. A known limit: the agent has no way to that other one.
+
 **What a browser shows outside a page can be of any other page**: its history, bookmarks, downloads, tabs and menus, whatever they are made of. So as long as any website is closed to the agent, only buttons that every browser has are told there, by their whole name, and the address field. An unknown one is left out, and that it is there too. In a window with a closed page a dialog is left out as well: the page may have opened it. Beside a page that is open, a dialog that names that page's website is told. A browser's window that shows no page at all counts as a page that can't be told.
 
 Not even how many rows a history shows is told: that answers whether a word is in it. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
