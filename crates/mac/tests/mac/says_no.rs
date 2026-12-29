@@ -1,4 +1,4 @@
-//! A person who says no to everything, and small things that the rows of frames need.
+//! A person who says no to everything, one who says yes, and small things that the rows of frames need.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -23,6 +23,17 @@ impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         self.0.lock().unwrap().push(question.what.clone());
         Said::No
+    }
+}
+
+/// Says yes, for this once.
+#[derive(Default)]
+pub(super) struct Willing(pub(super) Mutex<Vec<String>>);
+
+impl Ask for Willing {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        self.0.lock().unwrap().push(question.what.clone());
+        Said::Once
     }
 }
 

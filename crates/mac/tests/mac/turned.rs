@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::Trial;
 use super::pages::{DID, NEXT};
-use super::says_no::{Person, pause, rule, words};
+use super::says_no::{Person, Willing, pause, rule, words};
 
 impl Trial {
     /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
@@ -138,6 +138,9 @@ impl Trial {
         let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
         self.no_yes(name, &did, &text);
         all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
+        // A field can hold the button's words too, and a click in one asks nothing.
+        let is = |c: &&Control| c.role == Role::Button && words(c).contains("Inner button");
+        let button = button.and_then(|_| view.controls.iter().find(is));
         // One that can't be told stays shut to the agent, so there it finds no button.
         if let Some(b) = button.filter(|b| !b.place.sites().contains(&&Site::Untold)) {
             let mut caller = self.asks();
@@ -161,6 +164,59 @@ impl Trial {
             if about_it && (asked.is_empty() || !asked.iter().all(names)) {
                 self.bad(name, format!("{what} asks nothing, or doesn't name the website: {asked:?}"));
             }
+        }
+    }
+
+    /// A paper by itself in a tab. Safari tells it outside of any page and Chrome in one that can't be told. The rules for websites hold
+    /// for both.
+    pub(super) fn paper(&mut self) {
+        println!("\n       ## {}, paper: by itself in a tab", self.browser);
+        self.open(&format!("http://{}/i/paper", self.own));
+        let from = clock::now();
+        let there = |v: &View| {
+            let said = |what: &str| v.controls.iter().any(|c| words(c).contains(what));
+            said("Inner paper") && !said("Outer text")
+        };
+        if self.until(25_000, there).is_none() {
+            self.bad("paper", "it isn't told at all".into());
+            return;
+        }
+        println!("       told after {:?}", clock::now().since(from));
+        let person = Person::default();
+        let look = |caller: Caller, filter: Option<&str>| {
+            let call = Call { caller, person: &person, cancelled: &|| false };
+            let text = self.engine.look(&call, Some(self.browser), None, filter).text;
+            (text, std::mem::take(&mut *person.0.lock().unwrap()))
+        };
+        let (full, _) = look(Caller::at(Level::Full), None);
+        let (never, _) = look(self.never(), None);
+        let (no, asked) = look(self.asks(), Some(&Site::Untold.to_string()));
+        let willing = Willing::default();
+        let call = Call { caller: self.asks(), person: &willing, cancelled: &|| false };
+        let yes = self.engine.look(&call, Some(self.browser), None, None).text;
+        let agreed = willing.0.into_inner().unwrap();
+        let (after, _) = look(self.asks(), None);
+        println!("       a yes: {agreed:?} {}", yes.replace('\n', " | "));
+        println!("       never: {}", never.replace('\n', " | "));
+        println!("       ask, a look: {asked:?} {}", no.replace('\n', " | "));
+        if !full.contains("Inner paper") {
+            self.bad("paper", format!("without any rule it isn't told either: {full}"));
+        }
+        if never.contains("Inner paper") {
+            self.bad("paper", format!("a look tells what is forbidden: {never}"));
+        }
+        if no.contains("Inner paper")
+            || asked.is_empty()
+            || !asked.iter().all(|q| q.contains("can't be told"))
+        {
+            self.bad("paper", format!("it is told without a yes, or nobody was asked: {asked:?} {no}"));
+        }
+        // In Chrome it is in a page of the browser's, so only a look with its name asks, and that one tells no more than the name.
+        if self.browser == "Safari" && (agreed.len() != 1 || !yes.contains("Inner paper")) {
+            self.bad("paper", format!("it isn't told after one yes: {agreed:?} {yes}"));
+        }
+        if after.contains("Inner paper") {
+            self.bad("paper", format!("the yes held for longer than a look: {after}"));
         }
     }
 

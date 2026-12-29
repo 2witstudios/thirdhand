@@ -158,11 +158,11 @@ const APART: [(&[&str], usize); 8] = [
     // the person isn't interrupted.
     // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
     // say what it is costs nobody the whole read.
-    // 191 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
+    // 194 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
     // told and used as the page's own.
     // 22 because two files are in two parts: they were longer than 400 lines.
     // And 1 for a tab that is told without its memory.
-    (&["crates/mac/"], 9_795),
+    (&["crates/mac/"], 9_798),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

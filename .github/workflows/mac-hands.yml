@@ -71,6 +71,16 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 12
         run: crates/mac/tests/faults.sh
+      # Else nobody could say that the test sees it: a PDF in a page of Safari was then told to no agent, at any level.
+      - name: With each part of an untold page as a page of its own, the test for it is red
+        if: "!cancelled()"
+        run: |
+          trap 'git checkout -- crates/mac/src/walk/frames.rs' EXIT
+          sed -i '' 's/let same = !begins \&\& /let same = false \&\& !begins \&\& /' crates/mac/src/walk/frames.rs
+          if git diff --quiet -- crates/mac/src/walk/frames.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+          said=$(cargo test -p mac-hands --lib --locked what_is_in_a_page_that_cant_be_told_is_in_that_same_page 2>&1) && { echo "$said"; echo 'nobody noticed' >&2; exit 1; }
+          echo "$said"
+          grep -q '^test .*what_is_in_a_page_that_cant_be_told_is_in_that_same_page \.\.\. FAILED$' <<< "$said"
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility

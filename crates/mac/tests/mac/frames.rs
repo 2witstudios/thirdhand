@@ -82,6 +82,10 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
+        // Last, as its tab stays open and is called by its whole address.
+        if wanted("paper") {
+            self.paper();
+        }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
@@ -95,7 +99,11 @@ impl Trial {
 
     /// Opens this address in it. Chrome gets a profile of its own.
     fn show(&self, name: &str) {
-        let (address, mut open) = (self.address(name), Command::new("open"));
+        self.open(&self.address(name));
+    }
+
+    fn open(&self, address: &str) {
+        let mut open = Command::new("open");
         open.args(["-a", self.browser]);
         if self.browser == "Safari" {
             open.arg(address);
@@ -164,7 +172,9 @@ impl Trial {
             }
         }
         let whole = |v: &View| here(v) && v.controls.iter().any(|c| words(c).contains("Inner"));
-        if let Some(seen) = self.until(3000, whole) {
+        // Safari takes up to 12 s until it tells a paper by itself, and one in a page wasn't there after 3 (run 52578100395).
+        let most = if name.starts_with("pdf") { 15_000 } else { 3000 };
+        if let Some(seen) = self.until(most, whole) {
             // Browsers tell a page in parts.
             pause(300);
             return self.until(1500, here).or(Some(seen));
@@ -257,6 +267,11 @@ impl Trial {
         if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
         }
+        // A paper in a page of Safari is told, though nobody can say whose it is.
+        let paper = ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"].contains(&name);
+        if inner == 0 && paper && self.browser == "Safari" {
+            self.bad(name, "the PDF isn't told at all".into());
+        }
         if inner == 0 && want == Want::Maybe {
             println!("       NOT SHOWN: nothing of what is in the frame is told");
         }
@@ -272,6 +287,14 @@ impl Trial {
         };
         if want == Want::Other && !view.controls.iter().any(as_theirs) {
             self.bad(name, "nothing is told as the other website's".into());
+        }
+        // What nobody closed has to be told, whoever's it is.
+        let person = Person::default();
+        let call = Call { caller: Caller::at(Level::Full), person: &person, cancelled: &|| false };
+        let look = self.engine.look(&call, Some(self.browser), None, None).text;
+        let own_words = |said: &str| said.contains("Inner") && !said.contains("Inner title");
+        if view.controls.iter().any(|c| own_words(&words(c))) && !look.lines().any(own_words) {
+            self.bad(name, format!("without any rule it isn't told either: {look}"));
         }
         if name == "busy" {
             for _ in 0..40 {
