@@ -37,6 +37,7 @@ pub mod question;
 pub mod quirks;
 mod session;
 mod start;
+mod theirs;
 mod touch;
 mod typed;
 mod wake;
