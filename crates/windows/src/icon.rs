@@ -76,11 +76,17 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     unsafe {
         if message == TOLD && [WM_LBUTTONUP, WM_RBUTTONUP].contains(&(l.0 as u32)) {
             let _ = PostMessageW(Some(h), MEANT, WPARAM(0), LPARAM(0));
-        } else if message == RegisterWindowMessageW(w!("TaskbarCreated")) {
+        } else if message == MEANT || message == RegisterWindowMessageW(w!("TaskbarCreated")) {
+            // Any program can take it away, so `thirdhand settings` brings it back.
             put(h);
-        } else {
+        } else if ![WM_CLOSE, WM_SYSCOMMAND].contains(&message) {
+            // Those two come from a program, since it offers people no such button.
             return DefWindowProcW(h, message, w, l);
         }
     }
     LRESULT(0)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/icon.rs"]
+mod tests;

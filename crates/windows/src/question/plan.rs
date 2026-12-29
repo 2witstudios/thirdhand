@@ -122,6 +122,16 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
     }
 }
 
+/// How high that would be, in parts of which 96 are an inch.
+pub(super) fn height(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> i32 {
+    let asking = plan(heading, words, buttons);
+    // SAFETY: the fonts are this one's, and takes nothing else.
+    unsafe {
+        let _ = (DeleteObject(asking.fonts.0.into()), DeleteObject(asking.fonts.1.into()));
+        (asking.place.bottom - asking.place.top) * 96 / GetDpiForSystem().max(96) as i32
+    }
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/question_plan.rs"]
 mod tests;

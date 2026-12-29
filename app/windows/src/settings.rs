@@ -17,35 +17,50 @@ const QUIT: Pressed = Pressed::Choice(4);
 const EVERY: &str = "This counts for every program on this PC that uses thirdhand, until thirdhand ends. Rules you made \
     in PurePoint don’t hold for other programs. A rule that says never still refuses.";
 
+/// How many phones stand in one window, so that all of it fits on a small screen.
+const PAGE: usize = 4;
+const MORE: Pressed = Pressed::Choice(usize::MAX);
+
 type Button<'a> = (&'a str, Pressed);
 
-/// Something to put to the person: the heading, the words and the buttons.
-type Put<'a> = &'a dyn Fn(&str, &str, &[Button<'_>]) -> Pressed;
+/// Something to put to the person: the heading, the words, the buttons, and whether these words are out of date. Then it
+/// closes, and gives nothing.
+type Put<'a> = &'a dyn Fn(&str, &str, &[Button<'_>], &dyn Fn() -> bool) -> Pressed;
+
+/// Whether they are there, until this is dropped.
+struct Shown;
+static SHOWN: AtomicBool = AtomicBool::new(false);
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        SHOWN.store(false, Ordering::SeqCst);
+    }
+}
 
 /// Shows them until they are closed. One at a time.
 pub(crate) fn show(host: &Host) {
-    static OPEN: AtomicBool = AtomicBool::new(false);
-    if OPEN.swap(true, Ordering::SeqCst) {
+    if SHOWN.swap(true, Ordering::SeqCst) {
         return;
     }
-    let put = |heading: &str, words: &str, buttons: &[Button<'_>]| loop {
+    let _shown = Shown;
+    let put = |heading: &str, words: &str, buttons: &[Button<'_>], old: &dyn Fn() -> bool| loop {
         question::wait_for_others();
-        let said = ask(heading, words, buttons, &question::others_wait);
-        if said != Pressed::Nothing {
+        let said = ask(heading, words, buttons, &|| question::others_wait() || old());
+        if said != Pressed::Nothing || old() {
             return said;
         }
     };
     while turn(host, &put) {}
-    OPEN.store(false, Ordering::SeqCst);
 }
 
 /// Shows them once, and does what was pressed. False once they are closed.
 fn turn(host: &Host, put: Put<'_>) -> bool {
-    let phones = host.phones();
-    let (never, stopped) = (host.never_asks(), host.is_stopped());
+    let now = || (phones(host), host.never_asks(), host.is_stopped());
+    let shown = now();
+    let (phones, never, stopped) = (&shown.0, shown.1, shown.2);
     let words = format!(
         "{}\n{}\nWhile this PC is locked nothing is done. It has to stay unlocked for agents to go on while you are \
-         away.\nPhones that can answer for you, until thirdhand ends: {}\n{}",
+         away.\nPhones that can answer for you, until thirdhand ends: {}{}",
         if stopped { "Agents are stopped." } else { "Agents can use this PC’s apps." },
         if never {
             "“Never ask me” is on: they do it unasked."
@@ -53,23 +68,26 @@ fn turn(host: &Host, put: Put<'_>) -> bool {
             "You are asked about what matters."
         },
         phones.len(),
-        listed(&phones)
+        listed(phones, 0)
     );
     let mut buttons = vec![("Connect a phone", CONNECT), ("Take off a phone", TAKE_OFF)];
     buttons.push((if never { "Ask me again" } else { "Never ask me" }, NEVER));
     buttons.push((if stopped { "Let agents go on" } else { "Stop agents" }, STOP));
     buttons.extend([("Quit thirdhand", QUIT), ("Close", Pressed::Dont)]);
-    let tell = |words: &str| put("thirdhand", words, &[("OK", Pressed::Dont)]);
-    let done = match put("thirdhand’s settings", &words, &buttons) {
+    let tell = |words: &str| put("thirdhand", words, &[("OK", Pressed::Dont)], &|| false);
+    let done = match put("thirdhand’s settings", &words, &buttons, &|| now() != shown) {
         CONNECT => host.connects().map(|()| {
             tell("Choose this PC on your phone now. For 5 minutes thirdhand takes one phone.");
         }),
-        TAKE_OFF => take_off(host, &phones, put),
+        TAKE_OFF => {
+            take_off(host, put);
+            Ok(())
+        }
         NEVER => {
             let buttons = [("Don’t", Pressed::Dont), ("Never ask me", Pressed::Allow)];
-            host.never_ask(
-                !never && put("Never ask you on this PC again?", EVERY, &buttons) == Pressed::Allow,
-            )
+            let on = !never
+                && put("Never ask you on this PC again?", EVERY, &buttons, &|| false) == Pressed::Allow;
+            host.never_ask(on)
         }
         STOP if stopped => host.go_on().map(drop),
         STOP => {
@@ -83,6 +101,7 @@ fn turn(host: &Host, put: Put<'_>) -> bool {
             }
             return false;
         }
+        Pressed::Nothing => Ok(()),
         _ => return false,
     };
     if let Err(why) = done {
@@ -91,23 +110,44 @@ fn turn(host: &Host, put: Put<'_>) -> bool {
     true
 }
 
-fn take_off(host: &Host, phones: &[Phone], put: Put<'_>) -> Result<(), &'static str> {
-    let names: Vec<String> = (1..=phones.len()).map(|n| n.to_string()).collect();
-    let mut buttons = vec![("None", Pressed::Dont)];
-    buttons.extend(names.iter().enumerate().map(|(n, name)| (&**name, Pressed::Choice(n))));
-    if let Pressed::Choice(n) = put("Which phone can’t answer any more?", &listed(phones), &buttons) {
-        phones.get(n).into_iter().for_each(|phone| host.take_off(phone.key.id()));
-    }
-    Ok(())
+/// The newest first.
+fn phones(host: &Host) -> Vec<Phone> {
+    host.phones().into_iter().rev().collect()
 }
 
-/// Each with its number, name, code and when it was connected.
-fn listed(phones: &[Phone]) -> String {
+/// Shows the phones, a few at a time, and takes one off.
+fn take_off(host: &Host, put: Put<'_>) {
+    let mut from = 0;
+    loop {
+        let phones = phones(host);
+        from = if from < phones.len() { from } else { 0 };
+        let names: Vec<String> = (from..phones.len().min(from + PAGE)).map(|n| (n + 1).to_string()).collect();
+        let mut buttons = vec![("None", Pressed::Dont)];
+        buttons.extend((phones.len() > PAGE).then_some(("Show others", MORE)));
+        buttons.extend(names.iter().zip(from..).map(|(name, n)| (&**name, Pressed::Choice(n))));
+        let words = format!("Connected: {}{}", phones.len(), listed(&phones, from));
+        match put("Which phone can’t answer any more?", &words, &buttons, &|| self::phones(host) != phones)
+        {
+            MORE => from += PAGE,
+            Pressed::Choice(n) => {
+                return phones.get(n).into_iter().for_each(|phone| host.take_off(phone.key.id()));
+            }
+            Pressed::Nothing => {}
+            _ => return,
+        }
+    }
+}
+
+/// One page of them, each with its number, name, code and when it was connected.
+fn listed(phones: &[Phone], from: usize) -> String {
     let line = |(n, phone): (usize, &Phone)| {
         let ago = SystemTime::now().duration_since(phone.since).unwrap_or_default();
-        format!("{}. “{}”, code {}, connected {}", n + 1, phone.name, phone.key.code().join(" "), since(ago))
+        let (name, code) = (&phone.name, phone.key.code().join(" "));
+        format!("\n{}. “{name}”, code {code}, connected {}", n + 1, since(ago))
     };
-    phones.iter().enumerate().map(line).collect::<Vec<_>>().join("\n")
+    let page: String = phones.iter().enumerate().skip(from).take(PAGE).map(line).collect();
+    let others = phones.len() - phones.len().min(PAGE);
+    if others > 0 { format!("{page}\nand {others} more") } else { page }
 }
 
 fn since(ago: Duration) -> String {

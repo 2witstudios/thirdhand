@@ -250,6 +250,12 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
     }
 }
 
+/// For the tests: how high its window would be, in parts of which 96 are an inch.
+#[doc(hidden)]
+pub fn height(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> i32 {
+    plan::height(heading, words, buttons)
+}
+
 fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
     let mut m = MSG::default();
     // SAFETY: the message lives here, and the window is this thread's.
