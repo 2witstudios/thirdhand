@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, person, uia};
+use crate::{No, bar, classic, clock, desk, ears, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -124,7 +124,8 @@ pub(crate) fn press(
         }
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
-        if s.focus(windows) != judged {
+        if s.focus(windows) != judged || !s.still(judged) {
+            clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);

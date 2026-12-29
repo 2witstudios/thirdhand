@@ -10,6 +10,7 @@ use crate::classic;
 use crate::desk::{self, Win};
 use crate::read::{self, Node};
 use crate::session::Session;
+use crate::uia;
 
 /// The focus is on something that isn't told. No control has this number.
 const ELSEWHERE: Id = Id(u64::MAX);
@@ -39,6 +40,20 @@ impl Session {
         all.sort_by_key(how);
         let last = all.pop()?;
         all.pop().is_none_or(|n| how(&n) != how(&last)).then_some(last)
+    }
+
+    /// Whether the cursor is still where it was as this was judged. What an app draws has no window of its own, so what [`focus`]
+    /// says of it is as old as the last look: here its control is asked again. If that had said nothing, whoever has it now
+    /// mustn't be another one that was told.
+    ///
+    /// [`focus`]: Session::focus
+    pub(crate) fn still(&self, judged: Option<Id>) -> bool {
+        let known = judged.and_then(|id| self.nodes.get(&id));
+        if let Some(n) = known.filter(|n| n.focused) {
+            return read::again(n).is_some_and(|now| now.focused);
+        }
+        let Some(now) = uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0)) else { return true };
+        !self.nodes.values().any(|n| n.key == now && n.control.role.acts() && Some(n.control.id) != judged)
     }
 
     /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
