@@ -72,7 +72,7 @@ impl Try {
     /// The faults: what the hands do, without the look before. One of them renames the file, or none of this says anything. The
     /// person's own keys come last: if they don't rename it either, the test is wrong.
     pub(super) fn without_the_look(&mut self) {
-        let ways: [Way; 3] = [
+        let ways: [Way; 4] = [
             ("keys sent to the app", |run| {
                 panel::to_app(run, 7, "x");
                 std::thread::park_timeout(PAUSE);
@@ -82,6 +82,11 @@ impl Try {
                 panel::gives(run, "renamed.txt");
                 std::thread::park_timeout(PAUSE);
                 panel::key(36, CGEventFlags::empty());
+            }),
+            ("the person's text and Return sent to the app", |run| {
+                panel::key(7, CGEventFlags::empty());
+                std::thread::park_timeout(PAUSE);
+                panel::to_app(run, 36, "\r");
             }),
             ("the person's keys", |_| {
                 panel::key(7, CGEventFlags::empty());
@@ -101,7 +106,11 @@ impl Try {
             println!("       WITHOUT THE LOOK {way} renamed the file: {renamed}");
             renamed
         });
-        self.check("without the look one of our ways renames the file", renamed[0] || renamed[1], &renamed);
-        self.check("the person's keys rename it", renamed[2], &renamed[2]);
+        self.check(
+            "without the look one of our ways renames the file",
+            renamed[..3].contains(&true),
+            &renamed,
+        );
+        self.check("the person's keys rename it", renamed[3], &renamed[3]);
     }
 }
