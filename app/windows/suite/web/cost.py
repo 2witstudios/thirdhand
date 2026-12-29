@@ -40,7 +40,7 @@ def typing():
     random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); deletions = collections.defaultdict(collections.Counter); n = 0
     def text(count): return ["space" if x < .16 else "backspace" if x < .25 else "left" if x < .27 else "shift+" + random.choice("tas") if x < .30 else random.choice("0125.,-") if x < .34 else random.choice("eeeeetttaaaooiinnsshhrrdlu") for x in (random.random() for _ in range(count))]
     try:
-        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 3), ("tab", "First", 3), ("paste", "First", 3), ("upper", "First", 3), ("long", "First", 1), ("long-upper", "First", 1), ("long-return", "Notes", 1), ("long-paste", "First", 1), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
+        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 3), ("tab", "First", 3), ("paste", "First", 3), ("upper", "First", 3), ("long", "First", 1), ("long", "Notes", 2), ("long-upper", "First", 1), ("long-return", "Notes", 2), ("long-paste", "First", 1), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
             for _ in range(rounds):
                 n += 1; now[0] = f"{n} {row}"
                 # A page of its own for each round, as the block ends with the page.
