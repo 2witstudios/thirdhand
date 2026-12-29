@@ -104,7 +104,7 @@ def asked(start, w, a, check):
             # One click only selects it. By the press that selects a row some systems open its file, so that is asked about too.
             types(str(long)); does("yes", ("click", "Open")); told_of = lambda: next((l.strip() for l in c.look(a)[1].splitlines() if f'row "{row[1]}"' in l), ""); end = time.time() + 6
             while not told_of() and time.time() < end: time.sleep(.1)
-            one_click = lambda read: one_that(f"click “{row[1]}”")(read) and "it can't be told which" in read[0]; chosen = lambda: " selected" in told_of(); before, was = (w.state["files"], w.state["read"]), told_of()
+            one_click = lambda read: one_that(f"lick “{row[1]}” in a list")(read) and "it can't be told which" in read[0]; chosen = lambda: " selected" in told_of(); before, was = (w.state["files"], w.state["read"]), told_of()
             ok, told, read = does("no", ("click", row[1])); time.sleep(.5); check("one click on its row is asked about once, and after a no it isn't selected and the page gets nothing", was and not chosen() and not ok and one_click(read) and (w.state["files"], w.state["read"]) == before, (was, told_of(), w.state["files"], before, read, told))
             if read: print(f"asked  {' '.join(read[0].split())}", flush=True)
             seen = len(TRACE.read_text(encoding="utf8", errors="replace")); ok, told, read = does("yes", ("click", row[1])); end = time.time() + 3
