@@ -1,6 +1,7 @@
 """A browser that has only just been opened, and that nobody has asked for a page before: its page needn't wait its 3 s, and isn't told as it was before it was hidden either.
 
-  fresh.py chrome|edge ROUNDS    exits 1 if a page was old or a wrong button was pressed, or if most first looks waited
+  fresh.py chrome|edge ROUNDS [FAULT]    exits 1 if a page was old or a wrong button was pressed, or if most first looks waited. With at-full-FAULT.exe it has to
+  be old, wrong or not there
 
 Each round has a browser and a thirdhand of its own. Half of the pages lie under a window of the person's, and become another while nobody sees them; the script of half of those is
 busy for 2 s once they are seen. The page itself says what was pressed."""
@@ -14,6 +15,8 @@ class Fresh(Page):
 if __name__ == "__main__":
     if not here.CI: raise SystemExit("this opens browsers. Run it in CI")
     browser, many, got, took = sys.argv[1], int(sys.argv[2]), collections.defaultdict(collections.Counter), collections.defaultdict(list)
+    fault = sys.argv[3:]
+    if fault: mcp.FULL = mcp.FULL.with_name(f"at-full-{fault[0]}.exe")
     for k in range(many):
         covered, slow, looks = k % 3 != 0, 2000 if k % 3 == 2 else 0, k // 3 % 2; row = f"{'covered' if covered else 'in sight'}, its script busy for {slow} ms, {'a look' if looks else 'a step'}"
         mcp.stop(); previews_end(); test = Fresh(browser, "undrawn"); person = None
@@ -35,6 +38,9 @@ if __name__ == "__main__":
     for row, each_ in sorted(got.items()): print(f"FRESH {row}: {dict(each_)}, {sorted(took[row])} ms", flush=True)
     wrong = sum(wrong_of(g) for g in got.values()); right = sum(g["true"] for g in got.values()); quick = [ms for row, all_ in took.items() if "2000 ms" not in row for ms in all_]
     print(f"SUM fresh: {wrong} wrong, {right} right of {many}; of {len(quick)} with an idle script {sum(ms < QUICK for ms in quick)} within {QUICK} ms", flush=True)
+    if fault:
+        if not wrong and right >= many * .8: bad(f"{fault[0]} wasn't noticed, so this shows nothing")
+        print("bad:", BAD, flush=True); sys.exit(bool(BAD))
     if wrong: bad(f"{wrong} old or wrong")
     if right < many * .8: bad(f"only {right} of {many} were told or pressed")
     if sum(ms < QUICK for ms in quick) < len(quick) * .8: bad("a page that had only just been opened waited as if it could be old")
