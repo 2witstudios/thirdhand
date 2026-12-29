@@ -1,0 +1,27 @@
+name: Measure
+on: { push: { branches: [pu/measure-firefox] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  firefox:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 14
+        shell: bash
+        run: |
+          bad=0
+          echo "=== refused"; python app/windows/suite/web/firefox.py || bad=1
+          touch told; export TRIAL_FOX="$(cygpath -w "$PWD/told")"
+          echo "=== as it was: this has to be red"; python app/windows/suite/web/firefox.py && { echo "NOT NOTICED"; bad=1; }
+          echo "=== told, then refused: the refs from before"; python app/windows/suite/web/firefox.py refs || bad=1
+          exit $bad

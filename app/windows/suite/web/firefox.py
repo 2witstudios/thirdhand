@@ -48,6 +48,12 @@ try:
         for ref in bare: c.act(app, ("click", ref))
         print(f"       {how}: {len(bare)} buttons without a name were clicked", flush=True)
         time.sleep(1); check(f"{how}: and nothing arrived in the page", len(heard) == before, heard[before:])
+    if "refs" in sys.argv:
+        # Trial only: its page is told at first, as it was, and then refused in the same thirdhand. What an agent kept from then mustn't work.
+        switch = pathlib.Path(os.environ["TRIAL_FOX"]); person.front(); ref = until(lambda: re.search(r"\[(e\d+)\] button \"Pay now", c.look(app)[1]), 20); check("trial: the page is told, with a ref", ref, c.look(app)[1])
+        ok, said, _ = c.act(app, ("click", ref[1])); check("trial: that ref presses its button", until(lambda: "pressed" in heard, 3), said); before = len(heard); switch.unlink()
+        for step in (("click", ref[1]), ("click", ref[1]), ("press", "return")): ok, said, _ = c.act(app, step); print("       kept from before:", " ".join(said.split())[:300], flush=True); check(f"a ref from before isn't used: {step}", not ok, said)
+        time.sleep(1); check("and nothing arrived by it", len(heard) == before, heard[before:]); sys.exit(bool(bad))
     person.front(); rounds("in sight, they are elsewhere")
     r = t.RECT(); u.GetWindowRect(t.HWND(person.window), ctypes.byref(r)); u.ShowWindow(t.HWND(person.window), 3); time.sleep(2); rounds("covered"); u.ShowWindow(t.HWND(person.window), 9); time.sleep(1)
     ok, out, _ = c.act(app, ("click", "The other shop")); check("the other tab can be brought up", until(lambda: windows() and windows()[0][1].startswith("The other"), 5), (out, windows())); rounds("another tab")

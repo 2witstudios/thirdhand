@@ -41,7 +41,11 @@ const WENT: No = No::Cannot(
 
 /// Whether this window is Firefox's, or one of a browser built on it.
 fn fox(top: isize) -> bool {
-    desk::class(top).starts_with("Mozilla")
+    desk::class(top).starts_with("Mozilla") && !told()
+}
+
+fn told() -> bool {
+    std::env::var_os("TRIAL_FOX").is_some_and(|f| std::path::Path::new(&f).exists())
 }
 
 /// The window that a page is drawn in, going up from one inside it.
@@ -168,7 +172,8 @@ impl Walk {
             (self.tables, self.named) = Default::default();
         }
         // At first it may not tell that there is a page yet. Its menus have another class, and mostly no page.
-        let refused = self.drawing.refused.contains(&top) || desk::class(top) == "MozillaWindowClass";
+        let refused =
+            self.drawing.refused.contains(&top) || desk::class(top) == "MozillaWindowClass" && !told();
         if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
