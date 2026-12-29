@@ -8,7 +8,7 @@ use common::{Desk, SITE, allows};
 use engine::guard::{Guard, Verdict};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
 use engine::table::Table;
-use hands::fake::{FakeApp, Opens, Widget, w};
+use hands::fake::{Does, FakeApp, Opens, Widget, w};
 use hands::{Action, Hands, Id, Kind, Moment, Place, Role, Scope, Site};
 
 const PATH: &str = "C:\\made-up\\papers\\taxes 2026.pdf";
@@ -51,7 +51,7 @@ fn desk() -> Desk {
     app.app.kind = Kind::Browser;
     let disk = [PATH, THEIRS].map(|path| (path.to_owned(), path.to_owned())).to_vec();
     let page = Some(Place::page(&format!("https://{SITE}/"), None));
-    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page });
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page, ..Opens::default() });
     app.focus = Some(Id(1000 + FIELD));
     let mut desk = Desk::new(vec![app]);
     desk.caller.agent = agent("one");
@@ -137,6 +137,50 @@ fn what_stands_in_the_field_is_told_to_the_one_that_typed_it_alone() {
         desk.fake.world().apps[0].nth(FIELD).unwrap().control.value.clone_from(&theirs);
         let text = desk.look("Browser");
         assert!(text.contains("File name:") && !text.contains("made-up"), "{theirs}: {text}");
+    }
+}
+
+const WHY: &str = "Ask the person to give the folder.";
+
+/// The window's files are icons, one of them called like a button of the browser's, and its button is off for a folder.
+fn withholds(desk: &Desk) {
+    let app = &mut desk.fake.world().apps[0];
+    app.nth(OPEN).unwrap().control.disabled = true;
+    app.withheld = vec![(OPEN, WHY), (12, WHY)];
+}
+
+/// Until it may be on every website it hears at most that this can't be used now. It may be asked about the place first.
+#[test]
+fn why_something_is_withheld_is_told_only_to_whom_may_be_there() {
+    let evil = || Some(Place::page("https://evil.example.net/", None));
+    for (page, never) in
+        [(None, false), (None, true), (evil(), false), (evil(), true), (Some(on_site()), false)]
+    {
+        for target in ["Reload", "Open"] {
+            let mut desk = desk();
+            if never {
+                only(&mut desk);
+            }
+            desk.fake.world().apps[0].opens.as_mut().unwrap().page.clone_from(&page);
+            withholds(&desk);
+            let out = desk.does(&[("click", target, "")]);
+            let asked = desk.person.asked.lock().unwrap().iter().any(|q| q.what.contains(target));
+            let nothing = out.failed && desk.record().is_empty() && !asked;
+            assert!(nothing && !out.text.contains(WHY), "{page:?} {never} {target}: {}", out.text);
+        }
+    }
+    // Who may read all of it hears it, and nobody is asked, whatever a rule says of it.
+    for never in [false, true] {
+        for target in ["Reload", "Open"] {
+            let mut desk = desk();
+            desk.caller.kept.push(allows("sites", None, Where::AnySite));
+            let no = Rule { answer: Answer::Never, ..allows("no", Some(What::Upload), Where::AnySite) };
+            desk.caller.layers[0].rules.extend(never.then_some(no));
+            withholds(&desk);
+            let out = desk.does(&[("click", target, "")]);
+            assert!(out.text.contains(WHY), "{never} {target}: {}", out.text);
+            assert!(out.failed && desk.person.asked.lock().unwrap().is_empty(), "{target}: {}", out.text);
+        }
     }
 }
 
@@ -275,5 +319,72 @@ fn a_key_that_nobody_knows_the_place_of_is_on_no_website() {
         drop(world);
         let out = desk.does(&[("press", "ctrl+d", "")]);
         assert!(out.text.contains("REFUSED") && desk.record().is_empty(), "{own}: {}", out.text);
+    }
+}
+
+/// A window for files that is another website's, or nobody's that is known: `choose` doesn't say that it is there.
+#[test]
+fn choose_does_not_tell_of_another_websites_window() {
+    for page in [None, Some(Place::page("https://evil.example.net/", None))] {
+        for (target, never) in [("Photo", false), ("Photo", true), ("Open", false), ("Open", true)] {
+            for bare in [false, true] {
+                let mut desk = desk();
+                if never {
+                    only(&mut desk);
+                }
+                let mut world = desk.fake.world();
+                let mut photo = w(Role::Button, "Photo");
+                (photo.control.depth, photo.control.place) = (2, on_site());
+                world.apps[0].widgets.push(photo);
+                let opens = world.apps[0].opens.as_mut().unwrap();
+                (opens.page, opens.bare) = (page.clone(), bare);
+                drop(world);
+                let out = desk.does(&[("choose", target, PATH)]);
+                let said = out.text.split("Window now").next().unwrap().to_lowercase();
+                assert!(
+                    out.failed && !said.contains("window for files"),
+                    "{page:?} {target} {never}: {}",
+                    out.text
+                );
+            }
+        }
+    }
+}
+
+/// After its own press one can come that is the person's, another website's or its own, and nobody knows which. To an agent
+/// that may not hear of it all of them are the same, and it isn't told that none came.
+#[test]
+fn choose_does_not_tell_that_a_window_came_which_it_may_not_hear_of() {
+    let choose = |page: &Option<Place>, all: bool, comes: bool| {
+        let mut desk = desk();
+        if all {
+            desk.caller.kept.push(allows("sites", None, Where::AnySite));
+        }
+        desk.caller.kept.push(allows("unclear", Some(What::Unclear), Where::Site(Site::Host(SITE.into()))));
+        let mut world = desk.fake.world();
+        let app = &mut world.apps[0];
+        let last = app.widgets.len() as u64;
+        app.widgets[2..].iter_mut().for_each(|w| w.hidden = true);
+        let shows = (3..=last).filter(|_| comes).map(|n| Does::Later(300, Box::new(Does::Show(n, true))));
+        let mut photo = w(Role::Button, "Photo").does(shows.collect());
+        (photo.control.depth, photo.control.place) = (2, on_site());
+        // Beside the page, after what the window has.
+        app.widgets.push(photo);
+        app.opens.as_mut().unwrap().page.clone_from(page);
+        drop(world);
+        let out = desk.does(&[("choose", "Photo", PATH), ("press", "return", "")]);
+        assert!(desk.record().is_empty(), "{}", out.text);
+        out.text.split("Window now").next().unwrap().to_owned()
+    };
+    let evil = Some(Place::page("https://evil.example.net/", None));
+    let untold = choose(&None, false, true);
+    assert!(untold.contains("Don't press it again: ask the person to look"), "{untold}");
+    assert!(!untold.contains("files"), "{untold}");
+    assert_eq!(untold, choose(&evil, false, true));
+    let every = choose(&None, true, true);
+    assert!(every.contains("A window for files came"), "{every}");
+    for all in [false, true] {
+        let none = choose(&None, all, false);
+        assert!(none.contains("no window for files came up"), "{none}");
     }
 }

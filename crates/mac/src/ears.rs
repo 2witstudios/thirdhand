@@ -9,7 +9,7 @@ use std::sync::{Condvar, Mutex, PoisonError};
 
 use engine::hands::{Event, Moment, What};
 use objc2_application_services::{AXError, AXObserver, AXUIElement};
-use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
+use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, Type, kCFRunLoopCommonModes};
 
 use crate::ax::El;
 use crate::{apps, called, clock, lock, theirs, typed};
