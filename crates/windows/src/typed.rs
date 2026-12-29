@@ -64,6 +64,7 @@ impl Typed {
 fn tell(went: impl FnOnce(&mut Typed) -> Option<(u32, u64)>) {
     let went = went(&mut lock(&TYPED));
     if let Some((pid, at)) = went {
+        clock::trace(&format!("TYPED told {pid} {at}"));
         let ago = Duration::from_millis(ears::tick().saturating_sub(at));
         ears::tell(pid, What::KeyWent, Moment(clock::now().0.saturating_sub(ago)));
     }
@@ -71,16 +72,19 @@ fn tell(went: impl FnOnce(&mut Typed) -> Option<(u32, u64)>) {
 
 /// The app was asked to come forward then, or came by itself.
 pub(crate) fn begins(pid: u32, from: u64) {
+    clock::trace(&format!("TYPED begins {pid} from {from} tick {}", ears::tick()));
     tell(|t| t.begins(pid, from));
 }
 
 /// What is in front now is the person's.
 pub(crate) fn over() {
+    clock::trace(&format!("TYPED over tick {}", ears::tick()));
     lock(&TYPED).over(ears::tick());
 }
 
 /// They pressed a key then.
 pub(crate) fn pressed(at: u64) {
+    clock::trace(&format!("TYPED pressed {at} tick {}", ears::tick()));
     tell(|t| t.pressed(at));
 }
 

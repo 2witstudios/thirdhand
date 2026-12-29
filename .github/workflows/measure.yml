@@ -1,0 +1,19 @@
+name: Measure
+run-name: "A key that went to an app that came by itself, and wasn't told"
+on: { push: { branches: [pu/choice-typedtrace] } }
+permissions: { contents: read }
+jobs:
+  typed:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [typed 1, typed 2, choice] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test typed --test choice --no-run
+      - run: ./.github/clear-desktop.ps1
+      - if: matrix.what != 'choice'
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture 2>&1 | Out-File -Encoding utf8 all.txt; $code = $LASTEXITCODE; Select-String "TYPED|, it comes|RESULT|panicked|test result" all.txt | ForEach-Object Line; exit $code
+      - if: matrix.what == 'choice'
+        run: foreach ($n in 1..4) { cargo test -p windows-hands --locked --test choice -- --ignored --nocapture a_choice_goes; if ($LASTEXITCODE) { exit 1 } }

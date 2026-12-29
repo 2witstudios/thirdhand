@@ -52,17 +52,8 @@ fn a_key_that_went_to_the_agents_app_is_told() {
     let (engine, call) = at_full();
     let front = json!([{ "do": "front" }]);
     let (mut wrong, mut lost, mut there) = (Vec::new(), [0; 3], 0);
-    for round in 0..80 {
-        let how = [
-            "before",
-            "during",
-            "after",
-            "at the end",
-            "heard late",
-            "it comes by itself",
-            "in a list",
-            "never",
-        ][round % 8];
+    for round in 0..400 {
+        let how = "it comes by itself";
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             pass(&form, 20);
@@ -103,6 +94,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
                             wait(&form.hands, "their app again", || form.front() == Some(theirs));
                         }
                         types();
+                        eprintln!("{:.6} TYPED typed by the test", form.hands.now().0.as_secs_f64());
                     }
                 });
                 let said = engine.act(&call, "Contract", &steps).text;
@@ -149,7 +141,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
         }
     }
     // Most were typed in time, and at least one reached the agent's app.
-    assert!(lost.iter().all(|n| *n > 5) && there > 0, "{lost:?}, {there}");
+    println!("RESULT {} of 400 wrong: {wrong:?}; lost {lost:?}, there {there}", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
     // One that ends the app is told too, though we hear of it later than of the end.
     pass(&form, 1300);

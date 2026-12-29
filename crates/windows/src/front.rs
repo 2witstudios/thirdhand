@@ -241,6 +241,7 @@ pub(crate) fn reported(window: isize, at: u64) {
 fn came(window: isize, when: Moment, at: u64) -> bool {
     beside::came(window);
     let pid = desk::app_of(window);
+    clock::trace(&format!("TYPED came {pid} at {at} front {} since called {:?}", is_front(window), ears::since_called()));
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
@@ -301,6 +302,7 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
     });
     let Some((back, went)) = noted else { return false };
     let front = state(|s| s.record.front());
+    clock::trace(&format!("TYPED record {pid} theirs {:?} by {}", front.theirs, matches!(front.by, Who::Us(_))));
     if front.theirs == Some(pid.into()) {
         typed::over();
     } else if matches!(front.by, Who::Us(_)) {
