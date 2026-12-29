@@ -40,6 +40,9 @@ name = "contract"
 name = "heard"
 
 [[test]]
+name = "lost_key"
+
+[[test]]
 name = "ours"
 
 [[test]]
