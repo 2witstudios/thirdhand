@@ -1,0 +1,72 @@
+name: Trial
+# Only a throwaway branch: the browser's own lists stay shut, without what mends it and with it.
+on: { push: { branches: [try/combo2] } }
+permissions: { contents: read }
+concurrency: { group: try-combo2, cancel-in-progress: true }
+env: { MEND: ac66d6ca46849ed11568217245f8faf449c68e61, BEFORE: d00bbd39f2e849df3065fabe15bd3f4fc1726c5f }
+jobs:
+  compiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - if: always()
+        run: git checkout -q "$MEND" && cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - if: always()
+        run: ./check.sh fmt
+      # Red until its limit is raised, and only for that.
+      - if: always()
+        continue-on-error: true
+        run: ./check.sh rules
+  rows:
+    needs: compiles
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - name: Allow Accessibility
+        run: |
+          cat > "$RUNNER_TEMP/allow.sh" <<'A'
+          set -euo pipefail
+          program=$(cargo test -p mac-hands --locked --test web --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          sudo pkill -x tccd || true
+          A
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: With the mend no list opens, and the page's own things work
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: lists }
+        run: |
+          bash "$RUNNER_TEMP/allow.sh"
+          crates/mac/tests/hosted.sh web
+      - name: Each part of it on its own
+        if: "!cancelled()"
+        timeout-minutes: 6
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: keys }
+        run: crates/mac/tests/hosted.sh web
+      - name: Each fault turns the row red
+        if: "!cancelled()"
+        timeout-minutes: 20
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: lists }
+        run: |
+          set -o pipefail
+          failed=0
+          fault() { # its name, the file, what is replaced by what, and what the row has to say
+            git checkout -q "$GITHUB_SHA" -- crates/mac/src
+            [ "$1" = all ] && git checkout -q "$BEFORE" -- crates/mac/src || sed -i '' "$3" "crates/mac/src/$2"
+            ! git diff --quiet HEAD -- crates/mac/src || { echo "FAULT $1: nothing was planted"; failed=1; return; }
+            bash "$RUNNER_TEMP/allow.sh"
+            if crates/mac/tests/hosted.sh web > "$RUNNER_TEMP/out" 2>&1; then echo "FAULT $1: nobody noticed"; failed=1
+            elif grep -E "$4" "$RUNNER_TEMP/out"; then echo "FAULT $1: noticed"
+            else echo "FAULT $1: red for something else"; tail -40 "$RUNNER_TEMP/out"; failed=1; fi
+          }
+          fault all . . 'Safari: .* may have opened'
+          fault keys keys.rs 's/OPENS.contains(&&\*chord.key)/false/' 'Safari: .*"Own plain".* may have opened: Ok'
+          fault combos act.rs 's/page \&\& s.is_browsers_list(&el, until)?/page \&\& (c.role == Role::Combo || s.is_browsers_list(\&el, until)?)/' 'Safari: combobox "Page combo".* is refused'
+          exit $failed
