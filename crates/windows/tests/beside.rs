@@ -1,14 +1,13 @@
 //! The person comes to a window of the app that the agent has just worked in, and not to the one it worked in. If that one
 //! comes forward by itself, theirs comes back. If they went there, it stays. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Eight faults that must turn it red, in `src/beside.rs` but for the seventh:
+//! Seven faults that must turn it red, all in `src/beside.rs`:
 //! - `came` does nothing.
 //! - `back` never asks whether they went there.
 //! - It doesn't wait for a click that isn't heard yet.
-//! - What they opened on the way, as the taskbar, isn't noted.
+//! - What they opened on the way, as the taskbar or the previews over it, isn't noted.
 //! - `back` doesn't ask whether they have minimised theirs.
 //! - `back` doesn't ask whose the front is.
-//! - `clicked` in `src/choice.rs` keeps the window of the taskbar's preview.
 //! - `back` compares the windows themselves, and not by `claim::number`.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
@@ -57,7 +56,7 @@ fn moves_to((x, y): (i32, i32)) {
 }
 
 /// A click on the picture of "Contract" over the taskbar. The pictures come up as they point at the button of an app, and no
-/// window comes to the front for that: side by side over its middle, 213 wide, the window opened last on the right. UI Automation
+/// window comes to the front before they click: side by side over its middle, 213 wide, the window opened last on the right. UI Automation
 /// names them only the first time ([run](https://github.com/2witstudios/thirdhand/actions/runs/52519840152)), so this goes by the place.
 fn click_on_the_preview(form: &stage::Form) {
     let (x, y) = on_the_taskbar("Contract");
