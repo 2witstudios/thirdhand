@@ -3,19 +3,22 @@
 //! opens windows and takes the front, so it runs on machines nobody is using: `cargo test -p mac-hands --test frames -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod cases;
 mod pages;
 mod says_no;
+mod turned;
 
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine::rules::{Answer, Caller, Level, Where};
+use cases::{CASES, TURNS, Want};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits};
-use hands::{Action, App, Control, Hands, LONGEST_CALL, Moment, Place, Role, Scope, Site, View};
+use hands::{Action, App, Control, Hands, LONGEST_CALL, Place, Role, Scope, Site, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
-use pages::{CASES, DID, NEXT, TURNS, Want};
+use pages::{DID, NEXT};
 use says_no::{Person, pause, rule, words};
 use serde_json::{Value, json};
 
@@ -83,9 +86,14 @@ impl Trial {
         self.wrong
     }
 
+    /// Whose page this is: those that are written in stand on the forbidden website by themselves.
+    fn address(&self, name: &str) -> String {
+        format!("http://{}/p/{name}", if name.starts_with("top-") { &self.other } else { &self.own })
+    }
+
     /// Opens this address in it. Chrome gets a profile of its own.
     fn show(&self, name: &str) {
-        let (address, mut open) = (format!("http://{}/p/{name}", self.own), Command::new("open"));
+        let (address, mut open) = (self.address(name), Command::new("open"));
         open.args(["-a", self.browser]);
         if self.browser == "Safari" {
             open.arg(address);
@@ -123,12 +131,31 @@ impl Trial {
     fn go(&mut self, name: &str) -> Option<(App, View)> {
         let title = format!("Case {name}.");
         let here = move |v: &View| !v.loading && v.controls.iter().any(|c| c.words().contains(&title));
-        *NEXT.lock().unwrap() = Some(format!("http://{}/p/{name}", self.own));
+        *NEXT.lock().unwrap() = Some(self.address(name));
         if self.until(4000, &here).is_none() {
             NEXT.lock().unwrap().take();
             println!("       it didn't go there by itself");
             self.show(name);
-            self.until(8000, &here)?;
+            if self.until(8000, &here).is_none() {
+                let last = self
+                    .mac
+                    .find(self.browser)
+                    .map(|app| self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL));
+                match last {
+                    Some(Ok(v)) => println!(
+                        "       loading {}, without a page {:?}, {:?}",
+                        v.loading,
+                        v.pageless,
+                        v.controls
+                            .iter()
+                            .filter(|c| c.in_page() || c.role == Role::Window)
+                            .map(Control::line)
+                            .collect::<Vec<_>>()
+                    ),
+                    other => println!("       not read: {:?}", other.map(|r| r.err())),
+                }
+                return None;
+            }
         }
         let whole = |v: &View| here(v) && v.controls.iter().any(|c| words(c).contains("Inner"));
         if let Some(seen) = self.until(3000, whole) {
@@ -205,7 +232,7 @@ impl Trial {
                     format!("what the other website says is told as {:?} {:?}", c.place.told(), c.line()),
                 );
             }
-            if (said.contains("Outer") || want == Want::Own && said.contains("Inner")) && c.in_page() && !mine
+            if (said.contains("Outer") || want == Want::Own) && c.in_page() && !mine
                 // A frame that is written in the page and hidden, which Safari can't tell from another's.
                 && !(said.contains("middle") && self.browser == "Safari")
             {
@@ -233,6 +260,12 @@ impl Trial {
                     self.bad(name, format!("{odd:?} parts of a page that changes are told as another's"));
                 }
             }
+        }
+        if want == Want::Own {
+            println!("       {} things on the page", view.controls.iter().filter(|c| c.in_page()).count());
+        }
+        if name == "ordinary" {
+            self.opens_a_list(name);
         }
         let button = view.controls.iter().find(|c| words(c).contains("Inner button") && c.role.acts());
         match want {
@@ -276,24 +309,7 @@ impl Trial {
                 self.bad(name, format!("{step} was done on a forbidden website: {text}"));
             }
         }
-        // Whose website the person is told it is.
-        let mut steps = vec![json!([{ "do": "press", "target": "x" }])];
-        steps.extend(button.map(|b| json!([{ "do": "click", "target": words(b) }])));
-        for step in steps {
-            let (did, asked, text) = self.does(self.asks(), &step);
-            println!(
-                "       ask, {step}: {did:?} asked {asked:?} {}",
-                text.lines().next().unwrap_or_default()
-            );
-            if did.iter().any(|d| d != "outer") {
-                self.bad(name, format!("{step} was done without a yes: {text}"));
-            }
-            let about_it = step[0]["do"] == "click" || cursor.is_some_and(|c| words(c).contains("Inner"));
-            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
-            if about_it && !asked.iter().all(names) {
-                self.bad(name, format!("a question doesn't name the website: {asked:?}"));
-            }
-        }
+        self.asked(name, view, button);
         if name.starts_with("cell") || name.starts_with("grid") || name.starts_with("in-button") {
             self.around(name);
         }
@@ -304,31 +320,39 @@ impl Trial {
         }
     }
 
-    /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
-    fn around(&mut self, name: &str) {
-        let caller = self.asks();
-        let person = Person::default();
-        let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
-        let look = self.engine.look(&call, Some(self.browser), None, None).text;
-        let nameless =
-            |l: &&str| (l.contains("] row") || l.contains("] button")) && !l.contains("Outer button");
-        for line in look.lines().filter(nameless).take(12) {
-            let Some(at) = line.split_once('[').and_then(|(_, l)| l.split_once(']')) else { continue };
-            let (did, asked, text) = self.does(caller.clone(), &json!([{ "do": "click", "target": at.0 }]));
-            println!(
-                "       around it, {}: {did:?} asked {asked:?} {}",
-                line.trim(),
-                text.lines().next().unwrap_or_default()
-            );
-            if line.contains("Inner")
-                || asked.iter().any(|q| q.contains("Inner"))
-                || did.iter().any(|d| d == "inner")
-            {
-                self.bad(
-                    name,
-                    format!("what is around the frame is called by its words: {line}, {asked:?}, {did:?}"),
-                );
+    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once it may be looked at.
+    fn asked(&mut self, name: &str, view: &View, button: Option<&Control>) {
+        let mut all = Vec::new();
+        let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
+        if let Some(site) = view.controls.iter().find(in_it).and_then(|c| c.place.sites().first().copied()) {
+            let person = Person::default();
+            let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
+            self.engine.look(&call, Some(self.browser), None, Some(&site.to_string()));
+            all.push(("a look", person.0.into_inner().unwrap(), true));
+        }
+        let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
+        let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
+        self.no_yes(name, &did, &text);
+        all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
+        if let Some(b) = button {
+            let mut caller = self.asks();
+            caller.kept.push(Rule { what: Some(What::See), ..rule("see", Answer::Allow, Where::AnySite) });
+            let (did, asked, text) = self.does(caller, &json!([{ "do": "click", "target": words(b) }]));
+            self.no_yes(name, &did, &text);
+            all.push(("a click", asked, true));
+        }
+        for (what, asked, about_it) in all {
+            println!("       ask, {what}: {asked:?}");
+            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
+            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
+                self.bad(name, format!("{what} asks nothing, or doesn't name the website: {asked:?}"));
             }
+        }
+    }
+
+    fn no_yes(&mut self, name: &str, did: &[String], text: &str) {
+        if did.iter().any(|d| d != "outer") {
+            self.bad(name, format!("it was done without a yes: {text}"));
         }
     }
 
@@ -344,52 +368,5 @@ impl Trial {
         let done = format!("{:?}", self.mac.act(permit, clock::now() + LONGEST_CALL));
         pause(300);
         done
-    }
-
-    /// What was judged before the frame became another's isn't used after it.
-    fn turns(&mut self, name: &str) {
-        println!("\n       ## {}, {name}", self.browser);
-        *NEXT.lock().unwrap() = Some(format!("http://{}/p/{name}", self.own));
-        let from: Moment = clock::now();
-        let title = format!("Case {name}.");
-        let there = |v: &View| {
-            v.controls.iter().any(|c| c.words().contains(&title))
-                && v.controls.iter().any(|c| c.label == "Inner button")
-        };
-        let Some((app, view)) = self.until(6000, there) else {
-            println!("       it wasn't there in time, so this shows nothing");
-            return;
-        };
-        let button = view
-            .controls
-            .iter()
-            .find(|c| c.label == "Inner button" && c.role == Role::Button)
-            .unwrap()
-            .clone();
-        println!("       after {:?}: {:?}", clock::now().since(from), button.place.told());
-        pause(8000);
-        let (was, done) = (self.hides(&button.place), self.press(&app, &view, &button));
-        let did = std::mem::take(&mut *DID.lock().unwrap());
-        println!("       used as it was judged: {done}, {did:?}");
-        if !was && !did.is_empty() {
-            self.bad(
-                name,
-                format!("a button judged as the page's own was pressed on another website: {done}"),
-            );
-        }
-        let Some((_, view)) = self.read() else { return };
-        for c in view.controls.iter().filter(|c| words(c).contains("Inner") && c.in_page()) {
-            if !self.hides(&c.place) {
-                self.bad(
-                    name,
-                    format!("what the other website says is told as {:?} {:?}", c.place.told(), c.line()),
-                );
-            }
-        }
-        let (did, _, text) = self.does(self.never(), &json!([{ "do": "click", "target": "Inner button" }]));
-        println!("       never: {did:?} {}", text.lines().next().unwrap_or_default());
-        if !did.is_empty() {
-            self.bad(name, format!("a click was done on a forbidden website: {text}"));
-        }
     }
 }
