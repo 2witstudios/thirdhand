@@ -282,7 +282,18 @@ impl Session {
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
         let withheld = panels::withheld(&self.nodes, &windows);
-        let view = View { at, focus, default, files, file_windows, withheld, cut, loading, controls };
+        let view = View {
+            at,
+            focus,
+            default,
+            files,
+            file_windows,
+            withheld,
+            cut,
+            loading,
+            controls,
+            ..View::default()
+        };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

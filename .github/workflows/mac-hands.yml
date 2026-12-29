@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 43
+    timeout-minutes: 80
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -30,9 +30,11 @@ jobs:
       - name: The hands' own tests
         run: cargo test -p mac-hands --lib --locked
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
+      # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
+        if: "!cancelled()"
         run: |
-          for test in stage contract engine web question names; do
+          for test in stage contract engine web question names undrawn locked; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
@@ -40,6 +42,7 @@ jobs:
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: The stage
+        if: "!cancelled()"
         timeout-minutes: 8
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh stage
@@ -68,6 +71,26 @@ jobs:
         timeout-minutes: 13
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh names
+      - name: A page that nobody can see isn't told or used
+        if: "!cancelled()"
+        timeout-minutes: 22
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh undrawn
+      # Else nobody could say that it is the wait that helps.
+      - name: Without the 3 seconds the same goes wrong
+        if: "!cancelled()"
+        timeout-minutes: 10
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_PLANTED: 1 }
+        run: |
+          trap 'git checkout -- crates/mac/src/sight.rs' EXIT
+          sed -i '' 's/^pub(crate) const LONG: Duration = .*/pub(crate) const LONG: Duration = Duration::ZERO;/' crates/mac/src/sight.rs
+          if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+          crates/mac/tests/hosted.sh undrawn
+      # Nothing unlocks it again, so no test that opens a window can come after it.
+      - name: A locked Mac is named as such
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: crates/mac/tests/hosted.sh locked
       - name: Each of them ran
         if: "!cancelled()"
         run: crates/mac/tests/hosted.sh

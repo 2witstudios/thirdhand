@@ -13,11 +13,12 @@ use crate::act::No;
 use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
+use crate::drawn::Drawn;
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, panels, quirks};
+use crate::{apps, clock, panels, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -34,6 +35,7 @@ pub(crate) struct Session {
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
+    pub(crate) drawn: Drawn,
     kept: Kept<El>,
     /// When a step last wrote something.
     wrote: Moment,
@@ -46,6 +48,11 @@ pub(crate) struct Session {
     sorts: RefCell<Sorts>,
 }
 
+/// What an agent hears at whatever it asks for while the Mac is locked.
+pub(crate) const SHUT: &str = "The Mac is locked. Nothing can be read or done until it is unlocked.";
+/// The same as the reason why an app couldn't be read, where the lock came just then.
+const LOCKED: &str = "the Mac is locked, and nothing can be read or done until it is unlocked";
+
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
         Session {
@@ -56,6 +63,7 @@ impl Session {
             menus: Known::default(),
             aimed: None,
             wake: Wake::default(),
+            drawn: Drawn::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
             began: apps::started(pid),
@@ -88,6 +96,9 @@ impl Session {
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let roots = roots(in_use, windows);
+        if let Some(window) = in_use.element() {
+            theirs::has_keys(self.ears.key(), window);
+        }
 
         let (mut default, mut files) = (None, Vec::new());
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
@@ -111,7 +122,12 @@ impl Session {
             real.push(w);
         }
 
+        // While the Mac is locked no app has any (macOS 15 and 26, run 52386193527), and "it has no window" would send the agent looking for one.
+        if real.is_empty() && quirks::locked() {
+            return Err(Trouble::Cannot(LOCKED));
+        }
         clock::trace_read(|| format!("{} windows known", real.len()));
+        let before = self.drawn.before(&real, until)?;
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -127,12 +143,17 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let file_windows = Vec::new();
         let withheld = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
         let withheld = withheld.map_err(trouble)?;
-        let mut view = View { at, controls, focus, default, files, file_windows, withheld, cut, loading };
-        view.loading |=
-            self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        let mut view =
+            View { at, controls, focus, default, files, withheld, cut, loading, ..View::default() };
+        let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        view.loading |= waits;
+        view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
+        let kept = &self.kept;
+        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until)? {
+            return self.read(scope, until);
+        }
         Ok(view)
     }
 

@@ -62,6 +62,9 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
+    if !matches!(permit.action(), Action::Fold(_)) {
+        s.drawn.still(permit.action().control(), until)?;
+    }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {

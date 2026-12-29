@@ -77,6 +77,14 @@ pub(crate) fn failed(words: impl Into<String>) -> Receipt {
 }
 
 impl Receipt {
+    /// With a reason more, if there is one.
+    pub(crate) fn because(mut self, why: Option<String>) -> Receipt {
+        if let (Receipt::Failed(reason) | Receipt::Sent(reason), Some(why)) = (&mut self, why) {
+            reason.words += &format!(" {why}");
+        }
+        self
+    }
+
     /// Whether the steps after it are left out.
     pub fn stops(&self) -> bool {
         match self {
@@ -274,7 +282,7 @@ pub(crate) fn can_answer(before: &View, now: &View) -> bool {
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
     let by_word = by_word(acted);
     match acted.answer {
-        Answer::Handled | Answer::Promised | Answer::Silent => true,
+        Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
         Answer::Told => !by_word || heard.handled(acted.ticket),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),

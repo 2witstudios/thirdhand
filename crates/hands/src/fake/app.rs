@@ -132,6 +132,8 @@ pub struct FakeApp {
     pub cut: bool,
     /// Until when its page says that it is still loading.
     pub loads: Moment,
+    /// Its windows that should hold a page and have none.
+    pub pageless: Vec<(Id, Option<&'static str>)>,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -225,14 +227,8 @@ impl FakeApp {
         for (id, widget) in (1..).zip(&mut widgets) {
             widget.control.id = Id(run * 1000 + id);
         }
-        let app = App {
-            run,
-            name: name.to_owned(),
-            key: format!("test.{}", name.to_lowercase()),
-            kind: Kind::Ordinary,
-            running: true,
-            installed: true,
-        };
+        let (name, key) = (name.to_owned(), format!("test.{}", name.to_lowercase()));
+        let app = App { run, name, key, kind: Kind::Ordinary, running: true, installed: true };
         FakeApp {
             app,
             widgets,
@@ -246,6 +242,7 @@ impl FakeApp {
             withheld: Vec::new(),
             cut: false,
             loads: Moment::default(),
+            pageless: Vec::new(),
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
