@@ -1,5 +1,5 @@
 name: Measure
-run-name: "Their click between the last field and Save, with that moment made 8 ms long"
+run-name: "Their click between the last field and Save, with that moment made 60 ms long"
 on: { push: { branches: [pu/choice-savegap] } }
 permissions: { contents: read, actions: read }
 jobs:
