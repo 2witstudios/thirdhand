@@ -724,7 +724,7 @@ So `focus` is the control that has the cursor, or the window or dialog if the ap
 
 Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full, unless it presses a button that pastes. `open` on such a button still goes there. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
 
-**The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.
+**The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try once more. If that fails too, the window probably has too much in it to be read in that time: use one with less in it, such as a smaller web page, or ask the person to do it.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
