@@ -3,7 +3,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod clicks;
+mod editable;
 mod heap;
+#[allow(dead_code)]
+mod raw;
 mod slow;
 mod whose;
 
@@ -57,7 +60,12 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = serve();
         let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
-            let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
+            let ok = std::panic::catch_unwind(|| {
+                let wrong = editable::tries(browser, port);
+                println!("\n       {browser}, {} went wrong:\n{}", wrong.len(), wrong.join("\n"));
+                assert!(wrong.is_empty());
+            })
+            .is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
@@ -71,6 +79,11 @@ pub(crate) fn main() {
 fn answer(mut to: TcpStream, port: u16) {
     let mut asked = String::new();
     let _ = BufReader::new(&to).read_line(&mut asked);
+    if let Some(text) = editable::page(&asked, port) {
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
+        let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+        return;
+    }
     let text = match () {
         () if asked.contains("/frame") => FRAME,
         () if asked.contains("/clicks") => clicks::PAGE,
@@ -105,6 +118,7 @@ fn show(browser: &str, port: u16, address: &str) {
     assert!(open.status().unwrap().success());
 }
 
+#[allow(dead_code)]
 fn sites(browser: &str, port: u16) {
     let address = format!("http://127.0.0.1:{port}/?key=secret");
     show(browser, port, &address);

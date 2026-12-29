@@ -67,3 +67,16 @@ pub(crate) fn press(el: &AXUIElement) {
     // SAFETY: an action that every button and tab has.
     let _ = unsafe { el.perform_action(&CFString::from_static_str("AXPress")) };
 }
+
+/// What it is in, from itself up: each with its role and its address.
+pub(crate) fn above(pid: i32, role: &str, word: &str) -> Vec<String> {
+    let mut at = find(pid, role, word);
+    let mut all = Vec::new();
+    while let Some(el) = at.filter(|_| all.len() < 40) {
+        let url = get(&el, "AXURL").and_then(|v| v.downcast::<objc2_core_foundation::CFURL>().ok());
+        let url = url.map_or(String::new(), |u| format!(" {}", u.string().to_string()));
+        all.push(format!("{}{url}", text(&el, "AXRole").unwrap_or_default()));
+        at = get(&el, "AXParent").and_then(|v| v.downcast::<AXUIElement>().ok());
+    }
+    all
+}
