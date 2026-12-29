@@ -167,9 +167,10 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         });
         form.hands.now().since(began)
     };
+    // Without a wait the second kind took at most 1.2 ms longer, with one at least 12.3 (runs 52423484986 and 52427658915).
     // They type a letter, in turns 100 ms before it and just before it. It is heard, and calls no app, so it holds up nothing.
     let (mut old, mut letters) = (Vec::new(), Vec::new());
-    for round in 0..18 {
+    for round in 0..30 {
         scene();
         click_in(shown(theirs));
         pass(&form, 1300);
@@ -211,7 +212,7 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         "heard already: {slow:?}, an old click: {old:?}"
     );
     assert!(
-        letters < old + Duration::from_millis(15),
+        letters < old + Duration::from_millis(7),
         "a letter just before: {letters:?}, and earlier: {old:?}"
     );
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
