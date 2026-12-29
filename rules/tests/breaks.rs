@@ -159,7 +159,7 @@ fn more_lines_in_one_part_than_allowed() {
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
-        tree.write("app/mac/more.rs", &"// a\n".repeat(250));
+        tree.write("app/mac/more.rs", &"// a\n".repeat(315));
         // Counted by itself, and not once more with the app.
         tree.write("app/mac/install.sh", &"# a\n".repeat(65));
         // Tests aren't counted.
@@ -181,7 +181,7 @@ fn more_lines_in_one_part_than_allowed() {
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
     says(&found, "66 shipped lines in app/mac/install.sh,");
-    one_more("mac-app", "app/mac/last.swift", "2251 shipped lines in crates/mac-app/ and app/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "2316 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]

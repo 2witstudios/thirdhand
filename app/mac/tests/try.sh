@@ -11,6 +11,8 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 is() { case $2 in *"$3"*) echo "ok  $1" ;; *) fail "$1: no \"$3\" in: $2" ;; esac; }
 version() { plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist"; }
 
+isnt() { case $2 in *"$3"*) fail "$1: \"$3\" in: $2" ;; *) echo "ok  $1" ;; esac; }
+
 # The certificate, and two apps signed with it.
 printf '[req]\ndistinguished_name=d\nx509_extensions=x\nprompt=no\n[d]\nCN=thirdhand test\n[x]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > "$w/c.cnf"
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$w/c.cnf" -keyout "$w/c.key" -out "$w/c.pem" 2> /dev/null
@@ -116,6 +118,41 @@ again; windows 0 "after the next start"
 (open $app; for _ in $(seq 60); do pgrep -x thirdhand | wc -l; sleep 0.02; done) | sort -rn | sed -n '1s/^ */processes at most while it is opened: /p'
 "$hand" quit > /dev/null
 
+echo "== being introduced to"
+# PurePoint's app sends this before its daemon connects. Whoever built these two has no team, so the answer is no, but one has to come,
+# also from a thirdhand that launchd has to start for it.
+cat > "$w/introduce.c" <<'C'
+#include <stdio.h>
+#include <xpc/xpc.h>
+int main(int n, char **args) {
+  xpc_connection_t to = xpc_connection_create_mach_service(args[n - 1], NULL, 0);
+  xpc_connection_set_event_handler(to, ^(xpc_object_t what) { (void)what; });
+  xpc_connection_resume(to);
+  xpc_object_t says = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_int64(says, "version", 1);
+  xpc_object_t said = xpc_connection_send_message_with_reply_sync(to, says);
+  if (xpc_get_type(said) != XPC_TYPE_DICTIONARY) return puts("no answer") < 0;
+  const char *why = xpc_dictionary_get_string(said, "why");
+  return printf("vouched %d: %s\n", xpc_dictionary_get_bool(said, "vouched"), why ? why : "") < 0;
+}
+C
+clang -fblocks -o "$w/introduce" "$w/introduce.c"
+refusal="vouched 0: this copy of Third Hand isn't signed by a team"
+is "one that doesn't run is started and answers" "$("$w/introduce" $id.introduce)" "$refusal"
+is "one that runs answers" "$("$w/introduce" $id.introduce)" "$refusal"
+"$hand" quit > /dev/null; is "and the next one" "$("$w/introduce" $id.introduce)" "$refusal"
+"$hand" quit > /dev/null
+# So an agent whose PurePoint introduces nobody, as an older one, still gets its question to the person: in our window, whatever the client
+# says of its chat, and whatever rules it sends.
+can='{"elicitation":{"form":{}},"extensions":{"dev.purepoint/person-only":{}}}'
+rules='{"agent":"a","name":"Notes","machine":"m","job":"j","kept":[],"layers":[{"who":"machine","name":"m","level":"full","rules":[]}]}'
+{ echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"look","arguments":{"app":"Calculator"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"PurePoint","version":"0.21.1"},"io.modelcontextprotocol/clientCapabilities":'"$can"',"dev.purepoint/caller":'"$rules"'}}}'
+  sleep 8; } | "$hand" mcp > "$w/older" & older=$!
+windows 1 "with the question of a client that nobody introduced"
+isnt "and its chat gets none" "$(cat "$w/older")" input_required
+wait $older || true; "$hand" quit > /dev/null
+isnt "nor later" "$(cat "$w/older")" input_required
+
 echo "== the stop key"
 is "before" "$("$hand" status)" ready
 osascript -e 'tell application "System Events" to key code 53 using {control down, option down}'; sleep 1
@@ -144,7 +181,6 @@ int main(void) {
 }
 C
 clang -framework Carbon -o "$w/alone" "$w/alone.c"
-isnt() { case $2 in *"$3"*) fail "$1: \"$3\" in: $2" ;; *) echo "ok  $1" ;; esac; }
 taken="Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents."
 isnt "nobody has taken it" "$("$hand" status)" Control-Option-Escape
 "$w/alone" & alone=$!

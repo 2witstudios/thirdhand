@@ -2,14 +2,17 @@
 
 An MCP server that lets any agent use this Mac's apps in the background, without moving your pointer. It reads windows as text through Accessibility and runs a list of steps per call, so a job takes few model turns.
 
-Early: macOS 14 or later, built from source with Xcode's command line tools. A Windows version is being written. Chrome's pages work on our test page and are untried on real sites. It can't yet send pictures of a window, upload files, scroll or drag, and the approval dialog's Allow button hasn't been tested by a person.
+**For the Mac, with macOS 15 or later.** There is no version for Windows yet. What it can't do and doesn't notice is in [known limits](docs/known-limits.md).
 
-    git clone https://github.com/2witstudios/thirdhand && cd thirdhand
-    ./build.sh
-    build/thirdhand.app/Contents/MacOS/thirdhand setup     # once: allow Accessibility
-    claude mcp add thirdhand -- "$PWD/build/thirdhand.app/Contents/MacOS/thirdhand" mcp
+    curl -fsSL https://github.com/2witstudios/thirdhand/releases/latest/download/install.sh | sh
 
-`build.sh` signs with a Developer ID certificate. Set `SIGN_IDENTITY` to another one of yours; with `SIGN_IDENTITY=-` it isn't tied to a signer, so macOS may ask for the permission again after each build.
+That looks first whether we signed the app and Apple checked it, and puts it into Applications. Its window then says what macOS needs you to allow, once. The last lines say how to give it to Claude Code:
+
+    claude mcp add thirdhand -- /Applications/thirdhand.app/Contents/MacOS/thirdhand mcp
+
+For the newest version later: `/Applications/thirdhand.app/Contents/MacOS/thirdhand update`
+
+To build the app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
 
 ## How it fits together
 

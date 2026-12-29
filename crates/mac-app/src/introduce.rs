@@ -4,7 +4,8 @@
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::{NonNull, null_mut};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use block2::{Block, RcBlock};
 use objc2_core_foundation::CFRetained;
@@ -47,7 +48,16 @@ fn is_a(object: Object, kind: *const Kind) -> bool {
 
 /// Who was introduced last, and why nobody was since. There is one daemon at a time, and another one takes its place.
 #[derive(Clone, Default)]
-pub struct Introduced(Arc<Mutex<(Option<Token>, Option<String>)>>);
+pub struct Introduced(Arc<(Mutex<State>, Condvar)>);
+
+#[derive(Default)]
+struct State {
+    last: Option<Token>,
+    /// Why nobody was since.
+    no: Option<String>,
+    /// Who was waited for last, and until when. Nobody is waited for twice.
+    waited: Option<(Token, Instant)>,
+}
 
 /// Why an introduction counts for nothing, and whether it was PurePoint's app that sent it, in whatever version.
 struct No {
@@ -59,26 +69,60 @@ impl Introduced {
     /// Whether this process is the one. A token is only ever that of one process that runs one program, so nobody
     /// else can come to have it.
     pub fn is(&self, token: &Token) -> bool {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).0.as_ref() == Some(token)
+        self.state().last.as_ref() == Some(token)
+    }
+
+    /// Waits until this process is introduced, `over`, or that long, if `may_be` says that it is such a daemon. After a
+    /// restart its first call can be here before its introduction. Whether it is the one then.
+    pub fn comes(
+        &self,
+        token: &Token,
+        may_be: impl FnOnce() -> bool,
+        over: &dyn Fn() -> bool,
+        wait: Duration,
+    ) -> bool {
+        let known = |s: &State| s.waited.filter(|(who, _)| who == token);
+        if known(&self.state()).is_none() && !may_be() {
+            return false;
+        }
+        let mut state = self.state();
+        // Several of its calls can come at once, and all wait for the same introduction.
+        let (_, end) = known(&state).unwrap_or((*token, Instant::now() + wait));
+        state.waited = Some((*token, end));
+        while state.last.as_ref() != Some(token) && Instant::now() < end && !over() {
+            // Nothing rings when it is over.
+            let left = end.saturating_duration_since(Instant::now()).min(Duration::from_millis(50));
+            state = self.0.1.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+        state.last.as_ref() == Some(token)
     }
 
     /// Why a daemon isn't the one, for a person to read.
     pub fn why(&self) -> String {
-        match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+        let state = self.state();
+        match (&state.last, &state.no) {
             (_, Some(why)) => format!("PurePoint's app introduced its daemon, and that was refused: {why}"),
             (Some(_), None) => "PurePoint's app introduced another daemon, not this one".to_owned(),
-            (None, None) => "PurePoint's app hasn't introduced its daemon yet".to_owned(),
+            // The daemon can have run before the app, which introduces only one that it started itself.
+            (None, None) => "PurePoint's app hasn't introduced its daemon yet. Opening PurePoint on the Mac may help. If it is open \
+                already, Settings › Computer use there says what to do"
+                .to_owned(),
         }
     }
 
     /// Keeps what became of an introduction. Any program can send one, and only PurePoint's app has a say in what is shown.
     fn keep(&self, judged: &Result<Token, No>) {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state();
         match judged {
-            Ok(token) => *kept = (Some(*token), None),
-            Err(no) if no.from_app => kept.1 = Some(no.why.clone()),
+            Ok(token) => (state.last, state.no) = (Some(*token), None),
+            Err(no) if no.from_app => state.no = Some(no.why.clone()),
             Err(_) => {}
         }
+        self.0.1.notify_all();
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -93,21 +137,23 @@ pub struct Wants {
 }
 
 /// Hears introductions at a mach service that launchd keeps for us, for as long as the process lives. `heard` is told
-/// what became of each, for the log.
+/// what became of each, for the log. Without `wants` nobody is vouched for, and each is answered with why: without an
+/// answer the app at the other end would wait.
 pub fn listen(
     service: &str,
-    wants: Wants,
-    heard: impl Fn(&Result<(), String>) + Send + Sync + 'static,
+    wants: Result<Wants, String>,
+    heard: impl Fn(&Result<Token, String>) + Send + Sync + 'static,
 ) -> Result<Introduced, String> {
     let name = CString::new(service).map_err(|e| e.to_string())?;
     let introduced = Introduced::default();
     let keep = introduced.clone();
     let hears = Arc::new(move |message: Object| {
-        let judged = judge(message, &wants);
+        let wants = wants.as_ref().map_err(|why| No { why: why.clone(), from_app: false });
+        let judged = wants.and_then(|wants| judge(message, wants));
         keep.keep(&judged);
-        let judged = judged.map(drop).map_err(|no| no.why);
+        let judged = judged.map_err(|no| no.why);
         heard(&judged);
-        judged
+        judged.map(drop)
     });
     // SAFETY: the name ends with a zero, and none is given for the queue.
     let listener = unsafe { xpc_connection_create_mach_service(name.as_ptr(), null_mut(), LISTENS) };
