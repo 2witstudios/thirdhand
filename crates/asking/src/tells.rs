@@ -13,7 +13,7 @@ pub(crate) enum Tells {
     Asks(Reply),
     /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
     Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
-    /// That the question with this ID is over without an answer, and what ended it: `time` or `stopped`.
+    /// That the question with this ID is over without an answer through the client, and what ended it: `time`, `stopped`, `locked` or `window`.
     Ended(String, &'static str),
 }
 

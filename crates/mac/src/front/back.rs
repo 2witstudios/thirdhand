@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use engine::hands::Moment;
 use engine::record::{Front, TOUCHED};
+use objc2_foundation::NSString;
 
 use super::*;
 use crate::called::Clicked;
@@ -42,6 +43,25 @@ fn chose(came: Moment, before: Hands, now: Hands) -> bool {
 /// The login window without a lock only says that the app in front has ended and no other came.
 fn macos_asks(system: Option<&str>, locked: bool) -> bool {
     locked || system.is_some_and(|name| name != SYSTEM[0])
+}
+
+/// Whether the person's own app has ended and nobody came, and their hands are still: Spotlight has their keys and isn't told as in front.
+fn nobody(front: Front, now: Moment, system: Option<&str>, still: Duration) -> bool {
+    let long = now.since(front.since).min(still) >= quirks::NOBODY_COMES;
+    front.app.is_none() && front.theirs.is_none() && long && system == Some(SYSTEM[0])
+}
+
+/// Then there is nobody to give the front back to, and none was lent until they clicked something (macOS 15, run 52488502846). So Finder is
+/// asked for once the engine wants to know whose the front is, and again if the request was passed over. macOS 26 does it by itself.
+pub(crate) fn somebody() {
+    let (at, system) = (clock::now(), *lock(&ASKING));
+    // One more would come late, over the app that is lent the front next.
+    let asked = lock(&EXPECTED).is_some_and(|(_, asked)| at.since(asked) < GAPS[2]);
+    if !asked && nobody(now(), at, system, touch::still()) && nobody_can_come(at + quirks::ASKS).is_none() {
+        let finder = NSString::from_str("com.apple.finder");
+        let finder = NSRunningApplication::runningApplicationsWithBundleIdentifier(&finder).firstObject();
+        finder.and_then(|app| u64::try_from(app.processIdentifier()).ok()).into_iter().for_each(ask);
+    }
 }
 
 /// The app that came is theirs from here on: it isn't taken back any more, and the next lending goes back to it.

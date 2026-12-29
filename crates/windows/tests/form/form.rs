@@ -2,17 +2,17 @@
 
 use std::io::Write;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::Ordering::SeqCst;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_F5, VK_F6};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::moves::{DIALOG, RAISE, SLOW, come_forward, dialog, raise, slow};
 use crate::own;
 
 const NAME: usize = 1;
@@ -35,7 +35,6 @@ const SHUT: usize = 17;
 const HOLLOW: usize = 18;
 
 static BOOK: OnceLock<String> = OnceLock::new();
-static SLOW: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn told(line: &str) {
     if let Some(book) = BOOK.get() {
@@ -172,6 +171,9 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             slow(h, false);
             come_forward(h);
         }
+        // It raises its window, as an app may at any time.
+        RAISE => raise(h),
+        DIALOG => dialog(h, w.0 == 1),
         // For one click it is slow: it comes forward only a while after they pressed the button.
         WM_APP => slow(h, true),
         WM_LBUTTONDOWN if SLOW.swap(false, SeqCst) => {
@@ -275,29 +277,6 @@ fn fill(window: HWND) {
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
     add(window, w!("Button"), "Rise", tab, RISE, 310);
-}
-
-/// Whether a click leaves this window where it is.
-fn slow(window: HWND, on: bool) {
-    SLOW.store(on, SeqCst);
-    // SAFETY: a window of ours, and a number.
-    unsafe {
-        let style = GetWindowLongPtrW(window, GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize);
-        SetWindowLongPtrW(window, GWL_EXSTYLE, style | if on { WS_EX_NOACTIVATE.0 as isize } else { 0 });
-    }
-}
-
-/// As the app a person is using.
-fn come_forward(window: HWND) {
-    // SAFETY: takes handles and numbers, and the threads are parted again.
-    unsafe {
-        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let joined = me != them && AttachThreadInput(me, them, true).as_bool();
-        let _ = SetForegroundWindow(window);
-        if joined {
-            let _ = AttachThreadInput(me, them, false);
-        }
-    }
 }
 
 /// A program the person has just started: a window and nothing else. It goes when it is closed.
