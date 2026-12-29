@@ -54,6 +54,10 @@ fn an_always_makes_a_rule_that_lets_the_next_call_through() {
     let second = answer(&mut c, &first, "always")["result"].clone();
     let (message, words, button) = asked(&second);
     has(message.as_str().unwrap(), "“Import…”");
+    has(
+        message.as_str().unwrap(),
+        ". A yes for this job is one to this button also with other things filled in.",
+    );
     assert_eq!(*words, json!(["once", "job", "always"]));
     assert_eq!((&button["what"], &button["control"]), (&json!("unclear"), &json!("Import…")));
     has(button["exactly"].as_str().unwrap(), "Newsletter");
@@ -275,12 +279,19 @@ fn the_window_says_how_long_a_yes_holds() {
     has(words, "at most 12 hours");
     has(&server::words(&asked[0], true), words);
     let mut question = asked[0].clone();
+    let asked_button =
+        asked.iter().find(|q| q.for_job.as_ref().is_some_and(|r| r.control.is_some())).unwrap();
     for until_closed in [true, false] {
         question.until_closed = until_closed;
         let (button, line) = server::longer(&question).unwrap();
         let [with, without] = [true, false].map(|has| server::words(&question, has));
-        assert_eq!(with, format!("{without}\n{line}"));
+        assert!(with.ends_with(line), "{with}");
         assert!(!without.contains(button) && !without.contains("12 hours"), "{without}");
+        // What it says of this button goes the same way.
+        question.for_job = asked_button.for_job.clone();
+        let [with, without] = [true, false].map(|has| server::words(&question, has));
+        assert!(with.contains("A yes ") && !without.contains("A yes "), "{with}\n\n{without}");
+        question.for_job = asked[0].for_job.clone();
     }
     assert_eq!(once, None);
 }
@@ -320,6 +331,22 @@ fn a_question_for_a_file_fits_a_chat_with_its_whole_path() {
     has(message, &format!("Give the website the file “{long}” on shop.example.org."));
     assert_eq!(*words, json!(["once", "always"]), "{message}");
     assert_eq!((&rule["what"], &rule["site"]), (&json!("upload"), &json!("shop.example.org")));
+}
+
+/// Our own window has no "always", so it doesn't say what one would be for.
+#[test]
+fn our_own_window_says_nothing_of_always() {
+    let (desk, _) = opens("C:\\made-up\\taxes.pdf");
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let step = json!([{"do": "click", "target": "Open"}]);
+    desk.client().act("Google Chrome", step);
+    let asked = desk.person.asked.lock().unwrap();
+    let question = asked.iter().find(|q| q.what.contains("taxes.pdf")).unwrap();
+    has(&question.told(true, true), "“Always” is for all files right in that folder, on this website");
+    for words in [true, false].map(|has| server::words(question, has)) {
+        has(&words, "ive the website the file “C:\\made-up\\taxes.pdf” on shop.example.org");
+        assert!(!words.contains("“Always”"), "{words}");
+    }
 }
 
 /// For a path of any length: first the words that it hands a file to a website go, which the question says already, then

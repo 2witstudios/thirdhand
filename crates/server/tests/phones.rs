@@ -104,12 +104,18 @@ fn both_show_the_same_and_a_phones_yes_is_done() {
     until("it stands in the window", || here.open.load(SeqCst) == 1);
     let shown = here.shown.lock().unwrap()[0].clone();
     assert_eq!(shown.lines().collect::<Vec<_>>(), words);
-    assert!(!shown.contains("Allow until") && !shown.contains("12 hours"), "{shown}");
+    assert!(
+        ["Allow until", "12 hours", "A yes until", "A yes for this job"].iter().all(|w| !shown.contains(w)),
+        "{shown}"
+    );
     let sent = asked.back(&mut c, steps, asked.yes());
     let (ok, text) = read(&c.answer(sent));
     assert!(ok && desk.record() == ["import"], "{text}");
     assert_eq!(here.open.load(SeqCst), 0);
-    assert!(server::longer(&desk.person.asked.lock().unwrap()[0]).is_some());
+    let question = desk.person.asked.lock().unwrap()[0].clone();
+    assert!(
+        server::longer(&question).is_some() && question.told(true, true).contains("A yes until it closes")
+    );
 }
 
 #[test]
