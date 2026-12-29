@@ -96,7 +96,10 @@ impl Draft {
             .filter(|c| Some(c.id) != subject && along(c).is_some())
             .filter(|c| files.is_none_or(|w| w.chosen(c, view)))
             // Where it is, is told by the website already.
-            .filter(|c| !(app.kind == Kind::Browser && c.role.writes() && here(c)))
+            .filter(|c| {
+                !(app.kind == Kind::Browser
+                    && (c.role.writes() && here(c) || c.role == Role::Tab && !c.in_page()))
+            })
             .collect();
         let itself = on.iter().copied().filter(|c| !keys || !c.role.writes());
         for c in itself.chain(along_it.iter().copied()).filter(|c| !c.secure && !found.sale) {

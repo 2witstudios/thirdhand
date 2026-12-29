@@ -385,6 +385,7 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
+browser-tab-told@drafts ~ draft.rs ~ c.role == Role::Tab && !c.in_page() ~ false
 file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
 file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
 file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false
