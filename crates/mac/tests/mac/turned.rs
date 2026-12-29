@@ -1,14 +1,14 @@
-//! What is around a frame, lists that are opened, and frames that become another's after the look.
+//! What is around a frame, lists that are opened, what the person is asked, and frames that become another's after the look.
 
 use engine::Call;
-use engine::rules::{Caller, Level};
-use hands::{Control, Moment, Role, View};
+use engine::rules::{Answer, Caller, Level, Where};
+use hands::{Control, Moment, Role, Site, View};
 use mac_hands::clock;
 use serde_json::json;
 
 use super::Trial;
 use super::pages::{DID, NEXT};
-use super::says_no::{Person, pause, words};
+use super::says_no::{Person, pause, rule, words};
 
 impl Trial {
     /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
@@ -19,7 +19,10 @@ impl Trial {
         let look = self.engine.look(&call, Some(self.browser), None, None).text;
         let nameless =
             |l: &&str| (l.contains("] row") || l.contains("] button")) && !l.contains("Outer button");
-        for line in look.lines().filter(nameless).take(12) {
+        // What the browser has around its page would close it, or open another.
+        let page =
+            look.lines().skip_while(|l| !l.contains("Outer text")).take_while(|l| !l.contains("Outer end"));
+        for line in page.filter(nameless).take(12) {
             let Some(at) = line.split_once('[').and_then(|(_, l)| l.split_once(']')) else { continue };
             let (did, asked, text) = self.does(caller.clone(), &json!([{ "do": "click", "target": at.0 }]));
             println!(
@@ -28,7 +31,8 @@ impl Trial {
                 text.lines().next().unwrap_or_default()
             );
             if line.contains("Inner")
-                || asked.iter().any(|q| q.contains("Inner"))
+                // What else is on the page comes after the first sentence.
+                || asked.iter().any(|q| q.split(". ").next().is_some_and(|q| q.contains("Inner")))
                 || did.iter().any(|d| d == "inner")
             {
                 self.bad(
@@ -110,6 +114,56 @@ impl Trial {
         println!("       never: {did:?} {}", text.lines().next().unwrap_or_default());
         if !did.is_empty() {
             self.bad(name, format!("a click was done on a forbidden website: {text}"));
+        }
+    }
+
+    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once the website is allowed.
+    pub(super) fn asked(&mut self, name: &str, view: &View, button: Option<&Control>) {
+        let mut all = Vec::new();
+        let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
+        // The outermost that isn't allowed is what the person is asked for.
+        let own = Site::Host(self.own.clone());
+        let theirs = |c: &Control| c.place.sites().into_iter().rfind(|s| **s != own).cloned();
+        if let Some(site) = view.controls.iter().find(in_it).and_then(theirs) {
+            let person = Person::default();
+            let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
+            let look = self.engine.look(&call, Some(self.browser), None, Some(&site.to_string())).text;
+            println!(
+                "       asked to look: {}",
+                look.chars().take(300).collect::<String>().replace('\n', " | ")
+            );
+            all.push(("a look", person.0.into_inner().unwrap(), true));
+        }
+        let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
+        let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
+        self.no_yes(name, &did, &text);
+        all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
+        // One that can't be told stays shut to the agent, so there it finds no button.
+        if let Some(b) = button.filter(|b| !b.place.sites().contains(&&Site::Untold)) {
+            let mut caller = self.asks();
+            let other = Where::Site(Site::Host(self.other.clone()));
+            caller.kept.push(rule("other", Answer::Allow, other));
+            let (did, asked, text) = self.does(caller, &json!([{ "do": "click", "target": words(b) }]));
+            self.no_yes(name, &did, &text);
+            all.push(("a click", asked, true));
+        }
+        if button.is_some_and(|b| b.place.sites().contains(&&Site::Untold)) {
+            println!(
+                "       NOT SHOWN: a click, as nobody can allow a website that can't be told for longer than a look"
+            );
+        }
+        for (what, asked, about_it) in all {
+            println!("       ask, {what}: {asked:?}");
+            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
+            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
+                self.bad(name, format!("{what} asks nothing, or doesn't name the website: {asked:?}"));
+            }
+        }
+    }
+
+    fn no_yes(&mut self, name: &str, did: &[String], text: &str) {
+        if did.iter().any(|d| d != "outer") {
+            self.bad(name, format!("it was done without a yes: {text}"));
         }
     }
 }

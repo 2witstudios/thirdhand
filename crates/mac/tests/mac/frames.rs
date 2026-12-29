@@ -5,9 +5,7 @@
 
 mod cases;
 mod pages;
-mod papers;
 mod says_no;
-mod started;
 mod turned;
 
 use std::process::Command;
@@ -71,6 +69,8 @@ impl Trial {
 
     fn all(mut self) -> Vec<String> {
         self.show("plain");
+        // A browser takes up to 10 s after its start until its first page is told.
+        self.until(20_000, |v| !v.loading && v.controls.iter().any(|c| c.words().contains("Case plain.")));
         // Those named here, or all of them.
         let only = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
         let wanted = |name: &str| only.is_empty() || only.split(',').any(|o| name.starts_with(o));
@@ -82,43 +82,10 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
-        if wanted("pdf") {
-            self.papers();
-        }
-        if wanted("starts") && self.browser == "Safari" {
-            self.starts();
-        }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
         self.wrong
-    }
-
-    /// Papers by themselves, and pages that show one and nothing else.
-    fn papers(&mut self) {
-        for (what, path) in [
-            ("a paper", "i/paper"),
-            ("a paper called otherwise", "i/paper-too"),
-            ("a page with nothing but one", "p/pdf-alone"),
-            ("a page with nothing but another's", "p/pdf-alone-other"),
-            ("a paper in a frame", "p/pdf-frame"),
-            ("a paper as an object", "p/pdf-object"),
-        ] {
-            println!("\n       ## {}, paper: {what}", self.browser);
-            self.open(&format!("http://{}/{path}", self.own));
-            pause(3500);
-            let Some(app) = self.mac.find(self.browser) else { continue };
-            match self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
-                Ok(v) => {
-                    println!("       loading {}", v.loading);
-                    for c in v.controls.iter().filter(|c| c.in_page()).take(30) {
-                        println!("       {:?}  {}", c.place.told().unwrap_or_default(), c.line());
-                    }
-                }
-                Err(e) => println!("       {e:?}"),
-            }
-            papers::print(i32::try_from(app.run).unwrap());
-        }
     }
 
     /// Whose page this is: those that are written in stand on the forbidden website by themselves.
@@ -128,11 +95,7 @@ impl Trial {
 
     /// Opens this address in it. Chrome gets a profile of its own.
     fn show(&self, name: &str) {
-        self.open(&self.address(name));
-    }
-
-    fn open(&self, address: &str) {
-        let mut open = Command::new("open");
+        let (address, mut open) = (self.address(name), Command::new("open"));
         open.args(["-a", self.browser]);
         if self.browser == "Safari" {
             open.arg(address);
@@ -169,7 +132,11 @@ impl Trial {
     /// Goes to this page and waits for it, and for what is in its frame.
     fn go(&mut self, name: &str) -> Option<(App, View)> {
         let title = format!("Case {name}.");
-        let here = move |v: &View| !v.loading && v.controls.iter().any(|c| c.words().contains(&title));
+        // Chrome says of a page with a paper in it that it is loading, and never stops (docs/known-limits.md).
+        let never_done = name.starts_with("pdf") && self.browser != "Safari";
+        let here = move |v: &View| {
+            (never_done || !v.loading) && v.controls.iter().any(|c| c.words().contains(&title))
+        };
         *NEXT.lock().unwrap() = Some(self.address(name));
         if self.until(4000, &here).is_none() {
             NEXT.lock().unwrap().take();
@@ -290,6 +257,19 @@ impl Trial {
         if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
         }
+        // Else a page that is taken for the browser's own window would go unseen: what stands there isn't told anyway.
+        let as_theirs = |c: &Control| {
+            let said = words(c);
+            let exactly = !name.starts_with("top-") || c.place.told() == Some(format!("on {}", self.other));
+            said.contains("Inner")
+                && !said.contains("title")
+                && c.in_page()
+                && self.hides(&c.place)
+                && exactly
+        };
+        if want == Want::Other && !view.controls.iter().any(as_theirs) {
+            self.bad(name, "nothing is told as the other website's".into());
+        }
         if name == "busy" {
             for _ in 0..40 {
                 let odd = self
@@ -348,24 +328,7 @@ impl Trial {
                 self.bad(name, format!("{step} was done on a forbidden website: {text}"));
             }
         }
-        // Whose website the person is told it is.
-        let mut steps = vec![json!([{ "do": "press", "target": "x" }])];
-        steps.extend(button.map(|b| json!([{ "do": "click", "target": words(b) }])));
-        for step in steps {
-            let (did, asked, text) = self.does(self.asks(), &step);
-            println!(
-                "       ask, {step}: {did:?} asked {asked:?} {}",
-                text.lines().next().unwrap_or_default()
-            );
-            if did.iter().any(|d| d != "outer") {
-                self.bad(name, format!("{step} was done without a yes: {text}"));
-            }
-            let about_it = step[0]["do"] == "click" || cursor.is_some_and(|c| words(c).contains("Inner"));
-            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
-            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
-                self.bad(name, format!("no question, or one that doesn't name the website: {asked:?}"));
-            }
-        }
+        self.asked(name, view, button);
         if name.starts_with("cell") || name.starts_with("grid") || name.starts_with("in-button") {
             self.around(name);
         }
