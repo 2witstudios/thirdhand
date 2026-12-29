@@ -144,7 +144,7 @@ pub(crate) fn verb(word: &str) -> bool {
 }
 
 /// Whether the first word is a verb that does something, whatever follows it.
-fn begins(words: &str) -> bool {
+pub(crate) fn begins(words: &str) -> bool {
     let words = bare(words);
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
     let thing = |rest: &str| without_spaces(rest) && THINGS.is(rest);

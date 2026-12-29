@@ -4,13 +4,16 @@
 
 mod common;
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use common::Desk;
+use common::{Desk, odd::Odd};
+use engine::guard::Permit;
 use engine::rules::{Caller, Level};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Action, Id, Kind, Role};
+use engine::{Engine, Limits};
+use hands::fake::{Does, Fake, FakeApp, Manner, Twist, Widget, w};
+use hands::{Action, Answer, Hands, Id, Kind, Moment, Role, Trouble};
 
 const MAY: &str = "Its list of options may still be open.";
 
@@ -31,6 +34,23 @@ fn slow() -> Desk {
     let desk = plans(&["Free", "Team"]);
     desk.fake.world().apps[0].widgets[1].empty = true;
     desk
+}
+
+/// The same desktop, where what is done goes this way.
+fn through(
+    desk: Desk,
+    act: impl Fn(&Fake, Permit, Moment) -> Result<Answer, Trouble> + Send + Sync + 'static,
+) -> Desk {
+    let hands = Odd { act: Box::new(act), ..Odd::new(&desk.fake) };
+    Desk { engine: Engine::new(Arc::new(hands), Limits::default()), ..desk }
+}
+
+/// It says of what it opens only that it was asked without a mistake.
+fn only_asked(desk: Desk) -> Desk {
+    through(desk, |fake, permit, until| {
+        let unfolds = matches!(permit.action(), Action::Unfold(_));
+        fake.act(permit, until).map(|answer| if unfolds { Answer::Shown } else { answer })
+    })
 }
 
 fn folds(desk: &Desk) -> Vec<Id> {
@@ -135,6 +155,89 @@ fn a_list_that_loads_is_closed_once_the_app_answers_again() {
         closed += usize::from(!open);
     }
     assert!(closed > 170, "{closed}");
+}
+
+/// The app opens it only after the next step had it closed. It is closed again, or the receipt says that it may be open.
+#[test]
+fn a_list_that_opens_after_it_was_closed_is_not_taken_for_closed() {
+    let steps = [("click", "Plan", ""), ("click", "Go", "")];
+    let mut told = 0;
+    for (manner, asked) in
+        [(Manner::Handled, false), (Manner::Promised, false), (Manner::Quiet, false), (Manner::Quiet, true)]
+    {
+        let as_told = |desk| if asked { only_asked(desk) } else { desk };
+        for late in (1..60).map(|n| n * 100) {
+            let desk = as_told(slow());
+            {
+                let mut world = desk.fake.world();
+                world.apps[0].manner = manner;
+                world.twists.insert(1, Twist::Delay(late));
+                // Closing what isn't open yet does nothing, and once it is open it loads.
+                (late > 1_200).then(|| world.twists.insert(2, Twist::Drop));
+            }
+            let text = desk.does(&steps).text;
+            desk.fake.pass(Duration::from_secs(8));
+            let open = desk.fake.world().apps[0].widgets[1].open;
+            assert!(!open || text.contains("Its list of options"), "{manner:?} {late}: {text}");
+            // The call goes on for about two seconds.
+            assert!(!open || late > 1_900, "{manner:?} {late}: {text}");
+            told += usize::from(open);
+        }
+        // One whose options were seen is known to be open, and closed once it is closed.
+        let desk = as_told(plans(&["Free", "Team"]));
+        desk.fake.world().apps[0].manner = manner;
+        let text = desk.does(&steps).text;
+        assert!(folds(&desk).len() == 1 && !text.contains("list of options"), "{manner:?}: {text}");
+    }
+    assert!(told > 0);
+}
+
+/// The app gives no answer just as it is asked to open the list, or to close it, and opens it after that.
+#[test]
+fn a_list_that_opens_after_a_call_that_hung_is_not_taken_for_closed() {
+    for opening in [true, false] {
+        let mut told = 0;
+        for late in (1..90).map(|n| n * 100) {
+            let desk = slow();
+            // It is asked twice to open it, unless the first gave no answer.
+            let times = if opening { 1 } else { 2 };
+            (1..=times).for_each(|n| drop(desk.fake.world().twists.insert(n, Twist::Delay(late))));
+            let asked = AtomicUsize::new(0);
+            let desk = through(desk, move |fake, permit, until| {
+                let hangs = match permit.action() {
+                    Action::Unfold(_) => opening,
+                    Action::Fold(_) => !opening && asked.fetch_add(1, Ordering::SeqCst) == 0,
+                    _ => false,
+                };
+                // It has heard that it is to open it, and not that it is to close it.
+                let done = if hangs && !opening { None } else { Some(fake.act(permit, until)) };
+                done.filter(|_| !hangs).unwrap_or(Err(Trouble::Hung))
+            });
+            let text = desk.does(&[("choose", "Plan", "Gold")]).text;
+            desk.fake.pass(Duration::from_secs(12));
+            let open = desk.fake.world().apps[0].widgets[1].open;
+            assert!(!open || text.contains("Its list of options"), "{opening} {late}: {text}");
+            told += usize::from(open);
+        }
+        assert!(told > 0, "{opening}");
+    }
+}
+
+/// Its window closes, or the page goes elsewhere: with its control the list is gone.
+#[test]
+fn a_list_whose_control_is_gone_is_not_told() {
+    for goes in [false, true] {
+        let desk = slow();
+        {
+            let mut world = desk.fake.world();
+            world.twists.insert(1, Twist::Drop);
+            world.apps[0].manner = Manner::Quiet;
+            let hides = if goes { vec![Does::Show(2, false)] } else { Vec::new() };
+            world.apps[0].widgets[3].does = hides;
+        }
+        let text = desk.does(&[("click", "Plan", ""), ("click", "Go", "")]).text;
+        assert_eq!(text.contains(MAY), !goes, "{text}");
+    }
 }
 
 /// The click opens a page's own menu, or a panel with a search field: they are there for the next step, and in the answer.
