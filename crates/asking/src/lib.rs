@@ -74,10 +74,18 @@ pub trait Program: Sync {
         "it can't tell that this client speaks for you".to_owned()
     }
 
+    /// What answers this method, which isn't one of the protocol's, on a thread of its own. Nothing if there is none.
+    fn own(&self, _method: &str) -> Option<Own<'_>> {
+        None
+    }
+
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
     fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_, Self::Caller>) -> Done;
 }
+
+/// Answers one of the program's own methods, given its `params` and a way to know that the client is gone.
+pub type Own<'a> = Box<dyn FnOnce(&Value, &dyn Fn() -> bool) -> Value + Send + 'a>;
 
 /// The answer to a tool.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]

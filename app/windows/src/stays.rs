@@ -5,16 +5,19 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
-use windows_hands::question::{Pressed, confirm};
+use windows_hands::question::{Pressed, ask as put, confirm};
 use windows_hands::{Windows, person, pipe, signed};
 
 type Said = Result<String, String>;
+
+/// How long something is told, unless the person has read it before. Questions wait behind it.
+const TOLD: Duration = Duration::from_secs(30);
 
 /// The question window. With `refuse_all` nobody is asked, and the answer is no.
 struct Screen {
@@ -45,6 +48,10 @@ impl Crypto for Screen {
         signed::hash(of)
     }
 
+    fn is_point(&self, key: &[u8; 65]) -> bool {
+        signed::is_point(key)
+    }
+
     fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
         signed::signed(key, hash, signature)
     }
@@ -66,9 +73,37 @@ impl Signs for Screen {
         match confirm(&server::heading(question), words, over) {
             Pressed::Allow => guard::Said::Once,
             Pressed::Dont => guard::Said::No,
-            Pressed::Nothing => guard::Said::Nothing,
             Pressed::Unseen => guard::Said::Nobody,
+            _ => guard::Said::Nothing,
         }
+    }
+
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>> {
+        let words = format!(
+            "Press what stands on your phone as group {n} of 4. It calls itself “{name}”.\nOnce it is connected, \
+             it can say yes for you: agents then do what it allows on this PC."
+        );
+        let [a, b, c] = three.each_ref().map(String::as_str);
+        let all = [(a, 0), (b, 1), (c, 2)].map(|(group, at)| (group, Pressed::Choice(at)));
+        let buttons = [&all[..], &[("None of these", Pressed::Dont)]].concat();
+        match put("Is this your phone’s code?", &words, &buttons, over) {
+            Pressed::Choice(at) => Some(Some(at)),
+            Pressed::Dont => Some(None),
+            _ => None,
+        }
+    }
+
+    fn tell(&self, words: &str) {
+        let (words, end) = (words.to_owned(), Instant::now() + TOLD);
+        std::thread::spawn(move || {
+            put("The phone wasn’t connected", &words, &[("OK", Pressed::Dont)], &|| Instant::now() >= end)
+        });
     }
 }
 
