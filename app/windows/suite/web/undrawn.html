@@ -4,7 +4,7 @@
 // once it is seen again, as a big site's is. ?lines=1200: that many lines below. ?deep=30: a frame so many boxes down. ?moves=1: something in it always moves.
 // "go ADDRESS": it follows a link there. "5 500 now": it is busy right after it has changed, though nobody hid it; "paints": once that is painted. Then it says "free". "tick": it says what its clock is.
 // "keep 500 ADDRESS": the same link, and once it comes back from where the browser kept it, it becomes another and is busy. "back": it goes back.
-// "ahead ADDRESS": the browser makes that page ready ahead. ?ahead=500: one that becomes another and is busy once it is really shown.
+// "ahead ADDRESS": the browser makes that page ready ahead. "atonce ADDRESS 30": and it follows a link there 30 ms later. ?ahead=500: one that becomes another and is busy once it is really shown.
 // `t` is the page's own clock, and "painted" is said two frames after a change.
 const asks = new URLSearchParams(location.search), lines = +asks.get("lines"); let label = 0, slow = 0, kept = 0; const me = Math.random();
 for (let i = 0; i < lines; i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
@@ -23,6 +23,7 @@ async function go() {
     if (word == "tick") { say("tick"); continue; }
     if (word == "back") { history.back(); return; }
     if (word == "ahead") { document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prerender: [{ urls: [more], eagerness: "immediate" }] }) })); say("asked"); continue; }
+    if (word == "atonce") { document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prerender: [{ urls: [more], eagerness: "immediate" }] }) })); setTimeout(() => location.href = more, +where); return; }
     if (word == "keep") { kept = +more; location.href = where; return; }
     if (word == "go") { location.href = more; return; }
     const works = () => { busy(+more); say("free", +word); }; slow = where ? 0 : +more || 0; becomes(+word, where == "paints" ? works : undefined); say("changed"); if (where == "now") works();

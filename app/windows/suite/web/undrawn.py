@@ -5,7 +5,7 @@ The page writes down each press, and what the button was by then: there may be n
 
 First its window comes back from being minimised, and the agent's call begins 0 to 50 ms after the browser shows the page again. Then it is covered, as pages are
 all day, and changed, and thirdhand itself brings it back and is to do a step at once. Then the display goes off."""
-import collections, ctypes, json, multiprocessing, os, pathlib, random, re, statistics, subprocess, sys, threading, time, traceback
+import collections, ctypes, json, multiprocessing, os, pathlib, random, re, statistics, subprocess, sys, threading, time, traceback, winreg
 from ctypes import wintypes as t
 import web; from web import Web, here
 import mcp
@@ -68,7 +68,7 @@ def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 class Test:
     def __init__(self, browser, page):
         exe = {} if browser == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
-        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows = 0, 0, str(self.w.pid), 1
+        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows, self.busy = 0, 0, str(self.w.pid), 1, "busy" in sys.argv
         self.h = next(h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(self.h), None, 60, 60, 900, 560, 0x14)
     def since(self, what, at): return [s for _, s in self.w.posts[at:] if s["what"] == what]
     def changes(self):
@@ -176,6 +176,27 @@ class Test:
             print(f"   {name} {k}: {what}, {after} ms after its window was shown; looks, in ms from then: {' '.join(f'{(b - shown[-1]) * 1000:.0f}..{(e - shown[-1]) * 1000:.0f}:{n}' for b, e, n in looks[-6:])}; windows: {' '.join(f'{e}:{w:x}@{(when - shown[-1]) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
             if what != "in time" or k < 2: print("".join(f"      | {l}\n" for l in said_since(said)[-40:]), end="", flush=True)
         print(f"THROUGH {name}: {dict(got)} of {many}; told at the soonest {min(soon or [0])} ms after its window was shown", flush=True); return got
+    def at_once(self, name, slow, waits, young=0, most=60):
+        """A page that is made ready ahead, and a link to it so many ms later. Its window can be as new as that of any link then, and yet the page was hidden. It becomes another as it is shown.
+        `young`: go on until so many windows were made less than 50 ms before the last one went, or it was tried `most` times."""
+        got, home, k, ages = collections.defaultdict(collections.Counter), self.w.url + self.page, 0, []
+        while k < len(waits) or sum(a < 50 for a in ages) < young and k < most:
+            wait = waits[k % len(waits)]; at = len(self.w.posts); self.w.goes.put(f"go {home}")
+            if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
+            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}".replace(" ", ""); at = len(self.w.posts); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
+            until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
+            if not self.since("ahead", at): got["any age"]["it wasn't ready when it was shown"] += 1; continue
+            began = time.perf_counter()
+            if k % 2: out, how = self.c.look(self.app)[1], "look"; number = self.number(out); what = "true" if number == 41 else "OLD" if number == 40 else "not told"
+            else: _, out, _ = self.c.act(self.app, ("click", "Option 40")); how = "step"; until(lambda: self.since("pressed", at), slow / 1000 + .3); what = "WRONG PRESS" if self.since("pressed", at) else nothing(name, out)
+            took = round((time.perf_counter() - began) * 1000); until(lambda: self.since("painted", at), 5); self.n = 41
+            shown = [(w, when) for e, w, when in WINDOWS if e == "shown"]; hidden = [when for e, _, when in WINDOWS if e == "hidden"]; made = {w: when for e, w, when in WINDOWS if e == "made"}
+            age = round((hidden[0] - made[shown[-1][0]]) * 1000) if shown and hidden and shown[-1][0] in made else None; ages += [age] if age is not None else []
+            row = "age not known" if age is None else "under 50 ms" if age < 50 else "older"; got[row][what] += 1; got[row]["taken over"] += how == "look" and took < 2500 and what in ("true", "OLD")
+            print(f"   {name}, busy {slow} ms, link after {wait} ms: its window was made {age} ms before the last one went; {how}: {what} after {took} ms", flush=True)
+            if what == "not told": print(f"      {out[-500:]!r}", flush=True)
+        for row, all_ in got.items(): print(f"SUM {name}, busy {slow} ms, {row}: {wrong_of(all_)} wrong; {dict(all_)}", flush=True)
+        return got
     def moves_on(self, name, many, slow, ahead=False):
         """Back to a page that the browser kept, or on to one it made ready ahead. Both were hidden, and come in the same tab just as another goes.
         Such a page becomes another as it is shown, and then its script is busy. Only rounds count in which the page says it was so."""
@@ -247,8 +268,8 @@ class Test:
         for _ in range(15): time.sleep(.05); looks.append(self.c.look(self.app)[2]); steps.append(self.c.act(self.app, ("click", f"Option {self.n}"))[2])
         print(f"PRICE {name}: a look {statistics.median(looks)} ms (longest {max(looks)}), a step {statistics.median(steps)} ms (longest {max(steps)})", flush=True)
     def link(self, rounds, row, sites, most):
-        """Links in the same tab, one after the other. Each page has to be told within so many ms. To another site another program draws the page, in another window: that one waits
-        its 3 s, a known limit. Within the site nobody waits. Run 52475696710: after the first or second link to another site the page wasn't told any more at all, as it named the last page's window."""
+        """Links in the same tab, one after the other. Each page has to be told within so many ms. Each has a window of its own, made just before the last one's
+        goes, so it needn't wait its 3 s, but on a busy computer: with nothing else going on at most 1 of 10 does. Run 52475696710: after the first or second link to another site the page wasn't told any more at all, as it named the last page's window."""
         took, turned, WAIT = [], 0, 2500
         for k in range(rounds):
             if not self.known():
@@ -262,9 +283,10 @@ class Test:
             if not fine or ms > most: bad(f"{row}, link {k}: told {fine}, after {ms} ms, and {most} is the most: {'' if fine else seen[-300:]!r}"); fine or self.tells()
             self.changes()
         print(f"LINKS {row}: {len(took)} of {rounds}; a look right after one takes {statistics.median(took or [0])} ms (longest {max(took or [0])}), {sum(ms > WAIT for ms in took)} waited as for a page that came back; the browser made a new window {turned} times", flush=True)
+        if not self.busy and sum(ms > WAIT for ms in took) > rounds / 10: bad(f"{row}: {sum(ms > WAIT for ms in took)} of {rounds} waited, though the page is new")
     def links(self, many=10, how=""):
         """The person's most ordinary step. Without the rows to another site the page could stay away for good and all else be green."""
-        one, other = "127.0.0.1", "localhost"; self.link(many, "to another site" + how, (other, one), 5000); self.link(many, "within the site" + how, (one, one), 2500)
+        one, other = "127.0.0.1", "localhost"; self.link(many, "to another site" + how, (other, one), 5000); self.link(many, "within the site" + how, (one, one), 5000)
     def two_windows(self):
         """The same with a second window of the browser open on the same address: each page has a window of its own, and both are told."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
@@ -306,6 +328,31 @@ class Test:
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
             ok, said, _ = self.c.act(self.app, ("click", f"Option {self.n}")); until(lambda: self.since("pressed", at), 1)
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
+    def saver(self, rounds):
+        """Behind a screen saver without a password steps go on. The page is told as it is now, or not at all."""
+        runs = lambda: (b := ctypes.c_int(), u.SystemParametersInfoW(0x72, 0, ctypes.byref(b), 0))[0].value != 0
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as key:
+            for name, v in {"SCRNSAVE.EXE": r"C:\Windows\System32\scrnsave.scr", "ScreenSaveActive": "1", "ScreenSaverIsSecure": "0", "ScreenSaveTimeOut": "600"}.items(): winreg.SetValueEx(key, name, 0, winreg.REG_SZ, v)
+        for a, v in ((0x11, 1), (0x0F, 600), (0x77, 0)): u.SystemParametersInfoW(a, v, None, 2)
+        def moves():
+            u.OpenInputDesktop.restype = H; u.SetThreadDesktop(H(u.OpenInputDesktop(0, False, 0x1FF)))
+            for n in range(8): u.mouse_event(1, 30 if n % 2 else -30, 20, 0, 0); time.sleep(.05)
+        got = collections.Counter()
+        try:
+            for k in range(rounds):
+                if not self.known(): bad(f"saver {k}: the page wasn't told though it is drawn")
+                u.PostMessageW(H(u.GetForegroundWindow() or u.GetDesktopWindow()), 0x112, H(0xF140), None)
+                if not until(runs, 10): print(f"SAVER {k}: it didn't come", flush=True); continue
+                time.sleep(.5 + 4 * (k % 2)); came = self.changes(); at = len(self.w.posts); out = self.c.look(self.app)[1]; number = self.number(out); _, said, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .3)
+                what = "WRONG PRESS" if self.since("pressed", at) else "true" if number == self.n else "OLD" if number is not None else "not told"; held = runs(); got[what if held and came else "doesn't count"] += 1
+                print(f"SAVER {k}: still there {held}, the page changed {came}, its window shown {drawn(self.h)}; {what}; the old button: {' '.join(said.split())[:200]}", flush=True)
+                m = threading.Thread(target=moves); m.start(); m.join()
+                if not until(lambda: not runs(), 3): subprocess.run(["taskkill", "/f", "/im", "scrnsave.scr"], capture_output=True); until(lambda: not runs(), 5)
+                at = len(self.w.posts); back = self.known(); self.c.act(self.app, ("click", f"Option {self.n}"))
+                if not back or not until(lambda: self.since("pressed", at), 1): bad(f"saver {k}, after it: told {back}")
+        finally: u.SystemParametersInfoW(0x11, 0, None, 2)
+        print(f"SUM behind a screen saver: {wrong_of(got)} wrong; {dict(got)}", flush=True)
+        if wrong_of(got) or got["true"] + got["not told"] < rounds * 3 / 4: bad(f"saver: {dict(got)}")
     def in_sight(self, rounds):
         """A page in sight is told as it is, and pressed. Without this row a program that refuses every page would have no old look and no wrong press."""
         got = collections.Counter(); framed = "deep=" in self.page
@@ -364,6 +411,18 @@ if __name__ == "__main__":
             """A row that breaks off is red, and the next ones run all the same."""
             try: return does()
             except Exception as e: traceback.print_exc(); bad(f"{name} broke off: {e!r}"); test.c = mcp.start(full=True); return collections.Counter(), 0
+        if "atonce" in sys.argv:
+            threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); name = "made ready and opened at once"; all_ = []
+            all_ += [row(name, lambda: test.at_once(name, 500, (10, 30, 10, 30, 50, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (10, 30, 50, 100, 500) * 2)) for slow in (0, 2000)]; all_ = [a for a in all_ if isinstance(a, dict)]
+            of = lambda row, what: sum(a[row][what] for a in all_ if row in a); under = sum(of("under 50 ms", w) for w in ("true", "OLD", "WRONG PRESS", "nothing pressed")); wrong = sum(wrong_of(c) for a in all_ for c in a.values())
+            print(f"AT ONCE: {wrong} wrong; {under} under 50 ms, {of('under 50 ms', 'taken over')} looks of them without the wait; older: {of('older', 'taken over')}", flush=True)
+            if wrong: bad(f"{name}: {wrong} wrong")
+            if under < 20: bad(f"{name}: only {under} under 50 ms, so it says nothing of those")
+            if "TRIAL_MADE" in sys.argv:
+                # Any age is new enough. The row has to notice it.
+                os.environ["TRIAL_MADE"] = "1"; test.c = mcp.start(full=True); got = row("TRIAL_MADE", lambda: test.at_once("TRIAL_MADE", 2000, (100, 500) * 5)); del os.environ["TRIAL_MADE"]; test.c = mcp.start(full=True); seen = sum(wrong_of(c) for c in got.values()) if isinstance(got, dict) else 0
+                print("TRIAL_MADE was noticed:", seen, flush=True); seen or bad("TRIAL_MADE wasn't noticed")
+            reasons(); raise SystemExit(bool(BAD))
         # Pages that come back in the same tab, and what is told while a page isn't painted yet.
         if "moves" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start()
@@ -403,7 +462,7 @@ if __name__ == "__main__":
         try:
             for slow in (0, 500, 2000): test.never_hidden("covered, drawn for our preview", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
         finally: person.kill()
-        [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second(); other = Test(browser, "tiny")
+        [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.saver(6); test.tabs(3); test.second(); other = Test(browser, "tiny")
         try: test.in_turns(other, 6)
         finally: other.w.close()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.

@@ -27,15 +27,15 @@ fn the_time_begins_anew_after_each_break() {
     assert_eq!(h.since(PAGE_A, true, at(9_100)), Some(at(9_000)), "the display was off, or the PC locked");
 }
 
-/// Page A was in sight from 0 on and went, and B is made after that and comes at 5,000.
+/// Page A was in sight from 0 on and went, and B, made just before, comes at 5,000.
 fn turned(gone: Option<u64>, before: Option<Key>, after: Option<Key>) -> Moment {
     let mut h = Heard::default();
     h.since(PAGE_A, true, at(0));
     assert!(!h.shows(WINDOW, PAGE_A, before), "there is nothing before it");
+    h.made(PAGE_B, at(gone.unwrap_or(5_000) - 20));
     if let Some(gone) = gone {
         h.goes(PAGE_A, at(gone));
     }
-    h.made(PAGE_B, at(5_000));
     h.comes(PAGE_B, at(5_000));
     h.shows(WINDOW, PAGE_B, after);
     h.since(PAGE_B, true, at(5_001)).unwrap()
@@ -63,6 +63,8 @@ fn takes_over(before: &[(&str, u64)], gone: u64, after: &[(&str, u64)]) -> bool 
         "made" => h.made(PAGE_B, at(*when)),
         "comes" => h.comes(PAGE_B, at(*when)),
         "goes" => h.goes(PAGE_B, at(*when)),
+        "ends" => h.ends(PAGE_B, at(*when)),
+        "another made" => h.made(PAGE_B + 1, at(*when)),
         _ => drop(h.since(PAGE_B, *what == "seen drawn", at(*when))),
     };
     before.iter().for_each(|b| told(&mut h, b));
@@ -74,7 +76,23 @@ fn takes_over(before: &[(&str, u64)], gone: u64, after: &[(&str, u64)]) -> bool 
 /// A page that is kept for Back was hidden, and comes back in the same tab just as another goes. So does one made ready ahead.
 #[test]
 fn only_a_page_that_is_new_goes_on_with_the_time_of_the_last_one() {
-    assert!(takes_over(&[], 100_000, &[("made", 100_001), ("comes", 100_002)]), "a link");
+    let link = |made| takes_over(&[("made", made)], 100_000, &[("comes", 100_004)]);
+    assert!(link(99_991) && link(99_963) && link(99_950), "a link");
+    assert!(!link(99_949) && !link(99_500), "made ready ahead");
+    assert!(
+        !takes_over(&[("made", 99_990), ("ends", 99_991)], 100_000, &[("comes", 100_001)]),
+        "its number again"
+    );
+    assert!(
+        !takes_over(&[("another made", 99_970), ("made", 99_990)], 100_000, &[("comes", 100_001)]),
+        "two"
+    );
+    // Hidden once is hidden, for however short a time.
+    assert!(!takes_over(
+        &[("made", 99_960), ("comes", 99_961), ("goes", 99_990)],
+        100_000,
+        &[("comes", 100_001)]
+    ));
     assert!(
         !takes_over(&[("made", 10), ("comes", 11), ("goes", 5_000)], 100_000, &[("comes", 100_001)]),
         "Back"
@@ -84,17 +102,37 @@ fn only_a_page_that_is_new_goes_on_with_the_time_of_the_last_one() {
         100_000,
         &[("comes", 100_001)]
     ));
-    assert!(!takes_over(&[("made", 99_990)], 100_000, &[("comes", 100_001)]), "made ready ahead");
+    assert!(
+        !takes_over(&[("made", 99_990)], 100_000, &[("comes", 100_101)]),
+        "it came later, and not by that"
+    );
+    assert!(
+        !takes_over(&[], 100_000, &[("made", 100_001), ("comes", 100_002)]),
+        "no browser makes it so late"
+    );
     assert!(!takes_over(&[("made", 10)], 100_000, &[("comes", 100_001)]), "long ago, so it is forgotten");
     assert!(!takes_over(&[], 100_000, &[("comes", 100_001)]), "nobody heard it being made");
     assert!(!takes_over(&[], 100_000, &[("seen drawn", 100_001)]));
     // The news that it was made comes late: another look has already seen that the last page is gone.
-    assert!(!takes_over(&[], 100_000, &[("made", 99_990), ("comes", 100_001)]));
+    assert!(takes_over(&[], 100_000, &[("made", 99_990), ("comes", 100_001)]));
     assert!(!takes_over(
-        &[],
+        &[("made", 99_990)],
         100_000,
-        &[("made", 100_001), ("comes", 100_002), ("goes", 100_003), ("comes", 100_004)]
+        &[("comes", 100_002), ("goes", 100_003), ("comes", 100_004)]
     ));
+}
+
+/// The last page had only just come itself: the time goes on, and isn't given.
+#[test]
+fn a_link_from_a_young_page_leads_to_one_as_young() {
+    let mut h = Heard::default();
+    h.since(PAGE_A, true, at(4_000));
+    h.shows(WINDOW, PAGE_A, tab(1));
+    h.made(PAGE_B, at(4_990));
+    h.goes(PAGE_A, at(5_000));
+    h.comes(PAGE_B, at(5_002));
+    assert!(h.shows(WINDOW, PAGE_B, tab(1)));
+    assert_eq!(h.since(PAGE_B, true, at(5_010)), Some(at(4_000)));
 }
 
 /// All that is known of a real window: it isn't told before its time, and nothing carries over from when nobody listened.
@@ -106,7 +144,7 @@ fn a_page_counts_only_after_its_time() {
     let put = || {
         heard(|h| {
             h.anew = Moment::default();
-            h.pages.insert(window, Shown { since: shown, gone: None, new: None });
+            h.pages.insert(window, Shown { since: shown, gone: None, made: None, spent: false });
         })
     };
     listens(pid, true);
