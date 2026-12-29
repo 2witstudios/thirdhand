@@ -465,13 +465,14 @@ So the reading form can't be built before the end of that time is measured eithe
 - **A file on the clipboard goes into a page only by a yes for that paste**: #203, and `pu/pasted-files-windows` for the Windows hands
 - **A field that gets the focus brings no window over the person's**: #202
 - **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
+- **Keys that the person types while an agent's app is lent the front are told**, to the person and to the agent. Telling is enough. Without it 248 of 250 such keys went into the agent's app (run 52206143804), where a Return can press a button that nobody meant. No PR yet
+- **A page's own list of options is measured** in Chrome and Edge. It holds up the release only if a choice there does something unasked. Not measured yet
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
 **What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
 
-- **Keys you type while an agent's app is in front for a moment** can go into that app, and nobody tells you. _Open, the lead's: whether this holds up the release after all. 248 of 250 such keys went there (run 52206143804), so a Return can press a button that nobody meant._
-- **An agent's window of a browser can come over your window of the same browser.** Your next click then lands in the agent's page. _Open, the lead's: whether this holds up the release after all. It is what #202 mends for a field that gets the focus._
-- **A page's own list of options:** it isn't measured whether a choice in it can run without a question. _Open, the lead's: whether it is measured before the release. If one runs unasked, it belongs above._
+- **Keys you type while an agent's app is in front for a moment** can go into that app and do something there. You and the agent are told, but it isn't undone
+- **An agent's window of a browser can come over your window of the same browser.** Your next click then lands in the agent's page
 - **After a step in a page's field the cursor stays there.** When you come back to that browser, your next letters can go into that field and not where you had the cursor
 - **Your windows can be in another order** after an app was in front for an agent, above all if you have two windows of one app open. A window that a step opens can stay in front of yours
 - **An app can come in front of you by itself.** HandSettings did in 2 of 59 and 6 of 59 rounds. It isn't known whether a key you press in that moment is lost
