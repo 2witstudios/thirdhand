@@ -46,6 +46,12 @@ jobs:
         timeout-minutes: 45
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh frames
+      # Red is what it has to be here: the hands don't know Safari's lists yet.
+      - name: A list on a page, on the hands as they were
+        if: "!cancelled()"
+        timeout-minutes: 10
+        env: { THIRDHAND_ROWS: ordinary }
+        run: crates/mac/tests/hosted.sh frames
       - name: Without the mend
         if: "!cancelled()"
         timeout-minutes: 45

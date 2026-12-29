@@ -70,12 +70,11 @@ impl Trial {
     }
 
     fn all(mut self) -> Vec<String> {
-        let from_start = clock::now();
         self.show("plain");
         // A browser takes up to 10 s after its start until its first page is told.
         self.until(20_000, |v| !v.loading && v.controls.iter().any(|c| c.words().contains("Case plain.")));
-        self.missing();
-        if clock::now() > from_start {
+        if std::env::var("THIRDHAND_ROWS").is_err() {
+            self.missing();
             return self.wrong;
         }
         // Those named here, or all of them.
@@ -317,7 +316,7 @@ impl Trial {
             println!("       {} things on the page", view.controls.iter().filter(|c| c.in_page()).count());
         }
         if name == "ordinary" {
-            self.opens_a_list(name);
+            self.opens_no_list(name);
         }
         let button = view.controls.iter().find(|c| words(c).contains("Inner button") && c.role.acts());
         match want {
