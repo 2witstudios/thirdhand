@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
+use crate::clipboard::Pastes;
 use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
@@ -267,7 +268,7 @@ pub(crate) struct Exactly {
 }
 
 impl Exactly {
-    pub(crate) fn of(case: &Case<'_>, found: &Found) -> Exactly {
+    pub(crate) fn of(case: &Case<'_>, found: &Found, clipboard: Option<Pastes>) -> Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
@@ -283,6 +284,8 @@ impl Exactly {
             Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
             _ => {}
         }
+        // For what is on the clipboard now, and for where the cursor is.
+        clipboard.map(|what| (what, view.focus)).hash(&mut all);
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();

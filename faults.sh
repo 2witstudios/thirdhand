@@ -404,19 +404,22 @@ held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~
 held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
-files-pasted@pasted ~ clipboard.rs ~ if holds != Holds::Plain && ~ if holds == Holds::Unknown &&
-untold-pasted@pasted ~ clipboard.rs ~ if holds != Holds::Plain && ~ if holds == Holds::Files &&
-pasted-whatever-is-never@pasted ~ clipboard.rs ~ .answer == Answer::Allow, sure ~ .answer != Answer::Ask, sure
-paste-shut-at-full@pasted ~ clipboard.rs ~ && !files && (sure ~ && (sure
+files-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Unknown {
+untold-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Files {
+pasted-where-nobody-looks@pasted ~ clipboard.rs ~ clipboard.unwrap_or_default().holds ~ clipboard.map_or(Holds::Plain, |c| c.holds)
+paste-by-a-kept-yes@pasted ~ clipboard.rs ~ habit: None, given, ..found ~ habit: None, given: given.filter(|_| false), ..found
 paste-by-another-letter@pasted ~ clipboard.rs ~ (c.is("v") || !c.key.is_ascii()) ~ c.is("v")
 paste-by-its-key-alone@pasted ~ clipboard.rs ~ let sure = by_key || reach(app, action, view).iter().any(by_name); ~ let sure = by_key; let _ = by_name;
 paste-by-its-name-alone@pasted ~ clipboard.rs ~ let sure = by_key || ~ let sure = by_key && false ||
-paste-in-an-unknown-language@pasted ~ clipboard.rs ~ (sure || self.beside_paste(permit.action(), until)) ~ sure
+paste-for-all-in-its-step@pasted ~ clipboard.rs ~ .filter(|_| matches!(action, Action::Keys(..) | Action::Menu(_))) ~ .filter(|_| true)
+paste-in-an-unknown-language@pasted ~ clipboard.rs ~ && table.beside_paste; ~ && false;
 paste-only-into-browsers@pasted ~ clipboard.rs ~ app.kind == Kind::Browser || view ~ app.kind == Kind::Browser && view
-paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page).then ~ may.then
-clipboard-looked-at-early@pasted ~ clipboard.rs ~ let Clipboard { holds, count } = self.hands.clipboard(); ~ let Clipboard { holds, count } = self.hands.clipboard();\n        let _ = self.hands.events(&self.app, self.now() + std::time::Duration::from_millis(30));
-paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .any(Control::in_page) || unread(); ~ .any(Control::in_page); let _ = unread;
-clipboard-changed-unsaid@pasted ~ clipboard.rs ~ self.hands.clipboard().count != count ~ self.hands.clipboard().count < count
+paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page(app, view)).then ~ may.then
+paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .any(Control::in_page) || unread() ~ .any(Control::in_page) || unread() && false
+clipboard-not-compared@pasted ~ clipboard.rs ~ if self.hands.clipboard() != clipboard => Err ~ if self.hands.clipboard() != clipboard && false => Err
+clipboard-changed-unsaid@pasted ~ clipboard.rs ~ sure: true }) if hands.clipboard() != clipboard ~ sure: true }) if hands.clipboard() != clipboard && false
+copied-by-itself-called-pasted@pasted ~ clipboard.rs ~ sure: true }) if ~ .. }) if
+a-yes-for-any-clipboard@pasted ~ asking.rs ~ clipboard.map(|what| (what, view.focus)) ~ clipboard.map(|_| view.focus)
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
 LIST
 }

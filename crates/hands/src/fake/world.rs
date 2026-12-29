@@ -40,7 +40,7 @@ pub struct World {
     /// How many seconds somebody set the clock on the wall forward.
     pub date: i64,
     pub apps: Vec<FakeApp>,
-    pub clipboard: Clipboard,
+    pub clipboard: Option<Clipboard>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
     /// Whether no app is in front because the system asks the person something.
@@ -369,7 +369,8 @@ impl World {
                 Does::ComeForward => (self.front, self.came) = (Some(run), self.now),
                 Does::Heard(what) => self.tell(run, what),
                 Does::Copy(holds) => {
-                    self.clipboard = Clipboard { holds, count: self.clipboard.count + 1 };
+                    let count = self.clipboard.map_or(0, |was| was.count + 1);
+                    self.clipboard = Some(Clipboard { holds, count });
                 }
                 other => self.does(run, &other),
             }

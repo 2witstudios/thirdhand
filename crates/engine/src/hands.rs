@@ -62,9 +62,10 @@ pub trait Hands: Sync {
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
 
     /// What sort of thing is on the clipboard now, by the kinds it names. Never reads what is there: the system can tell
-    /// the person that somebody did. Where nobody can say, nothing is pasted into a page.
-    fn clipboard(&self) -> Clipboard {
-        Clipboard::default()
+    /// the person that somebody did. Nothing where nobody looks: then the person is asked at each paste into a page, and
+    /// their yes is to whatever is there.
+    fn clipboard(&self) -> Option<Clipboard> {
+        None
     }
 
     /// What happened in the app since the last call. Waits for something until then; returns at once

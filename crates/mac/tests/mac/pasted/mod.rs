@@ -1,22 +1,24 @@
-//! What a page is given when something was copied and an agent pastes it there. The page says so itself: nothing of a file,
-//! unless the agent may do everything.
+//! What a page is given when something was copied and an agent pastes it there. The page says so itself: a file only by a
+//! yes, and one yes for each.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
+use engine::risk::Risk;
 use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits};
-use hands::{Action, App, Hands, Holds, MenuItem};
+use hands::{App, Clipboard, Hands, Holds};
 use mac_hands::{Mac, clock};
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::NSString;
 use serde_json::{Value, json};
 
-use super::{act, lines, named, until};
+use super::{lines, until};
 
 pub(super) const PAGE: &str = r#"<!doctype html><title>Pasted 0: ready</title><textarea aria-label=Here></textarea>
 <script>
@@ -27,14 +29,23 @@ document.addEventListener("paste", e => {
 });
 </script>"#;
 
-/// Says yes to all it is asked, and to nothing for good.
-struct Yes;
+/// Says yes to all it is asked, and to nothing for good. To files only if they are to go. Counts how often that was.
+struct Person {
+    files: bool,
+    asked: AtomicUsize,
+}
 
-impl Ask for Yes {
+impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         println!("       asked: {}", question.what);
-        Said::Once
+        let file = question.risk == Risk::Upload;
+        self.asked.fetch_add(usize::from(file), Ordering::SeqCst);
+        if file && !self.files { Said::No } else { Said::Once }
     }
+}
+
+fn person(files: bool) -> Person {
+    Person { files, asked: AtomicUsize::new(0) }
 }
 
 fn copies_text() {
@@ -50,12 +61,17 @@ fn copies_a_file(engine: &Engine) {
     // It is selected in its folder then.
     assert!(Command::new("open").arg("-R").arg(&file).status().unwrap().success());
     let end = clock::now() + Duration::from_secs(10);
-    while Mac::default().clipboard().holds != Holds::Files {
+    while clipboard().holds != Holds::Files {
         assert!(clock::now() < end, "Finder copied no file");
-        let call = Call { caller: Caller::at(Level::Full), person: &Yes, cancelled: &|| false };
+        let person = person(false);
+        let call = Call { caller: Caller::at(Level::Full), person: &person, cancelled: &|| false };
         println!("{}", engine.act(&call, "Finder", &json!([{"do": "menu", "target": "Edit > Copy"}])).text);
         std::thread::park_timeout(Duration::from_millis(500));
     }
+}
+
+fn clipboard() -> Clipboard {
+    Mac::default().clipboard().unwrap()
 }
 
 fn copies_a_promise() {
@@ -70,11 +86,13 @@ pub(super) fn tries(mac: &Mac, app: &App) {
         |text: &str| until(mac, app, text, |v| !v.loading && lines(v).iter().any(|l| l.contains(text)));
     says("Pasted 0: ready");
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let pastes = |level, step: &Value| {
-        let call = Call { caller: Caller::at(level), person: &Yes, cancelled: &|| false };
+    // What came of it, and how often they were asked about a file.
+    let pastes = |files, step: &Value| {
+        let person = person(files);
+        let call = Call { caller: Caller::at(Level::Ask), person: &person, cancelled: &|| false };
         let out = engine.act(&call, &app.run.to_string(), &json!([{"do": "click", "target": "Here"}, step]));
         println!("{}", out.text);
-        out
+        (out, person.asked.into_inner())
     };
     let ways = [
         json!({"do": "press", "target": "cmd+v"}),
@@ -85,10 +103,11 @@ pub(super) fn tries(mac: &Mac, app: &App) {
 
     // Text goes in as ever, by each of them.
     copies_text();
-    assert_eq!(mac.clipboard().holds, Holds::Plain);
+    assert_eq!(clipboard().holds, Holds::Plain);
     let mut told = 0;
     for way in &ways {
-        assert!(!pastes(Level::Ask, way).failed, "{way}");
+        let (out, asked) = pastes(false, way);
+        assert!(!out.failed && asked == 0, "{way}: {}", out.text);
         told += 1;
         says(&format!("Pasted {told}: 0 files, 4 letters"));
     }
@@ -99,32 +118,25 @@ pub(super) fn tries(mac: &Mac, app: &App) {
         } else {
             copies_a_promise()
         }
-        println!("       {what} is copied: {:?}", mac.clipboard());
-        assert_eq!(mac.clipboard().holds, Holds::Files, "{what}");
+        println!("       {what} is copied: {:?}", clipboard());
+        assert_eq!(clipboard().holds, Holds::Files, "{what}");
         for way in &ways {
-            let out = pastes(Level::Ask, way);
-            assert!(
-                matches!(out.receipts.last(), Some(Receipt::Refused(_))),
-                "{what} by {way}: {}",
-                out.text
-            );
+            let (out, asked) = pastes(false, way);
+            let refused = matches!(out.receipts.last(), Some(Receipt::Refused(_)));
+            assert!(refused && asked == 1, "{what} by {way}: {asked} {}", out.text);
         }
     }
 
-    // The hands alone, without the look before it. The page counts, so it would tell of any that came through before.
+    // With a yes for each the page gets it. It counts, so it would tell of any that came through before.
     copies_a_file(&engine);
-    for item in ["Paste", "Paste and Match Style"] {
-        let view = says("Pasted");
-        act(mac, app, &view, Action::Focus(named(&view, "Here").unwrap())).unwrap();
-        let view = says("Pasted");
-        let path = vec!["Edit".to_owned(), item.to_owned()];
-        let done = act(mac, app, &view, Action::Menu(MenuItem { path, leads: false }));
-        println!("       {item}, without the look: {done:?}");
+    for (n, way) in ways.iter().enumerate() {
+        let (out, asked) = pastes(true, way);
+        assert_eq!(asked, 1, "{way}: {}", out.text);
         told += 1;
         let there = says(&format!("Pasted {told}: "));
-        println!("       {:?}", lines(&there).iter().find(|l| l.contains("Pasted")));
-        if item == "Paste" {
-            assert!(lines(&there).iter().any(|l| l.contains(": 1 files")), "the page got no file");
-        }
+        println!("       {way}: {:?}", lines(&there).iter().find(|l| l.contains("Pasted")));
+        // Without its style there may be nothing left of a file.
+        let whole = n % 2 == 0;
+        assert!(!whole || lines(&there).iter().any(|l| l.contains(": 1 files")), "the page got no file");
     }
 }

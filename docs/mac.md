@@ -435,7 +435,7 @@ Only the names of its kinds are asked for, of all that is there and not only of 
 
 - **A file** is one of these, by a part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `.
 - **Not known** is text with files in it (`flat-rtfd`), since only reading it tells whether they are more than pictures; a clipboard of
-  which macOS names no kind; and one that changed while it was looked at. None of them is pasted into a page.
+  which macOS names no kind; and one that changed while it was looked at. The person is asked about them as about a file.
 - **Any other kind holds no file for a page**, also one we don't know. A browser takes a file only from kinds it has by name:
   [Chromium](https://github.com/chromium/chromium/blob/main/ui/base/clipboard/clipboard_util_mac.mm) from `NSPasteboardTypeFileURL`
   of each item, [WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mac/PasteboardMac.mm) from the old lists of

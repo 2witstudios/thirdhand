@@ -6,10 +6,11 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
+use crate::clipboard::Pastes;
 use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
-use crate::guard::{No, Permit};
+use crate::guard::Permit;
 use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
@@ -49,8 +50,8 @@ pub struct Acted {
     pub(crate) doubted: bool,
     /// What went along with it, if somebody should know.
     pub(crate) goes: String,
-    /// The clipboard's count right before it was pasted into a page.
-    pub(crate) pasted: Option<u64>,
+    /// What it was to paste into a page, if it may.
+    pub(crate) pastes: Option<Pastes>,
 }
 
 /// The actions the app has said it handled.
@@ -211,7 +212,8 @@ impl<'a> Watch<'a> {
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
-        let pasted = self.may_paste(&permit, until)?;
+        self.as_copied(&permit)?;
+        let pastes = permit.pastes();
         let done = self.hands.act(permit, until);
         self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
@@ -223,7 +225,7 @@ impl<'a> Watch<'a> {
                     doubts.insert(c);
                 }
                 let (done, before) = (self.now(), seen.clone());
-                Ok(Acted { action, answer, ticket, done, before, doubted, goes, pasted })
+                Ok(Acted { action, answer, ticket, done, before, doubted, goes, pastes })
             }
             Err(Trouble::NeedsFront(permit)) => Err(needs(permit, true)),
             Err(Trouble::NeedsPause(permit)) => Err(needs(permit, false)),
@@ -294,8 +296,6 @@ pub(crate) enum Undone {
     Needs { permit: Permit, front: bool },
     /// It won't work.
     Over(Receipt),
-    /// A rule says no.
-    Never(No),
 }
 
 /// The front, borrowed from the person for one action. Dropping it gives the front back.

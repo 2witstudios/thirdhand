@@ -39,7 +39,7 @@ impl Fake {
     pub fn new(apps: Vec<FakeApp>) -> Fake {
         let mut world = World::default();
         world.apps = apps;
-        world.clipboard.holds = Holds::Plain;
+        world.clipboard = Some(Clipboard { holds: Holds::Plain, count: 0 });
         world.front = Some(ELSEWHERE);
         Fake(Mutex::new(world))
     }
@@ -121,7 +121,7 @@ impl Hands for Fake {
         self.world().act(permit, until)
     }
 
-    fn clipboard(&self) -> Clipboard {
+    fn clipboard(&self) -> Option<Clipboard> {
         self.world().clipboard
     }
 

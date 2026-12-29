@@ -194,8 +194,8 @@ impl Hands for Mac {
         })
     }
 
-    fn clipboard(&self) -> Clipboard {
-        pool(clipboard::now)
+    fn clipboard(&self) -> Option<Clipboard> {
+        Some(pool(clipboard::now))
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {

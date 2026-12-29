@@ -1,28 +1,32 @@
-//! Files on the clipboard. Pasted into a page they go to whoever runs it, and giving a website a file is for the person to
-//! say. A paste can't ask that yet, so it isn't done.
+//! Files on the clipboard. Pasted into a page they go to whoever runs it, so the person is asked, as they are when a page is
+//! given a file through the system's own window.
 
-use crate::deed::{No, deed};
-use crate::guard::Permit;
-use crate::hands::{Action, App, Kind, Menu, Moment};
+use crate::chord::Chord;
+use crate::found::Found;
+use crate::guard::{Case, Permit};
+use crate::handing::Given;
+use crate::hands::{Action, App, Hands, Kind, Menu, MenuItem};
 use crate::names;
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::receipt::{Reason, Receipt};
-use crate::rules::{Answer, What};
-use crate::table::{Button, Deed, FILES, Table};
+use crate::risk::{Risk, called};
+use crate::run::Run;
+use crate::table::Table;
 use crate::view::{Control, View};
 use crate::watch::{Acted, Undone, Watch};
 
 /// What the clipboard has, by the kinds of things it names and never by what they are.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Clipboard {
     /// What sort of thing.
     pub holds: Holds,
-    /// Another number each time something is put there.
+    /// Another number each time something is put there. Where that can't be told, another each time it is asked for:
+    /// then nothing is pasted into a page.
     pub count: u64,
 }
 
 /// What sort of thing is on the clipboard.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Holds {
     /// It can't be told.
     #[default]
@@ -33,75 +37,102 @@ pub enum Holds {
     Plain,
 }
 
-/// Leave for a step that pastes into a page, or may.
-#[derive(Clone, Copy, Debug)]
+/// What a step that pastes into a page was judged with.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Pastes {
-    /// Whether a file may go there without a question.
-    files: bool,
+    /// Nothing if the hands don't look at it.
+    clipboard: Option<Clipboard>,
     /// Whether it is known to paste. A menu's item can be in a language we don't know.
     sure: bool,
 }
 
-const HELD: &str = "The clipboard holds a file";
-const UNTOLD: &str = "It can't be told whether the clipboard holds a file";
-const INSTEAD: &str = "and pasted here the page would get it without the person having been asked. To give it a file, use the page's own button for choosing one. To put in text, type it into the field.";
+const FILE: &str = "a file (it can't be told which) into this page, which gives it to the website";
+const UNTOLD: &str = "what is on the clipboard (it can't be told whether that is a file) into this page, which gives it to the website";
 const CHANGED: &str =
     "The clipboard changed just then, so it isn't known what was pasted. It may have been a file.";
 
-/// What a step may paste into a page. Any page in the window counts: what has the cursor can change until the last moment.
-pub(crate) fn pastes(table: &Table, app: &App, action: &Action, view: &View) -> Option<Pastes> {
+/// Looks at the clipboard for a step that may paste into a page. Any page in the window counts: what has the cursor can
+/// change until the last moment.
+pub(crate) fn look(
+    hands: &dyn Hands,
+    table: &Table,
+    app: &App,
+    action: &Action,
+    view: &View,
+) -> Option<Pastes> {
     let by_name = |thing: &Thing| match thing {
         Thing::Used(c) | Thing::Command { option: c, .. } => names::pastes(&c.label),
         Thing::Item(path) => path.last().is_some_and(|l| names::pastes(l)),
         _ => false,
     };
-    let chord = table.chord.as_ref();
+    let keys = table.chord.as_ref().filter(|_| matches!(action, Action::Keys(..) | Action::Menu(_)));
     // On a keyboard for another alphabet the same key has another letter.
-    let by_key = chord.is_some_and(|c| (c.cmd || c.ctrl) && (c.is("v") || !c.key.is_ascii()));
+    let by_key = keys.is_some_and(|c| (c.cmd || c.ctrl) && (c.is("v") || !c.key.is_ascii()));
     let sure = by_key || reach(app, action, view).iter().any(by_name);
-    let may = sure || matches!(action, Action::Menu(_)) && chord.is_none();
+    let may = sure || matches!(action, Action::Menu(_)) && table.beside_paste;
+    (may && page(app, view)).then(|| Pastes { clipboard: hands.clipboard(), sure })
+}
+
+fn page(app: &App, view: &View) -> bool {
     // What has the cursor can be on one that wasn't read.
     let unread = || view.partial() && !matches!(cursor(view), Cursor::In(_));
-    let page = app.kind == Kind::Browser || view.controls.iter().any(Control::in_page) || unread();
-    (may && page).then(|| {
-        let whats = vec![What::Upload];
-        let gives = Deed { whats, gives: true, button: Button::default(), ..deed(app, action, view, None) };
-        Pastes { files: table.rule(&gives).answer == Answer::Allow, sure }
-    })
+    app.kind == Kind::Browser || view.controls.iter().any(Control::in_page) || unread()
+}
+
+impl Run<'_> {
+    /// Whether a menu's item may be one that pastes into a page, though its name says nothing to us: it is in the menu where
+    /// the one for those keys is, and that has no name we know either.
+    pub(crate) fn beside_paste(&mut self, item: &MenuItem) -> Result<bool, Receipt> {
+        let named = |of: &MenuItem, known: fn(&str) -> bool| of.path.last().is_some_and(|l| known(l));
+        if named(item, names::harmless) || !page(&self.watch.app, &self.seen) {
+            return Ok(false);
+        }
+        let keys = Chord { cmd: true, key: "v".to_owned(), ..Chord::default() };
+        let those = self.watch.menu(Menu::Keys(&keys))?;
+        Ok(those.iter().any(|one| !named(one, names::pastes) && one.path.first() == item.path.first()))
+    }
+}
+
+/// What a step comes to that may paste a file into a page. Which file it is nobody can say, so no yes to it lasts.
+pub(crate) fn note(table: &Table, case: &Case<'_>, found: Option<Found>) -> Option<Found> {
+    let Some(Pastes { clipboard, sure }) = table.pastes.get() else { return found };
+    let holds = clipboard.unwrap_or_default().holds;
+    if holds == Holds::Plain {
+        return found;
+    }
+    let what = if holds == Holds::Files { FILE } else { UNTOLD };
+    let title = match case.action {
+        Action::Keys(..) | Action::Menu(_) if sure => format!("paste {what}"),
+        _ => format!("{}, which {} {what}", called(&case.action), if sure { "pastes" } else { "may paste" }),
+    };
+    let found = found.unwrap_or_default();
+    let risks = [&[Risk::Upload], &found.risks[..]].concat();
+    let page = match cursor(case.view) {
+        Cursor::In(c) if c.in_page() => Some(c.place),
+        _ => None,
+    };
+    let given = Some(Given { files: None, page, button: String::new() });
+    Some(Found { risks: Found::all(risks, String::new())?.risks, title, habit: None, given, ..found })
 }
 
 impl Watch<'_> {
-    /// Refuses to paste a file into a page, or what may be one. Asked right before it is done; what it gives is for
-    /// [`pasted`](Self::pasted).
-    pub(crate) fn may_paste(&self, permit: &Permit, until: Moment) -> Result<Option<u64>, Undone> {
-        let Some(Pastes { files, sure }) = permit.pastes() else { return Ok(None) };
-        let Clipboard { holds, count } = self.hands.clipboard();
-        if holds != Holds::Plain && !files && (sure || self.beside_paste(permit.action(), until)) {
-            let what = if holds == Holds::Files { HELD } else { UNTOLD };
-            return Err(Undone::Never(No::new(format!("{what}, {INSTEAD}"), FILES)));
+    /// Whether what it would paste is still what it was judged with. Asked right before it is done.
+    pub(crate) fn as_copied(&self, permit: &Permit) -> Result<(), Undone> {
+        match permit.pastes() {
+            Some(Pastes { clipboard, .. }) if self.hands.clipboard() != clipboard => Err(Undone::Changed),
+            _ => Ok(()),
         }
-        Ok(sure.then_some(count))
     }
+}
 
-    /// Whether a menu's item may be one that pastes, though its name says nothing to us: it is in the menu where the one
-    /// for those keys is, and that has no name we know either.
-    fn beside_paste(&self, action: &Action, until: Moment) -> bool {
-        let Action::Menu(item) = action else { return false };
-        let keys = crate::chord::Chord { cmd: true, key: "v".to_owned(), ..Default::default() };
-        let known = |path: &[String]| path.last().is_some_and(|l| names::pastes(l));
-        self.hands.menu(&self.app, Menu::Keys(&keys), until).map_or(true, |found| {
-            found.iter().any(|one| !known(&one.path) && one.path.first() == item.path.first())
-        })
-    }
-
-    /// An app takes what is on the clipboard a moment after it was told to. If that changed meanwhile, nobody knows what
-    /// went in, whatever is seen of it.
-    pub(crate) fn pasted(&self, acted: &Acted, receipt: Receipt) -> Receipt {
-        match acted.pasted {
-            Some(count) if self.hands.clipboard().count != count => {
-                Receipt::Sent(Reason::new(CHANGED).done().stopping())
-            }
-            _ => receipt,
+/// An app takes what is on the clipboard a moment after it was told to. If that changed meanwhile, nobody knows what went
+/// in, whatever is seen of it.
+pub(crate) fn pasted(hands: &dyn Hands, acted: &Acted, receipt: Receipt) -> Receipt {
+    match acted.pastes {
+        // What isn't known to paste can be what copied something.
+        Some(Pastes { clipboard, sure: true }) if hands.clipboard() != clipboard => {
+            Receipt::Sent(Reason::new(CHANGED).done().stopping())
         }
+        _ => receipt,
     }
 }

@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::clipboard::{look, pasted};
 use crate::done_on::sites;
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
@@ -274,6 +275,7 @@ impl<'a> Run<'a> {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         self.table.kept.set(self.refs.borrow().held.keeps(&action));
+        self.table.pastes.set(look(self.watch.hands, self.table, &self.watch.app, &action, &self.seen));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -311,7 +313,6 @@ impl<'a> Run<'a> {
             match done {
                 Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
                 Err(Undone::Over(receipt)) => return Err(receipt),
-                Err(Undone::Never(no)) => return Err(self.refused(no)),
                 // It isn't what was judged: judge what it is now.
                 Err(_) if tries < 3 => self.look(Scope::Visible)?,
                 Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
@@ -331,8 +332,7 @@ impl<'a> Run<'a> {
             let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
-        let receipt = self.see(&acted);
-        let receipt = self.watch.pasted(&acted, receipt);
+        let receipt = pasted(self.watch.hands, &acted, self.see(&acted));
         self.remember(&acted, &receipt);
         Ok(receipt)
     }
