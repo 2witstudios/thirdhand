@@ -33,6 +33,8 @@ pub(crate) struct Uia {
     near: IUIAutomationCacheRequest,
     /// A row that its list keeps back.
     row: IUIAutomationCacheRequest,
+    /// What is right inside a control, and no more.
+    pub(crate) first: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -124,7 +126,8 @@ fn make() -> Result<Uia> {
         let (whole, near) =
             (request(&all, TreeScope_Subtree, ASKED)?, request(&shown, TreeScope_Subtree, ASKED)?);
         let row = request(&all, TreeScope_Element, OF_A_ROW)?;
-        Ok(Uia { api, whole, near, row })
+        let first = request(&all, TreeScope_Children, &[UIA_RuntimeIdPropertyId])?;
+        Ok(Uia { api, whole, near, row, first })
     }
 }
 

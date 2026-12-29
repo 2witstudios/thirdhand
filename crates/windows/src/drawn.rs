@@ -21,7 +21,7 @@ use crate::desk::{self, Win, at};
 use crate::read::{self, Key, Node, Walk};
 use crate::session::Session;
 use crate::sight::{self, PAGE};
-use crate::uia::Element;
+use crate::uia::{self, Element};
 use crate::{No, clock, ears, pages, preview, quirks};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
@@ -39,10 +39,44 @@ fn up(from: isize) -> Option<isize> {
     std::iter::successors(Some(from).filter(|w| *w != 0), around).take(64).find(|w| desk::class(*w) == PAGE)
 }
 
+/// The window that is shown and says that this page is in it. After a link a browser keeps the window of the last page, hidden, for Back.
+/// Every window of a tab says that the tab's page is in it, and Chromium takes any of them if it is asked in which the page is:
+/// [`GetFragmentRootParentOf`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+fn shows(e: &Element, top: isize) -> Option<isize> {
+    let page = Some(e.number_in_system()).filter(|n| !n.is_empty())?;
+    let inside = |w: isize| {
+        let uia = uia::uia().ok()?;
+        // SAFETY: an ordinary call; a window that is gone gives an error.
+        unsafe { uia.api.ElementFromHandleBuildCache(at(w), &uia.first) }.ok().map(Element::from)
+    };
+    let mut all = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
+    all.find(|w| {
+        let kids = inside(*w).map(|w| w.kids().iter().map(Element::number_in_system).collect::<Vec<_>>());
+        clock::trace(&format!("the shown page window {w:x} holds {kids:?}"));
+        kids.is_some_and(|k| k.contains(&page))
+    })
+}
+
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
 /// shown: another in the same browser says nothing of this one.
 fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
     let page = up(own).or_else(|| up(around)).or_else(|| up(e.window_around()));
+    let page = page.map(|w| {
+        if desk::shown(w) || sight::fault("TRIAL_NAMED") {
+            return w;
+        }
+        let its = shows(e, top);
+        let (address, place) = (
+            e.text(windows::Win32::UI::Accessibility::UIA_ValueValuePropertyId),
+            // SAFETY: an ordinary call.
+            e.ask(|e| unsafe { e.CurrentBoundingRectangle() }),
+        );
+        clock::trace(&format!(
+            "it names {w:x}, which is hidden; the page is {address} at {place:?}, number {:?}; the one that holds it: {its:x?}",
+            e.number_in_system()
+        ));
+        its.unwrap_or(w)
+    });
     // SAFETY: an ordinary call.
     let made_by = || e.ask(|e| unsafe { e.CurrentFrameworkId() }).unwrap_or_default().to_string();
     let chromium = || desk::class(top).starts_with("Chrome_WidgetWin") || made_by() == "Chrome";
@@ -68,11 +102,15 @@ impl Drawing {
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
-    /// The windows that a hidden page may be drawn in. For one that names none, as one that has only just come, it can be any there.
+    /// The windows that a hidden page may be drawn in. For one that names none, as one that has only just come, it can be any there. One
+    /// that names a hidden one can be of the same tab as that, see [`shows`], so any that no other page there has said to be its own.
     fn may_be(&self) -> impl Iterator<Item = Vec<isize>> {
         self.hidden.iter().map(|(top, page)| {
-            let any = || desk::inside(*top).into_iter().filter(|w| desk::class(*w) == PAGE).collect();
-            if *page == 0 { any() } else { vec![*page] }
+            let others: Vec<_> =
+                self.read.iter().map(|r| r.1).chain(self.hidden.iter().map(|h| h.1)).collect();
+            let free =
+                |w: &isize| desk::class(*w) == PAGE && (*page == 0 || w == page || !others.contains(w));
+            desk::inside(*top).into_iter().filter(free).collect()
         })
     }
 
@@ -145,7 +183,7 @@ impl Walk {
 /// it can't help: a minimised window stays as the person left it. Our preview is shown anew only for a page that names its window.
 pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: Moment) -> bool {
     let left: Vec<_> = drawing.hidden.iter().filter(|h| !folded(h.0)).copied().collect();
-    let drawing = Drawing { hidden: left, ..Drawing::default() };
+    let drawing = Drawing { hidden: left, read: drawing.read.clone(), ..Drawing::default() };
     let shown = || drawing.may_be().all(|pages| pages.iter().any(|p| desk::shown(*p)));
     if display_off() || shown() {
         return false;
