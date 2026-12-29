@@ -58,7 +58,6 @@ pub(crate) struct Session {
     /// The pages that have only just come in sight, and whether the browser was woken for them.
     young: Vec<isize>,
     woke: bool,
-    /// What it told has the cursor.
     pub(crate) cursor: Option<Id>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
@@ -234,7 +233,7 @@ impl Session {
             self.last = Some(last);
             return Ok(view);
         }
-        // As long as a page has only just come in sight, the app is said not to answer: the engine asks again, and hears the person.
+        // As long as a page is too young, the app is said not to answer: the engine asks again, and hears the person.
         let patient = sight::patient(until);
         if patient && !sight::ripe(self.pid, &self.young, until) {
             return Err(No::Hung);
@@ -263,7 +262,8 @@ impl Session {
         let new = scope == Scope::Whole && self.waited.as_ref() != Some(&all.page);
         let back = drawn::led(&all) || back;
         self.young = all.drawing.young();
-        if self.young.is_empty() && (waking || back || new && pages::loading(&all, &windows)) {
+        let waits = waking || back || new && pages::loading(&all, &windows);
+        if self.young.is_empty() && waits || all.drawing.may_fill() {
             self.await_page(&windows, &mut all, until);
             self.young = all.drawing.young();
         }

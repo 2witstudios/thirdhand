@@ -18,13 +18,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::desk::at;
-use crate::{clock, lock, quirks};
+use crate::{clock, desk, ears, lock, quirks};
 
 #[derive(Default)]
 struct Use {
     /// The browsers that saw it come.
     told: Vec<u32>,
     last: Moment,
+    /// Since when it has been shown for every browser there was, as this program began, in the system's milliseconds. 0 if it isn't.
+    began: u64,
 }
 
 static USE: Mutex<Option<Use>> = Mutex::new(None);
@@ -39,8 +41,13 @@ pub(crate) fn show(pid: u32) -> bool {
         return false;
     }
     used.told.push(pid);
+    // To come twice in a row makes a covered page do its work for being seen twice, and that may take longer than its 3 s. A browser that has
+    // only just begun may not have been looking out for it.
+    let saw = desk::started(pid) + 5_000 < used.began;
     drop(held);
-    anew();
+    if !saw {
+        anew();
+    }
     true
 }
 
@@ -68,12 +75,14 @@ pub(crate) fn ends() {
     }
 }
 
-/// One of ours that was ended by force left the browsers drawing. They stop once they have heard one come and go.
+/// One of ours that was ended by force left the browsers drawing. They stop once they have heard one come and go. It goes a moment later, as
+/// a look may follow at once: see [`show`].
 pub(crate) fn begins() {
-    anew();
-    if let Some(window) = WINDOW.get() {
-        // SAFETY: as above.
-        let _ = unsafe { ShowWindowAsync(at(*window), SW_HIDE) };
+    let mut held = lock(&USE);
+    let used = held.get_or_insert_default();
+    if used.told.is_empty() {
+        (used.began, used.last) = (ears::tick(), clock::now());
+        anew();
     }
 }
 
@@ -101,9 +110,11 @@ fn make() -> isize {
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if message == WM_TIMER {
         let mut held = lock(&USE);
-        let idle = held.as_mut().filter(|u| !u.told.is_empty());
-        if let Some(used) = idle.filter(|u| clock::now().since(u.last) > quirks::PREVIEW) {
+        let idle = held.as_mut().filter(|u| !u.told.is_empty() || u.began != 0);
+        let most = |u: &Use| if u.told.is_empty() { quirks::PREVIEW_BEGINS } else { quirks::PREVIEW };
+        if let Some(used) = idle.filter(|u| clock::now().since(u.last) > most(u)) {
             used.told.clear();
+            used.began = 0;
             drop(held);
             // SAFETY: a window of ours, on its own thread.
             let _ = unsafe { ShowWindow(h, SW_HIDE) };

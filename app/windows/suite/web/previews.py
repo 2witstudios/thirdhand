@@ -12,12 +12,12 @@ class Test(Page):
         mcp.stop(); previews_end()
         if not until(lambda: not drawn(self.h), 8): return False
         self.c = mcp.start(full=True); self.c.look(self.app); return until(lambda: drawn(self.h), 5)
-    def row(self, name, many, ends):
-        """How often it stopped within 3 s of that, how often it went on, and the longest that it took."""
+    def row(self, name, many, ends, most=3):
+        """How often it stopped within so many seconds of that, how often it went on, and the longest that it took."""
         got, longest = collections.Counter(), 0
         for _ in range(many):
             if not self.drawn_by_us(): got["doesn't count"] += 1; continue
-            began = time.perf_counter(); ends(); stopped = until(lambda: not drawn(self.h), 3); got["stopped" if stopped else "went on"] += 1
+            began = time.perf_counter(); ends(); stopped = until(lambda: not drawn(self.h), most); got["stopped" if stopped else "went on"] += 1
             if stopped: longest = max(longest, time.perf_counter() - began)
         print(f"PREVIEWS {name}: {dict(got)}, the longest {longest:.2f} s", flush=True); return got
 
@@ -30,7 +30,8 @@ if __name__ == "__main__":
         person = test.covers(); fine = lambda got: got["went on"] == 0 and got["stopped"] >= many * .9
         fine(test.row("thirdhand quits", many, mcp.stop)) or bad("it went on being drawn after thirdhand had quit")
         test.row("thirdhand is killed", many, killed)["went on"] >= many * .9 or bad("it stopped after a kill as well, so the other rows show nothing")
-        fine(test.row("killed, and another begins", many, followed)) or bad("it went on being drawn with another thirdhand that nobody had look at a page")
+        # The next one lets it be drawn for 5 s, as a look may follow at once, and looks at its clock every 5 s.
+        fine(test.row("killed, and another begins", many, followed, 13)) or bad("it went on being drawn with another thirdhand that nobody had look at a page")
         person.kill()
     finally: mcp.stop(); test.w.close()
     print("bad:", BAD, flush=True); sys.exit(bool(BAD))
