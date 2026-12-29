@@ -320,6 +320,11 @@ disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone()
 window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
 link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || leads(file) ~ if file == path || false && leads(file)
 where-a-link-leads-told@file_window_rows ~ giving.rs ~ failed(self.next(window, open, path)) ~ failed(self.next(window, open, Path::new(path).canonicalize().ok().as_deref().and_then(Path::to_str).unwrap_or(path)))
+any-key-where-no-path-goes@file_window_rows ~ giving.rs ~ None => false, ~ None => true,
+space-on-the-button-that-opens@file_window_rows ~ giving.rs ~ Some(_) => cursor.is_none_or(lists), ~ Some(_) => true,
+menu-where-no-path-goes@file_window_rows ~ giving.rs ~ Action::Menu(_) => page, ~ Action::Menu(_) => true,
+double-click-where-no-path-goes@file_window_rows ~ giving.rs ~ any(|o| o.id == window.open)) ~ any(|_| false))
+refusal-tells-of-the-window@file_window_rows ~ giving.rs ~ if hears { OPENS } else { NOT_NOW } ~ if hears || true { OPENS } else { NOT_NOW }
 look-yes-for-any-website@file_window_rows ~ asking.rs ~ w.open, &w.page).hash ~ w.open).hash
 look-yes-after-a-stop@file_window_rows ~ jobs.rs ~ kept.typed.clear(); ~ let _ = &kept.typed;
 row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.open) ~ o.id != w.open)

@@ -13,6 +13,7 @@ use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
 use crate::ax::El;
+use crate::files::cursor::{self, Sent};
 use crate::session::Session;
 use crate::{front, quirks};
 
@@ -113,12 +114,7 @@ pub(crate) fn press(
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
-    };
+    let focus = focus(s, until)?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -134,8 +130,13 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
-    if let Some(el) = &focus {
-        crate::files::no_name(s, el, until)?;
+    // Escape closes such a window, and changes nothing in it.
+    if chord.key != "escape" || chord.commands() {
+        let sent = chord.stays().map_or(Sent::Other, Sent::Key);
+        match &focus {
+            Some(el) if at.is_some_and(Control::in_page) => cursor::may_go_to_page(s, el, until)?,
+            focus => cursor::may_go(s, focus.as_ref(), sent, until)?,
+        }
     }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
@@ -160,9 +161,22 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // All of that took a moment, in which a page can have brought a window for files, or the cursor gone elsewhere.
+    s.files.come(until)?;
     s.files.same(until)?;
+    if self::focus(s, until)? != focus {
+        return Err(No::Changed);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
+}
+
+/// What has the cursor in this app, if anything.
+fn focus(s: &Session, until: Moment) -> Result<Option<El>, No> {
+    match s.app.get("AXFocusedUIElement", until) {
+        Err(crate::ax::Lost::Nothing) => Ok(None),
+        focus => Ok(focus?.element()),
+    }
 }
 
 /// Presses Escape in this app.

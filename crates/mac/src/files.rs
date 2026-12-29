@@ -12,9 +12,9 @@ use objc2_core_foundation::CFBoolean;
 
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
-use crate::session::Session;
 use crate::{clock, ears, front, quirks};
 
+pub(crate) mod cursor;
 mod disk;
 mod whose;
 use disk::{leads, path, whole};
@@ -107,6 +107,16 @@ impl Files {
         self.open.iter().any(|o| o.told.open == button && o.told.files.is_some())
     }
 
+    pub(crate) fn are_open(&self) -> bool {
+        !self.open.is_empty()
+    }
+
+    /// Whether one of them hangs on this window, or can't say on which.
+    pub(crate) fn hangs_on(&self, el: &El, until: Moment) -> bool {
+        let on = |o: &Open| o.panel.get("AXParent", until).ok().and_then(|w| w.element());
+        self.open.iter().any(|o| on(o).is_none_or(|w| w == *el))
+    }
+
     /// Looks right before a step whether the same files are chosen still, and where links lead. `on` is what in a page it is for.
     pub(crate) fn still(&mut self, action: &Action, on: Option<El>, until: Moment) -> Result<(), No> {
         if matches!(action, Action::Fold(_)) {
@@ -136,7 +146,7 @@ impl Files {
 
     /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next. That is said
     /// once of each: the person may have one open too, and what was looked at again since may go on.
-    fn come(&mut self, until: Moment) -> Result<(), No> {
+    pub(crate) fn come(&mut self, until: Moment) -> Result<(), No> {
         let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
         let windows = of(&El::app(self.app), "AXWindows");
         let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
@@ -234,25 +244,6 @@ pub(crate) fn as_row(c: &mut Control, el: &El, until: Moment) {
     if c.role == Role::Field && el.get("AXFilename", until).is_ok_and(|name| !name.text().is_empty()) {
         (c.role, c.label) = (Role::Row, std::mem::take(&mut c.value));
     }
-}
-
-/// Not if this is the name of a file in such a window. Text there renames the file, whether it is written or typed, and
-/// the cursor alone opens the name for that. A click on a field is only ever the cursor put there.
-pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
-    let named = match el.get("AXFilename", until) {
-        Ok(name) => !name.text().is_empty(),
-        Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost.into()),
-        Err(lost) => lost == Lost::Unclear,
-    };
-    let within = |name| el.get(name, until).ok().and_then(|w| w.element());
-    let panel = |w: El| ["open-panel", "save-panel"].iter().any(|name| is(&w, name, until));
-    let own = || ["AXTopLevelUIElement", "AXWindow"].into_iter().filter_map(within).any(panel);
-    if named && (own() || s.in_dialog(until)?) {
-        return Err(No::Cannot(
-            "it is the name of a file, which could be renamed. Click it, or the row that it is in",
-        ));
-    }
-    Ok(())
 }
 
 /// One that is busy isn't read, and is there.

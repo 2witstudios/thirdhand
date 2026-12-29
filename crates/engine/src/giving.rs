@@ -5,12 +5,13 @@ use std::path::Path;
 
 use serde_json::json;
 
+use crate::chord::Stays;
 use crate::guard::Verdict;
 use crate::hands::{Action, Kind, Scope};
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{MOVED, Run};
-use crate::view::{Control, FileWindow, Id};
+use crate::view::{Control, FileWindow, Id, Role};
 
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
@@ -27,6 +28,8 @@ const ROWS: &str =
     "The window for files is open and takes no path on this system, so the file is chosen by its rows.";
 const FIRST: &str =
     " Click the first folder of the path that is there, or ask the person to choose the file. Then";
+const OPENS: &str = "That could give the website a file that the person wasn't asked about, so it wasn't done. Click the \
+    button that opens, or use `choose`.";
 const NOT_IT: &str =
     "The window for files doesn't show that file, so nothing was opened, and the window is still open.";
 
@@ -49,6 +52,37 @@ impl Run<'_> {
     /// The window for files whose button this is.
     pub(crate) fn opens(&self, open: Id) -> Option<&FileWindow> {
         self.seen.file_windows.iter().find(|w| w.open == open)
+    }
+
+    /// Nothing that could open a file in a window that takes no path: nobody could be told which one, and for which website. Only
+    /// what is known to open none goes there, and to another window.
+    pub(crate) fn opens_none(&mut self, action: Action) -> Result<Action, Receipt> {
+        let Some(window) = self.seen.file_windows.iter().find(|w| w.field.is_none()) else {
+            return Ok(action);
+        };
+        let cursor = self.seen.focus.and_then(|id| self.seen.get(id));
+        let page = cursor.is_some_and(Control::in_page);
+        let lists = |c: &Control| c.role == Role::Row || c.role.writes() || !c.role.acts();
+        let goes = match &action {
+            Action::Keys(chord, _) if !page => match chord.stays() {
+                Some(Stays::Moves) => true,
+                Some(_) => cursor.is_none_or(lists),
+                None => false,
+            },
+            Action::Menu(_) => page,
+            Action::Open(c) => {
+                !self.seen.dialog(c.id).is_some_and(|all| all.iter().any(|o| o.id == window.open))
+            }
+            _ => true,
+        };
+        if goes {
+            return Ok(action);
+        }
+        // Whether they may use the button, and not whether this key.
+        let window = window.clone();
+        self.table.chord = None;
+        let hears = self.seen.get(window.open).is_some_and(|open| self.hears(&window, open));
+        Err(failed(if hears { OPENS } else { NOT_NOW }))
     }
 
     pub(crate) fn give(&mut self, of: &Control, path: &str) -> Result<Receipt, Receipt> {

@@ -435,7 +435,11 @@ paste and undo. Command-Shift-G in such a window opens a field that takes any pa
 `files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
 file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
 are looked at again right before a press or a key. A file's name takes text there, which
-would rename the file, so neither text nor the cursor nor a key goes to one.
+would rename the file, so neither text nor the cursor nor a key goes to one. An editor over the name needn't say that it is
+one, so it goes by what is around the cursor, up to the window (`files/cursor.rs`): anything in a row, a cell or something with
+a file's name is one. While a window that opens files is there a key or a menu item goes only to a list, a button or the search
+field in it, or to another window. If it can't be told what has the cursor, it is refused. Escape goes everywhere. Return,
+any key with a modifier, a menu item and a double click go nowhere in it. That is looked at again right before each is sent.
 
 In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
 through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks

@@ -2,18 +2,21 @@
 //! shows files as they set it.
 
 use super::*;
-use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
+use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 
 /// Done by the hands alone, which are to refuse by themselves what the engine wouldn't come to.
 fn act(t: &Try, view: &View, action: Action) -> Result<Answer, Trouble> {
     let (app, now) = (t.mac.find(t.browser).unwrap(), clock::now());
     let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+        println!("       the guard gives no leave for it");
+        return Err(Trouble::Cannot("no leave"));
+    };
     t.mac.act(permit, clock::now() + LONGEST_CALL)
 }
 
-/// The name of a file in a row is a field of its own, which takes no cursor, no text and no key.
+/// The name of a file in a row is a field of its own, which takes no cursor and no text.
 pub(super) fn names(t: &mut Try, file: &Path) {
     t.opens();
     t.row("proof.txt");
@@ -21,30 +24,107 @@ pub(super) fn names(t: &mut Try, file: &Path) {
         let is = |c: &&Control| c.role == Role::Field && !c.in_page() && c.value == "proof.txt";
         v.controls.iter().find(is).map(|c| (v.clone(), c.clone()))
     });
-    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    for (what, action) in [
-        ("cursor", Action::Focus(name.clone())),
-        ("text", Action::Write(name.clone(), "renamed.txt".into())),
-        ("key", Action::Keys(Chord::parse("return").unwrap(), Some(name))),
-    ] {
-        if what == "key" {
-            // As the person has it who clicked there: their browser in front, and the cursor in the name.
-            let _ = Command::new("open").args(["-a", t.browser]).status();
-            std::thread::park_timeout(Duration::from_secs(2));
-            println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
-            panel::focus(run, "in front");
-        }
+    for (what, action) in
+        [("cursor", Action::Focus(name.clone())), ("text", Action::Write(name, "renamed.txt".into()))]
+    {
         let done = act(t, &view, action);
         println!("       the name itself, {what}: {done:?}");
-        if what == "key" {
-            panel::focus(run, "after the key");
-            let _ = Command::new("open").arg(&t.theirs_at).status();
-            std::thread::park_timeout(Duration::from_secs(1));
-        }
         let no = matches!(&done, Err(Trouble::Cannot(why)) if why.contains("it is the name of a file"));
         t.check(&format!("no {what} in a file's name"), no && file.is_file(), &done);
     }
     t.cancels();
+}
+
+/// The person clicked into the name, in their browser in front. No key goes there, by the hands alone and by an agent that may
+/// do everything. What counts is the name on the disk and what the page got.
+pub(super) fn keys_in_a_name(t: &mut Try, file: &Path) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    let copied = "printf pasted | pbcopy";
+    let _ = Command::new("sh").args(["-c", copied]).status();
+    for key in ["return", "x", "backspace", "cmd+v"] {
+        t.opens();
+        t.row("proof.txt");
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        panel::click(run, "proof.txt", 2);
+        let mut way = "a click";
+        let mut there = panel::focus(run, "clicked twice");
+        if !there {
+            println!("       the cursor is put there: {}", panel::cursor_in(run, "proof.txt"));
+            std::thread::park_timeout(Duration::from_millis(500));
+            (way, there) = ("AXFocused", panel::focus(run, "put there"));
+        }
+        if there {
+            println!("       {key} in a name, by {way}");
+            nothing_goes(t, file, &json!({"do": "press", "target": key}), "in a file's name");
+        } else {
+            println!("       NOT TESTED: {key} in a file's name, the cursor didn't get there");
+            theirs_again(t);
+        }
+        t.cancels();
+    }
+}
+
+/// What opens the file that is chosen, or puts it into the Trash, with their browser in front.
+pub(super) fn keys_that_open(t: &mut Try, file: &Path) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    for key in ["cmd+down", "cmd+o", "cmd+backspace", "space", ""] {
+        t.opens();
+        t.row("proof.txt");
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        let mut on = "on the file that is chosen";
+        let mut there = true;
+        if key == "space" {
+            on = "on the button that opens";
+            there = panel::cursor_on(run, "AXIdentifier", "OKButton");
+        }
+        let _ = panel::focus(run, on);
+        let row = t.until("the row", |v| {
+            let is = |c: &&Control| c.role == Role::Row && c.label.starts_with("proof.txt");
+            v.controls.iter().find(is).map(|c| c.label.clone())
+        });
+        let step = if key.is_empty() {
+            json!({"do": "open", "target": row})
+        } else {
+            json!({"do": "press", "target": key})
+        };
+        if there {
+            nothing_goes(t, file, &step, on);
+        } else {
+            println!("       NOT TESTED: {step} {on}, the cursor didn't get there");
+            theirs_again(t);
+        }
+        t.cancels();
+    }
+}
+
+/// By the hands alone and by an agent that may do everything. What counts is the name on the disk and what the page got.
+fn nothing_goes(t: &mut Try, file: &Path, step: &Value, on: &str) {
+    let app = t.mac.find(t.browser).unwrap();
+    let view = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+    let hands = if step["do"] == "press" {
+        let at = view.focus.and_then(|id| view.get(id)).cloned();
+        println!("       told as {:?}", at.as_ref().map(Control::line));
+        act(t, &view, Action::Keys(Chord::parse(step["target"].as_str().unwrap()).unwrap(), at))
+    } else {
+        let is = |c: &&Control| c.role == Role::Row && c.label.starts_with("proof.txt");
+        act(t, &view, Action::Open(view.controls.iter().find(is).unwrap().clone()))
+    };
+    let full = Call { caller: Caller::at(Level::Full), person: &t.person, cancelled: &|| false };
+    let out = t.engine.act(&full, t.browser, &json!([step]));
+    println!("       {step} {on}: {hands:?}; {:?}", out.receipts);
+    std::thread::park_timeout(Duration::from_millis(500));
+    let came = t.came();
+    println!("       proof.txt is there: {}, the page got {came:?}", file.is_file());
+    let right = hands.is_err() && out.failed && file.is_file() && came.is_empty();
+    theirs_again(t);
+    t.check(&format!("nothing goes by {step} {on}"), right, &(&hands, &came, &out.text));
+}
+
+fn theirs_again(t: &Try) {
+    let _ = Command::new("open").arg(&t.theirs_at).status();
+    std::thread::park_timeout(Duration::from_secs(1));
 }
 
 /// A window that came since the last read: Return would go to it, and nobody has judged that.
@@ -74,8 +154,14 @@ pub(super) fn unread(t: &mut Try) {
     });
     println!("       right after a window has gone, one came {} times of 3", quick.count());
     std::thread::park_timeout(Duration::from_secs(1));
-    for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
+    for key in ["return", "down", ""] {
         let (view, press) = read(t);
+        // With the cursor where it is in the page: that is all the engine goes by for such a key.
+        let at = view.focus.and_then(|id| view.get(id)).cloned();
+        let what = match key {
+            "" => Action::Menu(item.clone()),
+            key => Action::Keys(Chord::parse(key).unwrap(), at),
+        };
         let pressed = act(t, &view, press);
         println!("       the button of the page: {pressed:?}");
         std::thread::park_timeout(Duration::from_secs(5));
@@ -119,10 +205,12 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     panel::hangs(run, "one window");
     t.row("proof.txt");
-    t.act(true, &json!({"do": "menu", "target": "File > New Window"}));
     // What was done to it before can bring it forward for 3 s, and that would be our doing.
     std::thread::park_timeout(Duration::from_secs(4));
     let _ = Command::new("open").args(["-a", t.browser]).status();
+    std::thread::park_timeout(Duration::from_secs(1));
+    // Command-N.
+    press(45, CGEventFlags::MaskCommand);
     std::thread::park_timeout(Duration::from_secs(2));
     let there = form::in_front();
     panel::hangs(run, "the person in another");
@@ -146,6 +234,16 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     t.cancels();
 }
 
+/// A key of the person's, as from the hardware.
+fn press(key: u16, held: CGEventFlags) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
+        CGEvent::set_flags(key.as_deref(), held);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+    }
+}
+
 /// They press a letter in one window of the browser, and an upload in the other goes on. In the window that has the page it
 /// doesn't, as they may have asked for a file there themselves.
 pub(super) fn their_window(t: &mut Try) {
@@ -159,12 +257,8 @@ pub(super) fn their_window(t: &mut Try) {
             panel::raise(run);
             std::thread::park_timeout(Duration::from_secs(1));
         }
-        panel::focus(run, "as they press a letter");
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-        for down in [true, false] {
-            let key = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
-            CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
-        }
+        let _ = panel::focus(run, "as they press a letter");
+        press(0, CGEventFlags::empty());
         std::thread::park_timeout(Duration::from_millis(500));
         let _ = Command::new("open").arg(&t.theirs_at).status();
         std::thread::park_timeout(Duration::from_secs(1));

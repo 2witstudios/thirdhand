@@ -5,6 +5,7 @@ use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
+use crate::files::cursor;
 use crate::session::Session;
 use crate::{clock, ears, front, keys, quirks};
 
@@ -240,6 +241,10 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
+    // It is for the window with the cursor, and nobody can tell what an item does. One can have come since the look.
+    s.files.come(until)?;
+    let focus = s.app.get("AXFocusedUIElement", until).ok().and_then(|focus| focus.element());
+    cursor::may_go(s, focus.as_ref(), cursor::Sent::Other, until)?;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

@@ -3,8 +3,10 @@ use std::os::unix::fs::symlink;
 
 use objc2_foundation::{NSString, NSURL};
 
+use super::cursor::{Around, Sent, refused};
 use super::whose::brought;
 use super::*;
+use engine::chord::Stays;
 
 struct Folder(PathBuf);
 
@@ -212,4 +214,62 @@ fn a_window_that_answers_late_may_be_one_for_files() {
     }
     // What closes meanwhile brings no window.
     assert_eq!(panels(windows(), |_| Err(Lost::Gone), |_| Err(Lost::Gone)), Ok(vec![]));
+}
+
+/// From the inside out: what has the cursor, what that is in, and the window for files or none.
+#[test]
+fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
+    let around = |all: &str| -> Vec<Around> {
+        let one = |told: &str| {
+            let (role, more) = told.split_once(':').unwrap_or((told, ""));
+            let subrole = if more == "search" { "AXSearchField" } else { "" };
+            let id = if more.ends_with("panel") { more } else { "" };
+            Around {
+                role: format!("AX{role}"),
+                subrole: subrole.into(),
+                id: id.into(),
+                file: more == "file",
+                under: more == "under",
+            }
+        };
+        all.split_whitespace().map(one).collect()
+    };
+    let says = |all: &str, open| {
+        let all = around(all);
+        [Sent::Text, Sent::Key(Stays::Moves), Sent::Key(Stays::Types), Sent::Key(Stays::Takes), Sent::Other]
+            .map(|sent| refused(&all, open, sent).map_or("goes", |why| &why[..8]))
+    };
+    let (name, unknown, opens, goes) = ("it is th", "a window", "it could", "goes");
+    for (all, told) in [
+        // The name itself, and an editor in its place that says nothing of a file.
+        ("TextField:file Cell Row Outline Sheet:open-panel Window:under", [name; 5]),
+        ("TextArea TextField:file Cell Row Outline Sheet:open-panel Window:under", [name; 5]),
+        ("TextArea Cell Outline Sheet:open-panel Window:under", [name; 5]),
+        ("TextField Group:file List Sheet:open-panel Window:under", [name; 5]),
+        // One that isn't in a row, and could be a name all the same.
+        ("TextArea ScrollArea Sheet:open-panel Window:under", [unknown, unknown, opens, opens, opens]),
+        ("ComboBox Sheet:open-panel Window:under", [unknown, unknown, opens, opens, opens]),
+        ("TextField:search Group Sheet:open-panel Window:under", [goes, goes, goes, goes, opens]),
+        ("Outline ScrollArea Sheet:open-panel Window:under", [goes, goes, goes, opens, opens]),
+        // A space presses it.
+        ("Button Sheet:open-panel Window:under", [goes, goes, opens, opens, opens]),
+        // Nothing but a window, or the page behind it.
+        ("Sheet:open-panel Window:under", [unknown; 5]),
+        ("Window:under Application", [unknown; 5]),
+        ("TextField Group Window:under Application", [unknown; 5]),
+        ("", [unknown; 5]),
+        // Another window of the browser.
+        ("TextField Group Window Application", [goes; 5]),
+    ] {
+        assert_eq!(says(all, true), told, "{all}");
+    }
+    // Where a file is saved its name is the agent's to write, and those that are there aren't.
+    for (all, told) in [
+        ("TextField Sheet:save-panel Window", goes),
+        ("TextArea Row Outline Sheet:save-panel Window", name),
+        ("TextField Sheet Window", goes),
+        ("", goes),
+    ] {
+        assert_eq!(says(all, false), [told; 5], "{all}");
+    }
 }

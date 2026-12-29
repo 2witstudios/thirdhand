@@ -67,6 +67,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
+            if !c.in_page() {
+                files::cursor::may_go(s, Some(&el), files::cursor::Sent::Other, until)?;
+            }
             perform(s, &el, &["AXOpen"], until)
         }
         Action::Focus(c) => focus(s, c, until),
@@ -178,7 +181,9 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
 
 fn focus(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
-    files::no_name(s, &el, until)?;
+    if !c.in_page() {
+        files::cursor::may_go(s, Some(&el), files::cursor::Sent::Text, until)?;
+    }
     give(&el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
 
@@ -187,7 +192,9 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    files::no_name(s, &el, until)?;
+    if !c.in_page() {
+        files::cursor::may_go(s, Some(&el), files::cursor::Sent::Text, until)?;
+    }
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));

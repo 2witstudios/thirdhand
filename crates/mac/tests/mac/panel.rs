@@ -9,8 +9,11 @@ use std::time::Duration;
 use engine::front::Borrowed;
 use hands::Moment;
 use mac_hands::{clock, front};
-use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint};
+use objc2_core_graphics::{
+    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType, CGMouseButton,
+};
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
 pub(crate) struct Times {
@@ -95,21 +98,56 @@ pub(crate) fn hangs(run: i32, when: &str) {
     }
 }
 
-/// Prints what has the cursor in this app, and what that is in.
-pub(crate) fn focus(run: i32, when: &str) {
+/// Prints what has the cursor in this app and what that is in, and tells whether that is a file's name: a field or an editor
+/// that says so or is in a row.
+pub(crate) fn focus(run: i32, when: &str) -> bool {
     // SAFETY: any number will do.
     let app = unsafe { AXUIElement::new_application(run) };
     let up = |el: &AXUIElement, what: &str| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
     let text =
         |el: &AXUIElement, what: &str| get(el, what)?.downcast::<CFString>().ok().map(|v| v.to_string());
-    let (mut at, mut all) = (up(&app, "AXFocusedUIElement"), Vec::new());
-    while let Some(el) = at.filter(|_| all.len() < 6) {
+    let (mut at, mut all, mut roles) = (up(&app, "AXFocusedUIElement"), Vec::new(), Vec::new());
+    let mut file = false;
+    while let Some(el) = at.filter(|_| all.len() < 12) {
         let told = ["AXRole", "AXIdentifier", "AXFilename", "AXValue"]
             .map(|what| text(&el, what).unwrap_or("-".into()));
+        file |= told[2] != "-" || told[0] == "AXRow";
+        roles.push(told[0].clone());
         all.push(told.join(" "));
         at = up(&el, "AXParent");
     }
-    println!("       {when}, the cursor is in: {}", all.join(" < "));
+    let writes = roles.first().is_some_and(|role| role.starts_with("AXText"));
+    println!("       {when}, the cursor is in a name: {}: {}", writes && file, all.join(" < "));
+    writes && file
+}
+
+/// Clicks this name in a window for files as from the hardware, so often, each click by itself.
+pub(crate) fn click(run: i32, name: &str, times: usize) {
+    let Some(el) = find(run, "AXFilename", name, &["AXWebArea"]) else {
+        return println!("       no name to click");
+    };
+    let pair = |what, kind| {
+        let mut to = [0f64; 2];
+        let value = get(&el, what)?.downcast::<AXValue>().ok()?;
+        // SAFETY: a point and a size are two numbers each, and the kind is checked by the call.
+        unsafe { value.value(kind, NonNull::from(&mut to).cast()) }.then_some(to)
+    };
+    let (Some(at), Some(size)) =
+        (pair("AXPosition", AXValueType::CGPoint), pair("AXSize", AXValueType::CGSize))
+    else {
+        return println!("       the name doesn't say where it is");
+    };
+    // On its first letters.
+    let to = CGPoint::new(at[0] + 12.0, at[1] + size[1] / 2.0);
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for _ in 0..times {
+        for kind in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+            let event = CGEvent::new_mouse_event(source.as_deref(), kind, to, CGMouseButton::Left);
+            CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+            std::thread::park_timeout(Duration::from_millis(60));
+        }
+        std::thread::park_timeout(Duration::from_millis(1500));
+    }
 }
 
 /// Brings the window with the page over the others of its app.
@@ -123,11 +161,18 @@ pub(crate) fn raise(run: i32) {
 
 /// Puts the cursor into this name in a window for files.
 pub(crate) fn cursor_in(run: i32, name: &str) -> bool {
-    find(run, "AXFilename", name, &[]).is_some_and(|el| {
-        // SAFETY: the cursor is a yes or a no.
-        let done = unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
-        done == AXError::Success
-    })
+    cursor_on(run, "AXFilename", name)
+}
+
+/// Puts the cursor on the first one whose `what` is that, and reads back whether it has it.
+pub(crate) fn cursor_on(run: i32, what: &str, that: &str) -> bool {
+    let Some(el) = find(run, what, that, &["AXWebArea"]) else { return false };
+    // SAFETY: the cursor is a yes or a no.
+    let done = unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
+    std::thread::park_timeout(Duration::from_millis(500));
+    let has = get(&el, "AXFocused").and_then(|v| v.downcast::<CFBoolean>().ok()).is_some_and(|v| v.as_bool());
+    println!("       the cursor is put on {that}: {done:?}, and it says that it has it: {has}");
+    has
 }
 
 fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {

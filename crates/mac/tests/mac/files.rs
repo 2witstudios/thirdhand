@@ -284,34 +284,24 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     beside::another_window(&mut t, &one);
     beside::their_window(&mut t);
     beside::names(&mut t, &one);
+    beside::keys_in_a_name(&mut t, &one);
+    beside::keys_that_open(&mut t, &one);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }
 
 /// Return, a file's name, and an agent that may use only this website.
 fn by_hand(t: &mut Try, one: &Path) {
-    // Longer in front than usual, or the time is over before a key is refused, which would show nothing.
-    let limits = Limits { borrow: Duration::from_secs(2), ..Limits::default() };
-    let usual = std::mem::replace(&mut t.engine, Engine::new(t.mac.clone(), limits));
     t.opens();
     t.row("proof.txt");
-    let (out, asked) = t.act(false, &json!({"do": "press", "target": "return"}));
+    let (out, asked) = t.act(true, &json!({"do": "press", "target": "return"}));
     let came = t.came();
-    // It may not get there at all from behind. If it does, it is asked about.
-    let right = came.is_empty() && (out.failed || !asked.is_empty());
-    t.check("Return sends nothing unasked", right, &(&asked, &came, &out.text));
+    // Which file it would give, and to whom, could be told to nobody.
+    let right = came.is_empty() && out.failed && asked.is_empty();
+    t.check("Return sends nothing, and nobody is asked", right, &(&asked, &came, &out.text));
     let (out, _) = t.act(true, &json!({"do": "type", "target": "proof.txt", "text": "renamed.txt"}));
     t.check("no file is renamed by text", one.is_file() && out.failed, &out.text);
-    // Not by our hands, which refuse: as if the person had clicked into the name.
-    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
-    panel::focus(run, "from behind");
-    let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
-    panel::focus(run, "after Return");
-    println!("       the page got {:?}", t.came());
-    t.check("no file is renamed by keys", one.is_file(), &texts);
     t.cancels();
-    t.engine = usual;
     t.opens();
     // One who may use this website alone sees the buttons, and none of the person's files.
     let kept = vec![allows("site", None, Where::Site(Site::Host(t.site.clone())))];

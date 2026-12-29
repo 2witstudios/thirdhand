@@ -27,12 +27,12 @@ jobs:
             awk 'NR == FNR { those[$0]; next } { for (t in those) if ($0 == t || t ~ /\/$/ && index($0, t) == 1) found = 1 } END { exit !found }' those changed || files=no
           fi
           echo "files=$files" | tee -a "$GITHUB_OUTPUT"
-  # About ten minutes for each system, so it runs only if something it is about has changed, and always on main.
+  # About thirteen minutes for each system, so it runs only if something it is about has changed, and always on main.
   files:
     needs: what
     if: needs.what.outputs.files == 'yes'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
+    timeout-minutes: 28
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -41,7 +41,7 @@ jobs:
       - name: Allow Accessibility
         run: crates/mac/tests/allow.sh files
       - name: Files for a page
-        timeout-minutes: 15
+        timeout-minutes: 19
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh files
   contract:

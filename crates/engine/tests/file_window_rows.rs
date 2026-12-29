@@ -7,11 +7,11 @@ mod shop;
 use common::{Desk, SITE, allows};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{Answer, Caller, Rule, What, Where, Whose};
-use hands::fake::{Does, Fake, w};
-use hands::{Control, Id, Place, Role};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
+use hands::fake::{Does, Fake, Item, w};
+use hands::{Chord, Control, Id, Place, Role, Site};
 use serde_json::{Value, json};
-use shop::{FIELD, PLACE, ROW, TAXES, THEIRS, WAY, asked, choose, desk, rows};
+use shop::{DIALOG, FIELD, OPEN, PLACE, ROW, TAXES, THEIRS, WAY, asked, choose, desk, rows};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -251,15 +251,11 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
         other.control.id = Id(1_000);
         all.insert(all.len() - 1, other);
     };
-    let cases: [(&str, Change<'_>, Value); 10] = [
+    let cases: [(&str, Change<'_>, Value); 7] = [
         ("a button among the rows", &button, json!({"do": "click", "target": "way"})),
         ("a row of the page", &in_page, json!({"do": "click", "target": "way"})),
         ("a row outside of it", &outside, json!({"do": "click", "target": "way"})),
-        ("a double click on a file", &none, json!({"do": "open", "target": "taxes 2026.pdf"})),
-        // Where folders are chosen it gives the page one.
-        ("a double click on a folder", &none, json!({"do": "open", "target": "shop.example.org"})),
         ("a link", &none, json!({"do": "click", "target": "way"})),
-        ("a link that is opened", &none, json!({"do": "open", "target": "way"})),
         (
             "the agent calls it risky",
             &none,
@@ -280,5 +276,93 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
     desk.caller.layers[0].rules.push(no);
     for row in ["taxes 2026.pdf", "Downloads"] {
         assert!(desk.does(&[("click", row, "")]).failed && asked(&desk).is_empty(), "{row}");
+    }
+}
+
+/// One who may do everything, one at Ask, and one that may not know of the window. Whatever could open a file there is refused
+/// before anybody is asked, since nobody could be told which file goes, and the last one hears nothing of it.
+#[test]
+fn nothing_that_could_open_a_file_goes_where_the_window_takes_no_path() {
+    let id = |n: u64| Some(Id(1000 + n));
+    let far = Some(Id(9999));
+    let mut wrong = Vec::new();
+    for who in ["ask", "full", "site"] {
+        for focus in [None, id(ROW), id(OPEN), id(DIALOG), far] {
+            for (verb, target) in [
+                ("press", "return"),
+                ("press", "enter"),
+                ("press", "shift+return"),
+                ("press", "cmd+return"),
+                ("press", "cmd+down"),
+                ("press", "cmd+o"),
+                ("press", "cmd+backspace"),
+                ("press", "alt+down"),
+                ("press", "ctrl+n"),
+                ("press", "f5"),
+                ("press", "/"),
+                ("menu", "File > Open"),
+                ("open", "taxes 2026.pdf"),
+                // A folder, where the page wants one, and a link.
+                ("open", "shop.example.org"),
+                ("open", "way"),
+            ] {
+                let mut desk = rows();
+                match who {
+                    "full" => desk.caller = Caller::at(Level::Full),
+                    "site" => {
+                        let place = Where::Site(Site::Host(SITE.into()));
+                        desk.caller.layers[0]
+                            .rules
+                            .push(Rule { answer: Answer::Never, ..allows("no", None, place) });
+                    }
+                    _ => {}
+                }
+                let mut world = desk.fake.world();
+                let (path, keys) = (vec!["File".into(), "Open".into()], Chord::parse("cmd+o").ok());
+                world.apps[0].items.push(Item {
+                    path,
+                    keys,
+                    does: vec![Does::Record("opened".into())],
+                    shy: false,
+                });
+                world.apps[0].focus = focus;
+                drop(world);
+                let out = desk.does(&[(verb, target, "")]);
+                let told = out.text.contains("Click the button that opens");
+                if !out.failed
+                    || !desk.record().is_empty()
+                    || !asked(&desk).is_empty()
+                    || told != (who != "site")
+                {
+                    wrong.push(format!("{who} {focus:?} {verb} {target}: {:?} {}", asked(&desk), out.text));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong, the first: {}", wrong.len(), wrong[0]);
+}
+
+/// A space on a button presses it, and letters look for a name in a list.
+#[test]
+fn what_opens_no_file_goes_to_the_list_and_not_to_a_button() {
+    let id = |n: u64| Some(Id(1000 + n));
+    for (focus, key, goes) in [
+        (id(ROW), "down", true),
+        (id(ROW), "x", true),
+        (id(ROW), "space", true),
+        (id(OPEN), "tab", true),
+        (id(OPEN), "shift+tab", true),
+        (id(OPEN), "space", false),
+        (id(OPEN), "x", false),
+        (id(OPEN), "backspace", false),
+    ] {
+        let mut desk = rows();
+        desk.caller = Caller::at(Level::Full);
+        desk.fake.world().apps[0].focus = focus;
+        let before = desk.fake.world().journal.len();
+        let out = desk.does(&[("press", key, "")]);
+        let sent =
+            desk.fake.world().journal[before..].iter().any(|e| matches!(e.action, hands::Action::Keys(..)));
+        assert_eq!(sent, goes, "{focus:?} {key}: {}", out.text);
     }
 }
