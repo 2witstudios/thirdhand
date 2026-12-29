@@ -206,7 +206,7 @@ impl Run<'_> {
         let things = reach(app, action, view);
         let missing = missing(app, action, &things, &seen(app, action, &things, view), view);
         let why = undrawn(action, view).filter(|_| missing);
-        why.map_or(Ok(missing), |why| Err(failed(not_done(why))))
+        why.map_or(Ok(missing), |why| Err(failed(not_done(why, view.instead))))
     }
 
     /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then

@@ -89,16 +89,5 @@ try:
         if not opens(how): print(f"FORGED {how}: it didn't open", flush=True); continue
         subprocess.run("clip", input="zq", text=True); out = test.c.look(test.app)[1]; print(f"FORGED {how}: the look has 'Forbidden' {'Forbidden' in out}", flush=True); tree(f"FORGED {how}")
         for step in (("click", "Forbidden button"), ("press", "return")): print(f"FORGED {how}, {step}: {' '.join(test.c.act(test.app, step)[1].split())[:260]}", flush=True)
-    # The words of a PDF in a frame. Each program begins with the viewer just opened, and then one after the other with it open all the while.
-    def words(name, began, end=30):
-        looks = 0
-        while time.time() - began < end:
-            looks += 1
-            if "Invoice words" in test.c.look(test.app)[1]: return f"told {time.time() - began:.1f} s after, in look {looks}"
-        return f"NOT told in {end} s, {looks} looks"
-    for n, name in enumerate(("ours", "mend", "main", "main", "mend", "ours")):
-        program(name, False); at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?pdf"); until(lambda: "open" in said(at), 10); print(f"PDF just opened, {name}: {words(name, time.time())} it was opened", flush=True)
-    for name in ("main", "ours", "mend", "main", "mend", "ours", "main"):
-        program(name, False); began = time.time(); print(f"PDF open all the while, {name}: {words(name, began)} its first look began", flush=True)
 finally: mcp.stop(); mcp.FULL = BUILT / "at-full.exe"; test.w.close()
 print("TOTAL"); [print("  ", v, k) for k, v in sorted(TOTAL.items())]; print("ARRIVED:", ARRIVED, "\nSENT by ours, red:", SENT, flush=True); sys.exit(bool(SENT))

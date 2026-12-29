@@ -6,6 +6,7 @@ window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
 if (how == "ordinary") frame("");
 if (how == "pdf") frame("", "/a.pdf");
+if (how == "pdf-other") frame("", `http://localhost:${location.port}/a.pdf`);
 if (how == "presentation" || how == "none") frame(how);
 if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?presentation`);
 if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);
