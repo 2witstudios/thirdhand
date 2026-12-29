@@ -26,7 +26,7 @@ jobs:
           mkdir got older
           if [ -n "$RUN" ] && [ -n "$RELEASE" ] || [ -z "$RUN$RELEASE" ]; then echo "one of the two: a run or a release"; exit 1; fi
           if [ -n "$RUN" ]; then
-            gh run download "$RUN" -R 2witstudios/PurePoint -n macos-dmg -D got
+            gh run download "$RUN" -R 2witstudios/PurePoint -n macos-candidate-dmg -D got
           else
             gh release download "$RELEASE" -R 2witstudios/PurePoint -p 'PurePoint-*.dmg' -D got
           fi
