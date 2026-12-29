@@ -324,6 +324,7 @@ fn when_the_front_is_lost() {
     let threads = [own, elsewhere]
         .map(|w| unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread(w)) }.unwrap().0 as isize);
     let handle = |n: usize| windows::Win32::Foundation::HANDLE(threads[n] as _);
+    let (theirs, app) = (own.0 as isize, thread(own));
     let front = || unsafe { GetForegroundWindow() }.0 as isize;
     for hold in ["nobody", "the app", "their other app", "both"] {
         for wait_us in [0u64, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 8000, 99999] {
@@ -353,7 +354,7 @@ fn when_the_front_is_lost() {
                             if f == 0 && none.is_none() {
                                 none = Some(form.hands.now().since(clicked));
                             }
-                            if f == own.0 as isize && there.is_none() {
+                            if f == theirs && there.is_none() {
                                 there = Some(form.hands.now().since(clicked));
                             }
                         }
@@ -368,9 +369,9 @@ fn when_the_front_is_lost() {
                             // SAFETY: numbers and a handle.
                             unsafe {
                                 let me = GetCurrentThreadId();
-                                let _ = AttachThreadInput(me, thread(own), true);
+                                let _ = AttachThreadInput(me, app, true);
                                 let _ = SetFocus(Some(HWND(agents_of() as _)));
-                                let _ = AttachThreadInput(me, thread(own), false);
+                                let _ = AttachThreadInput(me, app, false);
                             }
                             (at, form.hands.now().since(clicked))
                         })
@@ -387,7 +388,7 @@ fn when_the_front_is_lost() {
                             "nothing"
                         } else if at == elsewhere.0 as isize {
                             "elsewhere"
-                        } else if at == own.0 as isize {
+                        } else if at == theirs {
                             "theirs"
                         } else {
                             "other"
