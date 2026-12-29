@@ -21,9 +21,12 @@ use engine::table::Table;
 use hands::contract::Stage;
 use hands::{Action, App, Hands, Scope};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, SC_MINIMIZE, SendMessageW, SetCursorPos, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW, WM_APP, WM_COMMAND,
+    WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -40,18 +43,32 @@ fn named(title: &str) -> HWND {
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
 }
 
-/// A click on the picture of "Contract" over the taskbar. The pictures come up as they point at the button of an app, and nothing
-/// says so: side by side over its middle, 213 wide, the window opened last on the right. UI Automation names them only the first
-/// time they come up on a machine, so this goes by the place ([run](https://github.com/2witstudios/thirdhand/actions/runs/52519840152)).
+/// The mouse goes there, as a hand moves it. The taskbar doesn't notice a pointer that is only set to a place.
+fn moves_to((x, y): (i32, i32)) {
+    // SAFETY: takes numbers.
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let in_full = |at: i32, of: i32| (at * 65536 + 32768) / of;
+    let how = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+    let mi = MOUSEINPUT { dx: in_full(x, width), dy: in_full(y, height), dwFlags: how, ..Default::default() };
+    // SAFETY: passed with its size.
+    unsafe {
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32)
+    };
+}
+
+/// A click on the picture of "Contract" over the taskbar. The pictures come up as they point at the button of an app, and no
+/// window comes to the front for that: side by side over its middle, 213 wide, the window opened last on the right. UI Automation
+/// names them only the first time ([run](https://github.com/2witstudios/thirdhand/actions/runs/52519840152)), so this goes by the place.
 fn click_on_the_preview(form: &stage::Form) {
     let (x, y) = on_the_taskbar("Contract");
-    for left in (0..10).rev() {
-        // SAFETY: takes numbers.
-        let _ = unsafe { SetCursorPos(x + left, y) };
-        person::move_by_nothing();
+    moves_to((x + 60, y - 200));
+    pass(form, 300);
+    for left in (0..60).rev() {
+        moves_to((x + left, y - left));
+        pass(form, 5);
     }
-    pass(form, 1500);
-    println!("they pointed at the button, and a {:?} is in front", kind_in_front());
+    person::moving(|| pass(form, 1000));
+    assert_eq!(kind_in_front(), "ContractForm", "it isn't as when they only point");
     click((x + 107, y - 70));
 }
 
