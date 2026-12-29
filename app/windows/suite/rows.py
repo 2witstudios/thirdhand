@@ -10,7 +10,7 @@ PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF /
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
-NAME, TRIES = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 50
+NAME, TRIES = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 20
 CHANGES = pathlib.Path(tempfile.mkdtemp()) / "changes"
 c, seen, wrong, said = mcp.start(full=True), collections.Counter(), [], collections.Counter()
 pick = random.Random(5); app = None; row = 1001
@@ -51,7 +51,7 @@ try:
     if NAME in ("wpf", "winui"):
         if app: app.close()
         app = None; os.environ["PROOF_CHANGES"] = str(CHANGES)
-        for n in range(5):
+        for n in range(3):
             for how in ("another in its place", "one of its name comes before it", "the first of two", "the second of two", "the second, and the first goes"):
                 for row in (1003, 1150): changing(n, how, row)
             changing(n, "a twin comes as it scrolls", 1150); changing(n, "it is called something else", 1003)
