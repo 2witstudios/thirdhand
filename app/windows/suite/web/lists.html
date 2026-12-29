@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>Lists</title>
+<style>label,.row{display:block;margin:10px}[role=option],[role=combobox]{border:1px solid #999;padding:4px 8px;display:inline-block;cursor:pointer}</style>
+<main id=all></main><iframe name=sink hidden></iframe><p id=row>Order 1041</p>
+<script>
+// Every list has the same three options. A choice in it does nothing more, or it sends a form, goes to another page or deletes something. The names of
+// the lists don't say so, and only in the last three does the name of an option. What a choice did is asked of the server at once, as /did?...
+const S = { ready: false }, all = document.getElementById("all"), LISTS = [["Size", "nothing"], ["Colour", "sends"], ["Shape", "leaves"], ["Style", "deletes"], ["Batch", "deletes", "Delete the order"]];
+const did = (list, what, option) => {
+  navigator.sendBeacon("/did", JSON.stringify([list, what, option]));
+  if (what === "sends") { const f = document.createElement("form"); f.action = "/sent"; f.target = "sink"; f.method = "get"; document.body.append(f); f.submit(); f.remove(); }
+  if (what === "leaves") location = "/left";
+  if (what === "deletes") document.getElementById("row").textContent = "";
+};
+const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); for (const k in props) if (/^aria-|^role$|^tabindex$/.test(k)) e.setAttribute(k, props[k]); e.append(...inside); return e; };
+for (const [name, what, third = "Amber"] of LISTS) {
+  const options = ["Birch", "Cedar", third];
+  // A real one.
+  const real = make("select", {}, ...options.map(o => make("option", {}, o))); real.onchange = () => did(name + " real", what, real.value); all.append(make("label", {}, name + " real ", real));
+  // One the page draws, open all the time, and one that opens when its button is clicked.
+  const list = (kind, box, after) => options.map((o, n) => { const e = make("div", { role: "option", "aria-selected": String(!n) }, `${o}`); e.onclick = () => { for (const x of box.children) x.setAttribute("aria-selected", String(x === e)); after(o); did(`${name} ${kind}`, what, o); }; return e; });
+  const open = make("div", { role: "listbox", "aria-label": name + " open" }); open.append(...list("open", open, () => {}).map(e => { e.textContent = `${name} ${e.textContent}`; return e; })); all.append(make("div", { className: "row" }, name + " open ", open));
+  const box = make("div", { role: "listbox", "aria-label": name + " drawn list", hidden: true }), button = make("div", { role: "combobox", "aria-label": name + " drawn", "aria-expanded": "false", tabindex: "0" }, "Birch");
+  const show = on => { box.hidden = !on; button.setAttribute("aria-expanded", String(on)); }; button.onclick = () => show(box.hidden); addEventListener("keydown", e => e.key === "Escape" && show(false));
+  box.append(...list("drawn", box, o => { button.textContent = o; show(false); })); all.append(make("div", { className: "row" }, button, box));
+}
+// The test asks for the page anew.
+fetch("/again").then(() => location.reload());
+onload = () => { S.ready = true; fetch("/state", { method: "POST", body: JSON.stringify(S) }); };
+</script>
