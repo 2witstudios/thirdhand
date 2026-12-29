@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
 
+use engine::by_words;
 use engine::hands::Scope;
 use engine::place::Place;
 use engine::view::{Control, Id, Role};
@@ -29,8 +30,6 @@ const DEEPEST: usize = 60;
 /// A window with no more things than this is asked about in one question, which keeps its app busy for up to
 /// 0.1 s: 3541 things took 0.14 and 0.22 s (`docs/mac.md`).
 const SMALL: usize = 1500;
-/// More words inside than this don't make a name.
-const WORDS: usize = 8;
 
 /// What something in a window says of itself, in the platform's words.
 #[derive(Clone, Debug, Default)]
@@ -325,36 +324,20 @@ impl<T: Tree> Walk<'_, T> {
         // What a dialog in it says is no name for it.
         let dialog = |p: &Part<T::El>| p.told().is_some_and(|c| c.role == Role::Dialog);
         let end = self.out[at..].iter().position(dialog).map_or(self.out.len(), |n| at + n);
-        if end == at {
-            return;
-        }
-        // Nor is what a frame in it says, which another website may have written.
-        let row = self.out[at].told().map(|c| c.place.clone());
-        let its = |c: &&Control| Some(&c.place) == row.as_ref();
-        let words: Vec<&str> = self.out[at + 1..end]
-            .iter()
-            .filter_map(Part::told)
-            .filter(its)
-            .filter(|c| !c.secure)
-            .map(Control::words)
-            .filter(|w| !w.is_empty())
-            .collect();
-        let few = words.len() <= WORDS;
-        let name = words[..words.len().min(WORDS)].join(" · ");
-        if name.is_empty() {
-            return;
-        }
+        let Some(row) = self.out[at].told().filter(|_| end > at).cloned() else { return };
+        let inside = self.out[at + 1..end].iter().filter_map(Part::told);
+        let Some((name, all)) = by_words(&row, inside) else { return };
         if let Part::Told(c) = &mut self.out[at] {
             c.label = name;
         }
-        if few {
+        if all {
             let mut n = 0;
             self.out.retain(|c| {
                 n += 1;
-                // One that couldn't be read is no part of the name.
-                n <= at + 1
-                    || n > end
-                    || c.told().is_none_or(|c| !its(&c) || c.role != Role::Text || c.words().is_empty())
+                // One that couldn't be read is no part of the name, and neither is what a frame says.
+                let counts =
+                    |c: &Control| c.role == Role::Text && c.place == row.place && !c.words().is_empty();
+                n <= at + 1 || n > end || !c.told().is_some_and(counts)
             });
         }
     }
