@@ -49,7 +49,12 @@ impl Try {
         let holds = |all: &[String], name: &str| all.iter().filter(|value| value.starts_with(name)).count();
         let saves = |title: &str| {
             panel::key(1, CGEventFlags::MaskCommand);
-            within_ten(|| (holds(&panel::fields(self.run), title) == 1).then_some(())).is_some()
+            let there = within_ten(|| (holds(&panel::fields(self.run), title) == 1).then_some(())).is_some();
+            // It is told while it still slides in. Chrome's on macOS 15 was gone when the other window was raised right then (run
+            // 52498401541), and stayed when 2 s went by before (52485152516).
+            std::thread::park_timeout(PAUSE * 2);
+            println!("       {title} is saved, the fields: {:?}", panel::fields(self.run));
+            there
         };
         panel::raise(self.run);
         panel::key(45, CGEventFlags::MaskCommand);
