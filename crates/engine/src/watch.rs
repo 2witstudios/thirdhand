@@ -6,7 +6,6 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
-use crate::clipboard::Pastes;
 use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
@@ -51,7 +50,7 @@ pub struct Acted {
     /// What went along with it, if somebody should know.
     pub(crate) goes: String,
     /// What it was to paste into a page, if it may.
-    pub(crate) pastes: Option<Pastes>,
+    pub(crate) pastes: Option<crate::clipboard::Pastes>,
 }
 
 /// The actions the app has said it handled.
@@ -212,8 +211,7 @@ impl<'a> Watch<'a> {
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
-        self.as_copied(&permit)?;
-        let pastes = permit.pastes();
+        let pastes = self.as_copied(&permit)?;
         let done = self.hands.act(permit, until);
         self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {

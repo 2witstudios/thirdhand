@@ -99,7 +99,7 @@ const APART: [(&[&str], usize); 8] = [
     // 33 of them for such a window over another sheet, and for a cursor in one that the app doesn't tell of.
     // 17 are for keyboards with other letters while cmd is held: cmd+K was judged, and the app heard cmd+V.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
-    (&["crates/mac/"], 8_667),
+    (&["crates/mac/"], 8_703),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

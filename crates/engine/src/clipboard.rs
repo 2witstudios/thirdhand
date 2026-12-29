@@ -117,11 +117,11 @@ pub(crate) fn note(table: &Table, case: &Case<'_>, found: Option<Found>) -> Opti
 }
 
 impl Watch<'_> {
-    /// Whether what it would paste is still what it was judged with. Asked right before it is done.
-    pub(crate) fn as_copied(&self, permit: &Permit) -> Result<(), Undone> {
+    /// What it would paste, if that is still what it was judged with. Asked right before it is done.
+    pub(crate) fn as_copied(&self, permit: &Permit) -> Result<Option<Pastes>, Undone> {
         match permit.pastes() {
             Some(Pastes { clipboard, .. }) if self.hands.clipboard() != clipboard => Err(Undone::Changed),
-            _ => Ok(()),
+            pastes => Ok(pastes),
         }
     }
 }
