@@ -442,8 +442,8 @@ put-back-unsaid@used ~ front.rs ~ find(|s| s.put_back) ~ find(|s| s.put_back && 
 server-quits-in-the-middle@quitting ~ work.rs ~ |now| now.running > 0) ~ |_| false)
 server-quit-waits-for-the-whole-call@quitting ~ host.rs ~ chat.ended() || self.host.work.ends() ~ chat.ended()
 server-begins-as-it-ends@quitting ~ work.rs ~ if now.ends || now.is_closed() ~ if now.is_closed()
-server-late-yes-at-the-end@quitting ~ host.rs ~  && !ends() ~
-server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &ends, ask) ~ self.patience, &|| false, ask)
+server-late-yes-at-the-end@quitting ~ host.rs ~  && !over() ~
+server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &over, ask) ~ self.patience, &|| false, ask)
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 selected-option-not-told-behind@selected_options ~ draft.rs ~ c.selected && in_list(c) && ~ c.selected && in_list(c) && c.role == Role::Row &&
 selected-option-says-nothing-of-it@selected_options ~ asking.rs ~ beside(&|c| c.selected && in_list(c)) ~ beside(&|c| c.selected && c.role == Role::Row)
