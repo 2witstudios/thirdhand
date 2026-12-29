@@ -37,12 +37,15 @@ said = lambda out: {int(m[1]): m[2] for m in re.finditer(r"^(\d+)\. (.*)$", out,
 def kind(k): return "letter" if len(k) == 1 and k.isalpha() else k if k in ("space", "backspace", "left", "return") else "capital" if k.startswith("shift+") else "digit or sign"
 def typing():
     """Text as an agent writes it, one key at a time. How many keys that landed where they were meant to are told so?"""
-    random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); deletions = collections.defaultdict(collections.Counter); n = 0
+    random.seed(7); w, pid = opened(); app = str(pid); c = mcp.start(full=True); c.look(app); table = collections.defaultdict(collections.Counter); times = collections.defaultdict(list); deletions = collections.defaultdict(collections.Counter); n = 0; at_ = collections.Counter()
     def text(count): return ["space" if x < .16 else "backspace" if x < .25 else "left" if x < .27 else "shift+" + random.choice("tas") if x < .30 else random.choice("0125.,-") if x < .34 else random.choice("eeeeetttaaaooiinnsshhrrdlu") for x in (random.random() for _ in range(count))]
     try:
-        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 3), ("tab", "First", 3), ("paste", "First", 3), ("upper", "First", 3), ("long", "First", 1), ("long", "Notes", 2), ("long-upper", "First", 1), ("long-return", "Notes", 2), ("long-paste", "First", 1), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
+        for row, field, rounds in (("fast", "First", 5), ("fast", "Notes", 3), ("return", "Notes", 3), ("tab", "First", 3), ("paste", "First", 3), ("upper", "First", 3), ("long", "First", 1), ("long", "Notes", 1), ("long-return", "Notes", 1), ("long-return", "Notes", 1), ("long", "Notes", 1), ("long-upper", "First", 1), ("long-paste", "First", 1), ("editor", "First", 3), ("slow300", "First", 3), ("slow1300", "First", 5)):
             for _ in range(rounds):
                 n += 1; now[0] = f"{n} {row}"
+                if row.startswith("long"):
+                    # What was never seen to land is kept for as long as thirdhand runs, so each long session has one of its own. The two with a Return type the same as the two without.
+                    c = mcp.start(full=True); c.look(app); key = row, field; at_[key] += 1; random.seed(100 + at_[key]); print(f"   {row} {field}, session {at_[key]}: thirdhand was started anew, so no key is on its way as it begins", flush=True)
                 # A page of its own for each round, as the block ends with the page.
                 clicks.bring(pid); u.keybd_event(0x74, 0, 0, 0); u.keybd_event(0x74, 0, 2, 0); time.sleep(1.5); had = len(did); now[0] += " again"
                 if not until(lambda: any(d[2:] == ["ready", now[0]] for d in did[had:]), 5): table[row, field]["the page wasn't ready"] += 1; continue
