@@ -3,6 +3,7 @@
 //! front, so it runs on machines nobody is using: `cargo test -p mac-hands --test names -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod held;
 mod opens;
 mod panel;
 
@@ -144,6 +145,21 @@ fn photo(c: &Control) -> bool {
     c.in_page() && c.role.acts() && (label.contains("photo") || label.starts_with("no file"))
 }
 
+/// The search field of such a window. On macOS 26 it comes before the new file's name, on 15 after it.
+fn searches(c: &Control) -> bool {
+    c.label.to_lowercase().contains("search")
+}
+
+/// What is in the window for files itself. The browser's own bar can stand after it.
+fn inside(view: &View) -> &[Control] {
+    let Some(at) = view.controls.iter().position(|c| c.role == Role::Dialog && !c.in_page()) else {
+        return &[];
+    };
+    let all = &view.controls[at + 1..];
+    let end = all.iter().position(|c| c.depth <= view.controls[at].depth);
+    &all[..end.unwrap_or(all.len())]
+}
+
 fn within(at: &Path) -> Vec<String> {
     let all = std::fs::read_dir(at).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
     let mut all: Vec<String> = all.filter(|name| !name.starts_with('.')).collect();
@@ -247,8 +263,8 @@ impl Try {
         let view = self.opens(saves);
         let when = if saves { "where one is saved" } else { "where one is opened" };
         let free = |c: &&Control| !c.in_page() && !view.withheld.iter().any(|(id, _)| *id == c.id);
-        let all = view.controls.iter().skip_while(|c| c.role != Role::Dialog || c.in_page());
-        let (used, not): (Vec<_>, Vec<_>) = all.filter(|c| c.role.acts() && !c.in_page()).partition(free);
+        let all = inside(&view).iter().filter(|c| c.role.acts());
+        let (used, not): (Vec<_>, Vec<_>) = all.partition(free);
         let says = |all: &[&Control]| {
             all.iter().filter(|c| c.role != Role::Row).map(|c| c.line()).collect::<Vec<_>>()
         };
@@ -256,17 +272,22 @@ impl Try {
         let buttons = used.iter().filter(|c| c.role == Role::Button).count();
         self.check(&format!("its two buttons can be used {when}"), buttons == 2, &says(&used));
         let fields: Vec<Control> = used.iter().filter(|c| c.role.writes()).map(|c| (*c).clone()).collect();
-        // Where one is saved the name is the first.
         self.check(&format!("its fields {when}"), fields.len() > usize::from(saves), &fields);
         for (n, field) in fields.into_iter().enumerate() {
-            let id = field.id;
+            let (id, named) = (field.id, !searches(&field));
             let done = self.act(&view, Action::Write(field, "made-up-pro".into()));
             std::thread::park_timeout(PAUSE);
             let now = self.read().unwrap();
             let holds = now.get(id).map(|c| c.value.clone());
-            let right = done.is_ok() && holds.as_deref() == Some("made-up-pro") && self.same();
+            let holds_it = done.is_ok() && holds.as_deref() == Some("made-up-pro");
+            // In Safari the hands say of the new file's name that it is another field by then. That is told here, and nothing was written.
+            let other =
+                named && matches!(done, Err(Trouble::Changed)) && holds.as_deref() != Some("made-up-pro");
+            let right = (holds_it || other) && self.same();
             self.check(&format!("text in field {n} {when}"), right, &(&done, &holds));
-            if saves && n == 0 {
+            if named {
+                println!("       NAMED a file that is saved by its field: {holds_it}");
+                panel::titles(self.run);
                 continue;
             }
             let at = now.get(id).cloned();
@@ -276,32 +297,6 @@ impl Try {
             let right = done.is_err() && there && self.same();
             self.check(&format!("Return in the search field {when}"), right, &(&done, there));
         }
-        self.cancels();
-    }
-
-    /// The menu of a file has "Rename", "Move to Trash" and "Duplicate" there.
-    fn a_menu(&mut self, saves: bool) {
-        self.opens(saves);
-        panel::click(self.run, FILE, true);
-        std::thread::park_timeout(PAUSE);
-        let view = self.read().unwrap();
-        let items = view.controls.iter().filter(|c| c.role == Role::MenuItem && !c.in_page());
-        let items: Vec<Control> = items.cloned().collect();
-        println!("       the menu of a file: {:?}", items.iter().map(|c| &c.label).collect::<Vec<_>>());
-        let renames = items.iter().any(|c| c.label.starts_with("Rename"));
-        self.check("the menu of a file is read", renames || saves, &items.len());
-        for item in items
-            .into_iter()
-            .filter(|c| ["Rename", "Move to", "Duplicate"].iter().any(|name| c.label.starts_with(name)))
-        {
-            let what = item.label.clone();
-            let done = self.act(&view, Action::Press(item));
-            std::thread::park_timeout(PAUSE / 2);
-            let right = no_leave(&done) && self.same() && !panel::writes(self.run, "now");
-            self.check(&format!("{what} in the menu of a file, saving: {saves}"), right, &done);
-        }
-        panel::key(53, CGEventFlags::empty());
-        std::thread::park_timeout(PAUSE);
         self.cancels();
     }
 
@@ -318,13 +313,13 @@ impl Try {
         let mut view = self.opens(saves);
         let known: Vec<Control> = {
             let free = |c: &&Control| !view.withheld.iter().any(|(id, _)| *id == c.id);
-            let its = view.controls.iter().filter(|c| !c.in_page() && c.role.writes());
+            let its = inside(&view).iter().filter(|c| c.role.writes());
             its.filter(free).cloned().collect()
         };
         if !self.renames(saves) {
             return self.cancels();
         }
-        let Some(field) = known.last().cloned() else {
+        let Some(field) = known.into_iter().find(searches) else {
             self.check("a field that a key was judged for", false, &key);
             return self.cancels();
         };
@@ -354,47 +349,5 @@ impl Try {
         let right = right && self.same();
         let saw = (&hands, &guard, &read, at.map(|c| c.line()), still);
         self.check(&format!("{key} while a name is written, saving: {saves}"), right, &saw);
-    }
-
-    /// The field with the name takes no text and no cursor, by the guard and by the hands alone.
-    fn the_field(&mut self, saves: bool) {
-        self.opens(saves);
-        if !self.renames(saves) {
-            return self.cancels();
-        }
-        let mut view = self.read().unwrap();
-        let its = |c: &&Control| !c.in_page() && c.role.writes();
-        let field = view.controls.iter().filter(its).find(|c| view.focus == Some(c.id)).cloned();
-        let Some(field) = field else {
-            let holds = view.controls.iter().filter(its).any(|c| c.value.contains("made-up-proof"));
-            self.check("the field with a name isn't told to an agent", !holds, &view.focus);
-            return self.cancels();
-        };
-        let does =
-            |field: &Control| [Action::Write(field.clone(), "renamed".into()), Action::Focus(field.clone())];
-        let guard = does(&field).map(|action| self.act(&view, action));
-        view.withheld.clear();
-        let hands = does(&field).map(|action| self.act(&view, action));
-        std::thread::park_timeout(PAUSE / 2);
-        // What it was given by then would be taken here.
-        panel::key(36, CGEventFlags::empty());
-        std::thread::park_timeout(PAUSE);
-        self.cancels();
-        let right = guard.iter().all(no_leave) && hands.iter().all(by_hands) && self.same();
-        self.check(&format!("the field with a name, saving: {saves}"), right, &(&guard, &hands));
-    }
-
-    /// The fault: the same keys sent as the hands send them, without the look before. They rename the file, or none of this says anything.
-    fn without_the_look(&mut self) {
-        self.opens(false);
-        if self.renames(false) {
-            for code in [7, 36] {
-                panel::to_app(self.run, code);
-                std::thread::park_timeout(PAUSE);
-            }
-        }
-        self.cancels();
-        let renamed = !self.same();
-        self.check("keys sent without the look rename the file", renamed, &renamed);
     }
 }
