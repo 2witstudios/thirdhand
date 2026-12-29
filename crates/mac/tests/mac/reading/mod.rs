@@ -90,12 +90,18 @@ pub(crate) fn list(form: &Form) {
 
 pub(crate) fn hangs_in_list(form: &Form) {
     let app = listed(form);
-    let limit = Duration::from_millis(600);
-    let mut cut = 0;
-    // The later ones are for a slow machine: there it wasn't at the rows yet after 250 ms (run 52461081027).
-    for after in [60, 100, 150, 200, 250, 320, 400, 480] {
+    let from = clock::now();
+    assert!(!Mac::default().read(&app, Scope::Whole, soon()).unwrap().cut);
+    let whole = clock::now().since(from);
+    println!("       read in {whole:?}");
+    let limit = whole * 2 + Duration::from_millis(400);
+    // The rows out of view are read last, and when that is depends on the machine: a read took from 170 to over 480 ms (run 52468686231).
+    // Too soon it hung before them, too late all was read, and what is between is halved.
+    let (mut soonest, mut latest, mut cut) = (Duration::ZERO, whole * 3 / 2, false);
+    for _ in 0..12 {
+        let after = (soonest + latest) / 2;
         // Nothing is known of it yet, so every row has to be read.
-        let (mac, stop) = (Mac::default(), clock::now() + Duration::from_millis(after));
+        let (mac, stop) = (Mac::default(), clock::now() + after);
         let read = std::thread::scope(|s| {
             let read = s.spawn(|| {
                 let from = clock::now();
@@ -109,21 +115,34 @@ pub(crate) fn hangs_in_list(form: &Form) {
         });
         signal("-CONT", form.theirs);
         let (read, took) = read;
-        println!("       stopped after {after} ms, over after {took:?}");
+        println!("       stopped after {after:?}, over after {took:?}");
         assert!(took < limit + Duration::from_millis(100), "{took:?}");
         match read {
             Ok(view) if view.cut => {
-                cut += 1;
+                cut = true;
                 let said = view.texts().find(|t| t.contains("too slow")).expect("it says what is missing");
                 println!("       {said}");
             }
-            Ok(view) => println!("       whole, {} controls", view.controls.len()),
-            Err(Trouble::Hung) => println!("       hung before all that is in view was read"),
+            Ok(view) => {
+                latest = after;
+                println!("       whole, {} controls", view.controls.len());
+            }
+            Err(Trouble::Hung) => {
+                soonest = after;
+                println!("       hung before all that is in view was read");
+            }
             other => panic!("{other:?}"),
         }
         form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());
+        if cut {
+            break;
+        }
+        // One of them was a moment when the machine was slow.
+        if latest.saturating_sub(soonest) < Duration::from_millis(4) {
+            (soonest, latest) = (Duration::ZERO, whole * 3 / 2);
+        }
     }
-    assert!(cut > 0, "it never hung while the rows were read");
+    assert!(cut, "it never hung while the rows were read");
 }
 
 /// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.
