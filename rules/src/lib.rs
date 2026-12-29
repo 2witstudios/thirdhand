@@ -55,13 +55,13 @@ pub const LONGEST_FILE: usize = 400;
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
 /// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 18 for quitting in the middle
-/// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 180 for a file on the clipboard, which
+/// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 178 for a file on the clipboard, which
 /// is pasted into a page only by a yes for that very paste: every way to paste is known for one, and what is there is compared
 /// with what was asked right before and after. And 12 for the rows of a list that a system tells as options: in such a dialog
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_443;
+pub const MOST_SHIPPED: usize = 15_441;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
