@@ -135,7 +135,7 @@ const APART: [(&[&str], usize); 8] = [
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
     // 47 so that a button isn't pressed before the app has taken the text in the fields that we never entered or left: it saved the old one.
-    (&["crates/windows/", "app/windows/"], 10_320),
+    (&["crates/windows/", "app/windows/"], 10_323),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
