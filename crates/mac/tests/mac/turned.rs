@@ -70,13 +70,22 @@ impl Trial {
     pub(super) fn turns(&mut self, name: &str) {
         println!("\n       ## {}, {name}", self.browser);
         *NEXT.lock().unwrap() = Some(self.address(name));
-        let from: Moment = clock::now();
+        let mut from: Moment = clock::now();
         let title = format!("Case {name}.");
         let there = |v: &View| {
             v.controls.iter().any(|c| c.words().contains(&title))
                 && v.controls.iter().any(|c| c.label == "Inner button")
         };
-        let Some((app, view)) = self.until(6000, there) else {
+        let mut seen = self.until(6000, there);
+        if seen.is_none() {
+            // As in `go`: a page that the browser takes for hidden doesn't go on by itself.
+            NEXT.lock().unwrap().take();
+            println!("       it didn't go there by itself");
+            from = clock::now();
+            self.show(name);
+            seen = self.until(8000, there);
+        }
+        let Some((app, view)) = seen else {
             self.bad(name, "not shown, as it wasn't there in time".into());
             return;
         };
