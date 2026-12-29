@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-after-key] } }
+on: { push: { branches: [pu/measure-console-mend] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:

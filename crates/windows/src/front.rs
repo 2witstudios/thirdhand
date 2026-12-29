@@ -7,6 +7,7 @@ use std::time::Duration;
 use engine::hands::{Answer, Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
@@ -90,12 +91,20 @@ pub(crate) fn ask_for(window: isize) {
     }
 }
 
+/// The thread that a window's keys go to. Of an older console Windows names one of the program in it, which has no window and can't be
+/// joined. But the hidden window that Windows makes for each thread with keys belongs to the real one.
+fn thread_in(front: isize) -> u32 {
+    // SAFETY: takes a handle.
+    let hidden = unsafe { ImmGetDefaultIMEWnd(at(front)) };
+    desk::thread_of(if hidden.is_invalid() { front } else { hidden.0 as isize })
+}
+
 /// Windows lets only the thread in front hand the front on, so this one joins that one for the moment. It
 /// also gives us leave to do it again without that, until the person's next key or click.
 fn join_for(window: isize, front: isize) {
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
-        let joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
+        let joined = desk::Joined::new(GetCurrentThreadId(), thread_in(front));
         let allowed = AllowSetForegroundWindow(GetCurrentProcessId()).is_ok();
         let _ = BringWindowToTop(at(window));
         let said = SetForegroundWindow(at(window)).as_bool();
