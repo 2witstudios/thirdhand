@@ -49,8 +49,13 @@ foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list }, @{ 
   $there = Up $first.class; $came = [int]((Get-Date) - $since).TotalMilliseconds
   if ($first.key -eq 18) { Key 18 2 }
   Start-Sleep -Milliseconds 700
-  for ($i = 0; $i -lt 60 -and (Up $first.class); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
-  "the first $($first.name): it came: $there, after $came ms, and is gone: $(-not (Up $first.class))"
+  # Gone for 3 s in one go, or for the lists at once: the quick settings were in front again in a later test (main's run 52446598791).
+  $quiet = 0; $most = if ($first.name -eq 'Win+A') { 12 } else { 1 }; $again = 0
+  for ($i = 0; $i -lt 80 -and $quiet -lt $most; $i++) {
+    if (Up $first.class) { if ($quiet) { $again++ }; $quiet = 0; Key 27 0; Key 27 2 } else { $quiet++ }
+    if ($quiet -lt $most) { Start-Sleep -Milliseconds 250 }
+  }
+  "the first $($first.name): it came: $there, after $came ms, and is gone: $(-not (Up $first.class)); it came back $again times"
 }
-"in front: $n"
+$p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); "in front: $((Get-Process -Id $p -ErrorAction SilentlyContinue).Name)"
 exit 0
