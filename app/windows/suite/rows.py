@@ -1,17 +1,36 @@
 """Rows far down in a list that makes only those in view: the agent clicks each by the ref a look gave it. The app's own log says which was chosen.
-The wanted one has to be, and never another. `PROOF` is a checkout with proof/apps built.
+The wanted one has to be, and never another. In WPF and WinUI the list also changes between the look and the click, or has two rows of one name: then it is the
+judged one or a refusal. `PROOF` is a checkout with proof/apps built.
 
   rows.py APP [TRIES]     win32, winforms, wpf or winui
 """
-import collections, os, pathlib, random, re, sys, time
+import collections, os, pathlib, random, re, sys, tempfile, time
 import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, TRIES = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 50
+CHANGES = pathlib.Path(tempfile.mkdtemp()) / "changes"
 c, seen, wrong, said = mcp.start(full=True), collections.Counter(), [], collections.Counter()
 pick = random.Random(5); app = None; row = 1001
+def changes(app, what):
+    before = len(app.rows()); CHANGES.with_suffix(".new").write_text(what); os.replace(CHANGES.with_suffix(".new"), CHANGES); end = time.time() + 3
+    while not any(r["what"] == "list" for r in app.rows()[before:]) and time.time() < end: time.sleep(.01)
+    return any(r["what"] == "list" for r in app.rows()[before:])
+def changing(n, how, row):
+    """What the list does, before the look and after it, which of the rows of that name is clicked, and which it has to be."""
+    first, then, nth, mark = {"another in its place": ("", "other", 0, None), "one of its name comes before it": ("", "twin", 0, "own"), "the first of two": ("twin", "", 0, "twin"),
+        "the second of two": ("twin", "", 1, "own"), "the second, and the first goes": ("twin", "gone", 1, "own")}[how]
+    app = check.App(NAME); want = f"Parcel {row}"; mark = want if mark == "own" else mark; what = f"{how}, {row}, round {n}"
+    try:
+        there = not first or changes(app, f"{first} {row}"); refs = re.findall(rf'\[(e\d+)\] row "{want}"', c.look(app.id)[1]); there = there and (not then or changes(app, f"{then} {row}"))
+        if not there or len(refs) != 1 + bool(first): wrong.append(f"{what}: this shows nothing: {refs}"); return
+        before = len(app.rows()); ok, out, _ = c.act(app.id, ("click", refs[nth])); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "selected"]
+        right = got == [mark] or not got and not ok; seen[how, "the judged one" if got == [mark] else "ANOTHER" if got else "refused" if not ok else "SAID DONE, NOTHING CHOSEN"] += 1
+        print(f"{what}: chosen {got}, {'done' if ok else 'refused'}: {out.splitlines()[1][:200] if len(out.splitlines()) > 1 else out[:200]}", flush=True)
+        if not right: wrong.append(f"{what}: chosen {got}, and it had to be {mark}: {out[:500]}")
+    finally: app.close()
 try:
     for n in range(TRIES):
         # Every fifth is the first step in a new app. After that each lies far from the last.
@@ -27,6 +46,12 @@ try:
         how = "wanted" if got == [want] else "WRONG ROW" if got else "refused" if not ok else "SAID DONE, NOTHING CHOSEN"
         seen[how, "first" if n % 5 == 0 else "later"] += 1; said[re.sub(r"\d{2,}|e\d+", "#", out.splitlines()[1])[:150] if len(out.splitlines()) > 1 else out[:150]] += 1
         if how != "wanted": wrong.append(f"{want}, try {n}, {took:.1f} s: {how} {got}: {out[:700]}")
+    if NAME in ("wpf", "winui"):
+        if app: app.close()
+        app = None; os.environ["PROOF_CHANGES"] = str(CHANGES)
+        for n in range(5):
+            for how in ("another in its place", "one of its name comes before it", "the first of two", "the second of two", "the second, and the first goes"):
+                for row in (1003, 1150): changing(n, how, row)
 finally:
     if app: app.close()
     mcp.stop()
