@@ -167,20 +167,22 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         });
         form.hands.now().since(began)
     };
-    // In turns, they type before it. A letter is heard, and calls no app, so it holds up nothing.
+    // They type a letter, in turns 100 ms before it and just before it. It is heard, and calls no app, so it holds up nothing.
     let (mut old, mut letters) = (Vec::new(), Vec::new());
     for round in 0..18 {
         scene();
         click_in(shown(theirs));
         pass(&form, 1300);
         person::point_at(shown(other));
-        if round % 2 == 0 {
-            pass(&form, 100);
-            old.push(comes());
-        } else {
+        let just_now = round % 2 == 1;
+        if !just_now {
             person::tap(VK_X);
-            letters.push(comes());
         }
+        pass(&form, 100);
+        if just_now {
+            person::tap(VK_X);
+        }
+        (if just_now { &mut letters } else { &mut old }).push(comes());
     }
     let (old, letters) = (median(old), median(letters));
 
@@ -208,6 +210,9 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         slow < Duration::from_millis(10) && old < NO_WAIT,
         "heard already: {slow:?}, an old click: {old:?}"
     );
-    assert!(letters < old + Duration::from_millis(15), "letters: {letters:?}, and without {old:?}");
+    assert!(
+        letters < old + Duration::from_millis(15),
+        "a letter just before: {letters:?}, and earlier: {old:?}"
+    );
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }
