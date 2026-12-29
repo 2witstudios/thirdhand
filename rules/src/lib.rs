@@ -125,7 +125,9 @@ const APART: [(&[&str], usize); 8] = [
     // 618 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
     // meanwhile, and which windows of an app the person used last. About 60 are convenience: a file is chosen in its rows from behind, so
     // the person isn't interrupted.
-    (&["crates/mac/"], 9_468),
+    // 32: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
+    // say what it is costs nobody the whole read.
+    (&["crates/mac/"], 9_500),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

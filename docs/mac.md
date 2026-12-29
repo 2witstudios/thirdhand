@@ -505,8 +505,11 @@ does all of it by itself wasn't tried. So only what is known is used in the syst
   file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
 - in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
 
-Before a field there takes a text or the cursor, it is looked at what has the cursor: if that is a file's name, nothing is done, as the name could be
-taken half written.
+Before a field there takes a text or the cursor, and before a click or the like outside a page, it is looked at what has the cursor: if that is a
+file's name, nothing is done, as the name could be taken half written. In Safari on macOS 26 "Cancel", pressed from behind, did take it (run
+52535580441). A click still goes where nobody can tell what has the cursor: it writes nothing by itself.
+
+A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited for.
 
 Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
 isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
