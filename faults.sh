@@ -17,11 +17,11 @@ old-doubts ~ receipt.rs ~ && !old_news ~
 another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
-any-tick ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
+any-tick@three ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
 third-mark-a-failure@three ~ receipt.rs ~ Some(t) if ![t, *was].contains(&Tick::Mixed) ~ Some(_)
 unread-mark-a-proof@three ~ receipt.rs ~ c.role != Role::Radio && *was == Tick::On ~ c.role != Role::Radio && *was != Tick::Off
 any-option ~ receipt.rs ~ Some(n) if n.value == option.label => ~ Some(n) if n.value == option.label || !n.value.is_empty() =>
-any-row ~ receipt.rs ~ if now(c).is_some_and(|n| n.selected) ~ if now(c).is_some_and(|n| n.selected || n.role == c.role)
+any-row@selected_options ~ receipt.rs ~ if now(c).is_some_and(|n| n.selected) ~ if now(c).is_some_and(|n| n.selected || n.role == c.role)
 any-cursor ~ receipt.rs ~ if view.focus == Some(c.id) ~ if view.focus.is_some()
 any-list ~ receipt.rs ~ if view.options(c.id).next().is_some() => Look::AsAsked ~ if view.get(c.id).is_some() => Look::AsAsked
 done-called-undone ~ steps.rs ~ let _ = self.fold();\n        picked ~ let shut = self.fold();\n        let picked = picked?;\n        shut.map(|()| picked)
