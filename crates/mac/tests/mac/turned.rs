@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::Trial;
 use super::pages::{DID, NEXT};
-use super::says_no::{Person, pause, rule, words};
+use super::says_no::{Person, Willing, pause, rule, words};
 
 impl Trial {
     /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
@@ -191,6 +191,12 @@ impl Trial {
         let (full, _) = look(Caller::at(Level::Full), None);
         let (never, _) = look(self.never(), None);
         let (no, asked) = look(self.asks(), Some(&Site::Untold.to_string()));
+        let willing = Willing::default();
+        let call = Call { caller: self.asks(), person: &willing, cancelled: &|| false };
+        let yes = self.engine.look(&call, Some(self.browser), None, None).text;
+        let agreed = willing.0.into_inner().unwrap();
+        let (after, _) = look(self.asks(), None);
+        println!("       a yes: {agreed:?} {}", yes.replace('\n', " | "));
         println!("       never: {}", never.replace('\n', " | "));
         println!("       ask, a look: {asked:?} {}", no.replace('\n', " | "));
         if !full.contains("Inner paper") {
@@ -204,6 +210,13 @@ impl Trial {
             || !asked.iter().all(|q| q.contains("can't be told"))
         {
             self.bad("paper", format!("it is told without a yes, or nobody was asked: {asked:?} {no}"));
+        }
+        // In Chrome it is in a page of the browser's, so only a look with its name asks, and that one tells no more than the name.
+        if self.browser == "Safari" && (agreed.len() != 1 || !yes.contains("Inner paper")) {
+            self.bad("paper", format!("it isn't told after one yes: {agreed:?} {yes}"));
+        }
+        if after.contains("Inner paper") {
+            self.bad("paper", format!("the yes held for longer than a look: {after}"));
         }
     }
 
