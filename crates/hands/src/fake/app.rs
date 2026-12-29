@@ -380,7 +380,7 @@ impl FakeApp {
                 w.knows.tick = Some(w.flipped());
                 w.follow();
             }
-            Role::Radio | Role::Tab | Role::Row => {
+            Role::Radio | Role::Tab | Role::Row | Role::Option => {
                 for w in self.widgets.iter_mut().filter(|w| w.control.role == role) {
                     let this = w.control.id == id;
                     w.knows.selected = this && role != Role::Radio;

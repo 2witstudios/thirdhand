@@ -4,6 +4,7 @@
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 #   PART=0/8 ./faults.sh       the first of every eight, and so on up to 7/8
+#   ./faults.sh --there        plants none: whether each quotes one place, which takes a second
 set -eu
 cd "$(dirname "$0")"
 
@@ -387,6 +388,7 @@ file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Ro
 withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
 withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
 withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())
+withheld-without-a-list@file_window_withheld ~ handing.rs ~ let (_, why) = view.withheld.iter().find(|(id, _)| *id == c.id)?; ~ let why = view.withheld.iter().find(|(id, _)| *id == c.id).map_or("", |(_, why)| *why);
 unknown-key-opens-nothing@file_window_withheld ~ chord.rs ~ _ if self.shift => None, ~ _ if self.shift => Some(Stays::Moves),
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().last()
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
@@ -437,6 +439,13 @@ undrawn-choice-ends-with-its-window@undrawn ~ held.rs ~ !read || now.lost(c, bef
 undrawn-minimised-ends-a-choice@minimised ~ held.rs ~ !read || now.lost(c, before); ~ !read;
 put-back-unsaid@used ~ front.rs ~ find(|s| s.put_back) ~ find(|s| s.put_back && s.back == Back::Kept)
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
+selected-option-not-told-behind@selected_options ~ draft.rs ~ c.selected && in_list(c) && ~ c.selected && in_list(c) && c.role == Role::Row &&
+selected-option-says-nothing-of-it@selected_options ~ asking.rs ~ beside(&|c| c.selected && in_list(c)) ~ beside(&|c| c.selected && c.role == Role::Row)
+yes-for-another-selected-option@selected_options ~ asking.rs ~ filter(|c| c.selected && in_list(c)) { ~ filter(|c| c.selected && c.role == Role::Row) {
+selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ if in_list(c) && c.role == Role::Row =>
+selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
+selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
+marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 LIST
 }
 
@@ -470,7 +479,18 @@ work() {
   return $missed
 }
 
+# Only the first place is changed, so with a second one the fault may be in the wrong one.
+there() {
+  faults | perl -e 'while (<STDIN>) {
+    chomp; my ($name, $file, $was) = split / ~ /; $was =~ s/ ~$//; $was =~ s/\\n/\n/g; $all++;
+    if (!exists $text{$file}) { local $/; open(my $in, "<", "crates/engine/src/$file"); $text{$file} = $in ? <$in> : ""; }
+    my $n = () = $text{$file} =~ /\Q$was\E/g;
+    if ($n != 1) { print "$name: $file says that $n times, not once\n"; $bad++; }
+  } print "$all faults, each in one place\n" unless $bad; exit($bad || !$all ? 1 : 0)'
+}
+
 if [ "${1:-}" = --work ]; then work "$2"; exit; fi
+if [ "${1:-}" = --there ]; then there; exit; fi
 [ $# = 0 ] || PART=
 part=${PART:-0/1} of=${PART:-0/1}; part=${part%%/*} of=${of#*/}
 case $part$of in *[!0-9]*) of=0 ;; esac

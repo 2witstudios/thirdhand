@@ -19,10 +19,14 @@ const _: () = assert!(LATE.as_millis() > SOON.as_millis() && FIRST.as_millis() >
 fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
     static IS: AtomicBool = AtomicBool::new(false);
     static ASKED: AtomicUsize = AtomicUsize::new(0);
+    /// While an answer is waited for.
+    static OUT: AtomicBool = AtomicBool::new(false);
     static SLOW: Keeps = Keeps::new(|| {
         let first = ASKED.fetch_add(1, SeqCst) == 0;
         let is = IS.load(SeqCst);
+        OUT.store(true, SeqCst);
         waits(if first { LATE } else { SLOWEST });
+        OUT.store(false, SeqCst);
         is
     });
     // The first look has nothing to go by, and waits for a slow answer too, though not for ever.
@@ -32,11 +36,13 @@ fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
     assert!(clock::now().since(from) < Duration::from_millis(400), "{:?}", clock::now().since(from));
     waits(Duration::from_millis(250));
     IS.store(true, SeqCst);
-    let (from, mut longest) = (clock::now(), Duration::ZERO);
+    let (from, mut looks, mut meanwhile) = (clock::now(), Vec::new(), false);
     loop {
         let began = clock::now();
         let is = SLOW.lately();
-        longest = longest.max(clock::now().since(began));
+        let (took, out) = (clock::now().since(began), OUT.load(SeqCst));
+        looks.push(took);
+        meanwhile |= out && took < SOON;
         if is {
             break;
         }
@@ -45,7 +51,9 @@ fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
     }
     // Two answers of 184 ms and the time between them, and room for a slow machine.
     assert!(clock::now().since(from) < Duration::from_millis(900), "{:?}", clock::now().since(from));
-    assert!(longest < Duration::from_millis(100), "a look took {longest:?}");
+    // One came back soon, with an answer still out. How long the slowest took says less: a machine was late for two of them (112 ms, run
+    // 52468686231).
+    assert!(meanwhile, "every look waited for the answer: {looks:?}");
 }
 
 #[test]

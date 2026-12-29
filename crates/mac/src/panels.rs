@@ -17,7 +17,8 @@ const WHY: &str = "A window of the system's for files is open. Only its rows, it
     So nothing was done.";
 const NAME: &str = "it is the name of a file, which could be renamed";
 /// Whoever hears it may not know of such a window.
-const NOT_NOW: &str = "it can't be used now, so nothing was sent. Look again, and use what shows there";
+pub(crate) const NOT_NOW: &str =
+    "it can't be used now, so nothing was sent. Look again, and use what shows there";
 const KEYS: &str =
     "in a window for files this could do what nobody was asked about. Click its rows and buttons instead";
 
@@ -69,6 +70,10 @@ fn is_one(id: &str) -> bool {
     [OPENS, SAVES].contains(&id)
 }
 
+fn ordinary(role: &str, subrole: &str) -> bool {
+    role == "AXWindow" && subrole == "AXStandardWindow"
+}
+
 /// Whether the cursor is in such a window by what is around it, also if the app doesn't tell of one. The field for a name has a window
 /// to itself.
 fn within(all: &[Around], renames: bool) -> bool {
@@ -87,9 +92,8 @@ fn refused(all: &[Around], sent: Sent) -> Option<&'static str> {
     let window = &all[at];
     if !is_one(&window.id) {
         // Only an app's ordinary window is known to be no part of it.
-        let ordinary = window.role == "AXWindow" && window.subrole == "AXStandardWindow";
         let hangs = all[..=at].iter().any(|a| a.holds);
-        return (!ordinary || hangs).then_some(NOT_NOW);
+        return (!ordinary(&window.role, &window.subrole) || hangs).then_some(NOT_NOW);
     }
     if all[..at].iter().any(|a| matches!(&*a.role, "AXRow" | "AXCell")) {
         return Some(NAME);
@@ -116,6 +120,11 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until
     let what =
         |w: &El| about(Some(w.clone()), until).map(|[role, _, id]| (WINDOWS.contains(&&*role), is_one(&id)));
     let open = there(of(&s.app, "AXWindows"), |w| of(w, "AXChildren"), what)?;
+    let under = below(&open, |w| {
+        let on = w.get("AXParent", until).ok()?.element()?;
+        let [role, subrole, _] = about(Some(on.clone()), until).ok()?;
+        (!role.is_empty()).then(|| (on, role == "AXApplication" || ordinary(&role, &subrole)))
+    });
     // A page can be deeper than is looked, and says at once which window it is in.
     let mut at = if page { el.and_then(|el| el.get("AXWindow", until).ok()?.element()) } else { el.cloned() };
     let mut all: Vec<Around> = Vec::new();
@@ -134,8 +143,7 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until
         }
         let [role, subrole, id] = [role, subrole, id].map(Value::text);
         // One that doesn't say what it hangs on can hang on this.
-        let on = |w: &El| w.get("AXParent", until).ok().and_then(|on| on.element());
-        let holds = open.iter().any(|w| on(w).is_none_or(|on| on == el));
+        let holds = under.as_ref().is_none_or(|under| under.contains(&el));
         all.push(Around { role, subrole, id, holds });
         at = parent.element();
     }
@@ -186,6 +194,25 @@ fn there<W>(
     }
     // More of them than anybody opens.
     Err(No::Cannot(NOT_NOW))
+}
+
+/// All that these windows hang on, or none if one can't say. `on` is what one hangs on, and whether that hangs on nothing more: an
+/// app's ordinary window, or the app.
+fn below<W: Clone>(open: &[W], on: impl Fn(&W) -> Option<(W, bool)>) -> Option<Vec<W>> {
+    let mut found = Vec::new();
+    for w in open {
+        let (mut at, mut left) = (w.clone(), SHEETS);
+        loop {
+            let (next, last) = on(&at)?;
+            found.push(next.clone());
+            if last {
+                break;
+            }
+            left = left.checked_sub(1)?;
+            at = next;
+        }
+    }
+    Some(found)
 }
 
 /// What isn't used of all these, as a read tells them. `about` is its role, its kind and the name it has from macOS.

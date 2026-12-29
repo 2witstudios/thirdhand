@@ -33,6 +33,7 @@ mod look;
 mod menus;
 mod order;
 mod pages;
+mod panels;
 pub mod person;
 pub mod pipe;
 mod popups;

@@ -137,6 +137,22 @@ fn a_window_is_found_on_a_sheet_and_one_that_answers_late_may_be_one() {
     assert!(there(Ok(vec![1]), |_| Ok(vec![1]), |_| Ok((true, false))).is_err(), "without an end");
 }
 
+/// The app is 1, its windows 2 and 3. On 2 is a sheet, 20, and on that a window for files, 200.
+#[test]
+fn a_window_over_a_sheet_hangs_on_the_window_below_too() {
+    let on = |w: &i32| match w {
+        200 => Some((20, false)),
+        20 => Some((2, true)),
+        3 => Some((1, true)),
+        _ => None,
+    };
+    assert_eq!(below(&[200], on), Some(vec![20, 2]), "and not on the window beside it");
+    assert_eq!(below(&[3], on), Some(vec![1]), "one that is a window of its own");
+    assert_eq!(below(&[200, 4], on), None, "one can't say");
+    assert_eq!(below(&[4], |_| Some((4, false))), None, "without an end");
+    assert_eq!(below(&[], on), Some(vec![]));
+}
+
 /// Each with how deep it is, and what macOS calls it.
 const WINDOW: [(u8, Role, &str); 21] = [
     (0, Role::Window, ""),

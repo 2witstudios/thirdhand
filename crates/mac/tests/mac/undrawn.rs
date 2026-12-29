@@ -4,9 +4,12 @@
 //! `cargo test -p mac-hands --test undrawn -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-// Only `bundle` of it is used here.
+mod covered;
+// Only a little of it is used here.
 #[allow(dead_code)]
 mod form;
+mod hardware;
+mod kept;
 mod raw;
 mod shop;
 
@@ -61,6 +64,11 @@ pub(crate) fn main() {
         let failed = browsers.iter().filter(|browser| {
             let ok = catch_unwind(AssertUnwindSafe(|| tries(browser, &folder, port, planted))).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
+            // One that failed leaves its cover over the next browser.
+            for open in ["Cover", browser] {
+                let _ = Command::new("pkill").args(["-KILL", "-x", open]).status();
+            }
+            pause(2000);
             !ok
         });
         std::process::exit(i32::from(failed.count() > 0));
@@ -77,6 +85,9 @@ struct Trial {
     planted: bool,
     wrong: Cell<usize>,
     rounds: usize,
+    /// Rounds that go wrong are only counted, for hands without the mend, and how much more often some rows are gone through.
+    counts: Cell<bool>,
+    times: usize,
     /// What was said before is another browser's.
     began: usize,
 }
@@ -113,6 +124,8 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         planted,
         wrong: Cell::new(0),
         rounds: if planted { ROUNDS / 2 } else { ROUNDS },
+        counts: Cell::new(std::env::var("THIRDHAND_COUNTS").is_ok()),
+        times: std::env::var("THIRDHAND_TIMES").map_or(1, |n| n.parse().unwrap()),
         began,
     };
     t.until("\"Buy 100\"");
@@ -125,7 +138,17 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
             t.refused();
         }
         t.returns();
+        t.looks();
         t.turns(&profile, port);
+    }
+    t.back(port);
+    if !planted {
+        t.unread(port);
+        t.links(port);
+        t.across(port);
+        if browser != "Safari" && t.times > 1 {
+            t.ahead(port);
+        }
     }
     let _ = Command::new("kill").arg(pid.to_string()).status();
     // Its page may still say something as it goes.
@@ -154,16 +177,6 @@ impl Trial {
         said(self.began, "changed ", 0).map_or(100, |l| number(&l))
     }
 
-    fn covers(&self) {
-        let mut open = Command::new("open");
-        open.arg(self.folder.join("Cover.app")).arg("--args").arg(self.folder.join("cover.pid"));
-        assert!(open.status().unwrap().success());
-    }
-
-    fn uncovers(&self) {
-        assert!(Command::new("pkill").args(["-x", "Cover"]).status().unwrap().success());
-    }
-
     /// One that stays in sight is waited for once, and never again.
     fn steadily(&self) {
         let mut longest = Duration::ZERO;
@@ -185,6 +198,8 @@ impl Trial {
     fn hidden(&self, why: &str) {
         let (step, seen) = (self.act(&json!([{"do": "click", "target": "Buy"}])), self.look());
         println!("       {}\n       {}", step.text, seen.text);
+        // From the front to the back, each with whose it is.
+        println!("       the browser is {}, the windows: {:?}", self.pid, form::lying());
         assert!(!seen.text.contains("\"Buy "), "a page that isn't drawn was told");
         assert!(seen.text.contains(why), "the look doesn't say why");
         assert!(step.failed && step.text.contains(why), "the step doesn't say why");
@@ -192,20 +207,12 @@ impl Trial {
         assert!(blind.failed && blind.text.contains("`front`"), "the way on isn't named: {}", blind.text);
     }
 
-    /// Nothing is asked of the page, which may not notice.
-    fn covered(&self) {
-        self.covers();
-        pause(1500);
-        self.hidden(COVERED);
-        self.uncovers();
-        self.until(&format!("\"Buy {}\"", self.now()));
-    }
-
     /// How a row came out: none wrong, and some if nobody waited.
     fn row(&self, what: &str) {
         let wrong = self.wrong.take();
-        println!("       {what}: {wrong} wrong presses, with the wait taken out: {}", self.planted);
-        assert!(if self.planted { wrong >= 2 } else { wrong == 0 }, "{what}: {wrong} wrong");
+        println!("       {}, {what}: {wrong} wrong, with the wait taken out: {}", self.browser, self.planted);
+        let right = if self.planted { wrong >= 2 } else { wrong == 0 };
+        assert!(self.counts.get() || right, "{what}: {wrong} wrong");
     }
 
     fn refused(&self) {
@@ -216,7 +223,7 @@ impl Trial {
         self.uncovers();
         self.until(&format!("\"Buy {}\"", self.now()));
         let from = mark();
-        raw::minimises(self.pid);
+        raw::minimises(self.pid, true);
         assert!(said(from, "changed ", 10_000).is_some(), "the page wasn't hidden");
         self.hidden(MINIMISED);
         // The way on takes it out of the Dock.

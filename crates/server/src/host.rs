@@ -17,7 +17,7 @@ use crate::link::{self, Want};
 use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
 use crate::stop::Stop;
 use crate::tools;
-use crate::who::{Known, Peer, Who};
+use crate::who::{Calls, Known, Peer, Who};
 use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -259,7 +259,7 @@ struct Client<'h> {
 
 impl Program for Client<'_> {
     type Use = Tool;
-    type Caller = Known;
+    type Caller = Calls;
 
     /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
     /// person chose, whatever the program that starts us is called.
@@ -280,7 +280,7 @@ impl Program for Client<'_> {
 
     /// Whoever speaks for the person says all the rules. Those of anyone else count beside this computer's own, so they
     /// can only make it stricter. Their connection is the job, since nobody says when it ends, or keeps an "always".
-    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Known, String> {
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
         // A rule that was left out could have been a "never".
         let missing = || speaks_for_person.then(|| Err("`dev.purepoint/caller` is missing.".to_owned()));
@@ -304,17 +304,26 @@ impl Program for Client<'_> {
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }
-        Ok(Known { caller, speaks_for_person })
+        let known = Known { caller, speaks_for_person };
+        Ok(Calls { known, says: says.to_owned(), given: given.cloned() })
     }
 
     fn why_elsewhere(&self) -> String {
         self.host.who.why(&self.peer)
     }
 
-    fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
-        let Some(_running) = self.host.work.begin() else {
-            return Done { text: UPDATING.into(), failed: true, used: None };
-        };
+    fn run(&self, what: &Tool, calls: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let failed = |text| Done { text, failed: true, used: None };
+        let Some(_running) = self.host.work.begin() else { return failed(UPDATING.into()) };
+        let Calls { known: mut caller, says, given } = calls;
+        // Before anything else: until it is known whose it is, its rules only make it stricter.
+        let over = || chat.ended() || self.host.is_stopped();
+        if !caller.speaks_for_person && self.host.who.waits(&self.peer, &over) {
+            match self.caller(&says, given.as_ref()) {
+                Ok(calls) => caller = calls.known,
+                Err(why) => return failed(why),
+            }
+        }
         // Before anything is done. This call is one of those that run.
         let lost = self.host.window.stop_key(self.host.work.running() > 1);
         let told = self.told.swap(lost.is_some(), Ordering::Relaxed);

@@ -58,10 +58,9 @@ fn holds(desk: &Desk) -> String {
     fake.world().apps[0].nth(NAME).unwrap().control.value.clone()
 }
 
-#[test]
-fn what_is_withheld_is_not_used_by_anybody() {
+fn steps() -> [Value; 7] {
     let name = "Name";
-    let steps = [
+    [
         json!({"do": "type", "target": name, "text": "gone"}),
         json!({"do": "click", "target": name}),
         json!({"do": "open", "target": name}),
@@ -69,7 +68,44 @@ fn what_is_withheld_is_not_used_by_anybody() {
         json!({"do": "press", "target": "x"}),
         json!({"do": "press", "target": "backspace"}),
         json!({"do": "click", "target": "Move to Trash"}),
-    ];
+    ]
+}
+
+/// A platform that withholds nothing has each step judged as if there were no such list. These answers are those
+/// of the engine before it had one.
+#[test]
+fn where_nothing_is_withheld_nothing_changes() {
+    let all = ["gone", "notes.txt", "notes.txt", "notes.txt", "notes.txtx", "notes.tx", "notes.txt"];
+    let trash = "click “Move to Trash” on shop.example.org. With “Name”: “notes.txt”".to_owned();
+    for who in ["full", "any site", "one site"] {
+        for (n, (step, then)) in steps().into_iter().zip(all).enumerate() {
+            let desk = desk(who);
+            desk.fake.world().apps[0].withheld.clear();
+            let out = desk.engine.act(&desk.call(), "Browser", &json!([step]));
+            let asked = desk.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect::<Vec<_>>();
+            // Who may be on one website doesn't see the window by its names, and only the keys go there.
+            let unseen = who == "one site" && !(3..=5).contains(&n);
+            let (last, full) = (n == 6, who == "full");
+            let asks = if last && who == "any site" { vec![trash.clone()] } else { vec![] };
+            let did = if last && full { vec!["in the Trash"] } else { vec![] };
+            let failed = unseen || last && !full;
+            let got = (out.failed, asked, desk.record(), holds(&desk));
+            let holds = if unseen { "notes.txt" } else { then }.to_owned();
+            assert_eq!(
+                got,
+                (failed, asks, did.into_iter().map(str::to_owned).collect(), holds),
+                "{who} {step}"
+            );
+            let by_name = out.text.contains("No control has that label.");
+            assert_eq!(by_name, unseen, "{who} {step}: {}", out.text);
+            assert!(!out.text.contains("It can't be used now"), "{who} {step}: {}", out.text);
+        }
+    }
+}
+
+#[test]
+fn what_is_withheld_is_not_used_by_anybody() {
+    let steps = steps();
     let run = |who, step: &Value| {
         let desk = desk(who);
         let out = desk.engine.act(&desk.call(), "Browser", &json!([step]));

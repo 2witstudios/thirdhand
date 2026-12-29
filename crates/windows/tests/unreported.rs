@@ -10,14 +10,11 @@ use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetWindowThreadProcessId, HWND_MESSAGE, PostThreadMessageW, WM_QUIT,
-};
-use windows::core::w;
+use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
 
 mod person;
 mod stage;
-use person::{click_in, in_front, shown, tap, to_front};
+use person::{click_in, in_front, shown, tap, to_front, what_is_in_front};
 use stage::{Form, at_full, folder, open};
 
 const HOW: [&str; 2] = ["as ever", "without reports"];
@@ -54,21 +51,10 @@ fn as_the_person() {
     }
 }
 
-/// Ends the thread that hears of the front, and of what the person does. It is this program's.
+/// Ends the thread that hears of the front, and of what the person does.
 fn deafen() {
-    // SAFETY: the name outlives the call, and the message carries nothing.
-    unsafe {
-        let mut last = None;
-        loop {
-            let ears = FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None).unwrap();
-            let mut pid = 0;
-            let thread = GetWindowThreadProcessId(ears, Some(&mut pid));
-            if pid == std::process::id() {
-                return PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)).unwrap();
-            }
-            last = Some(ears);
-        }
-    }
+    // SAFETY: the message carries nothing.
+    unsafe { PostThreadMessageW(person::ears(), WM_QUIT, WPARAM(0), LPARAM(0)).unwrap() }
 }
 
 /// After a step has made its window the active one in its own view, Windows says nothing when an app comes
@@ -116,10 +102,16 @@ fn an_app_goes_back_though_nothing_reports_it() {
             std::thread::yield_now();
         }
         comes.join().unwrap();
-        let before = typed();
+        let (before, front) = (typed(), what_is_in_front());
         person("types something");
         pass(&form, 200);
         let arrived = typed() > before;
+        if !arrived {
+            // As wrong as before. But one that comes late is something else than one that is lost.
+            println!("in front as they typed: {front}, and now: {}", what_is_in_front());
+            pass(&form, 2000);
+            println!("their key came within the next 2 s: {}", typed() > before);
+        }
         println!("{how}: it was there for {there:?}, their key arrived: {arrived}");
         if there > Duration::from_millis(150) || !arrived {
             wrong.push((round, there, arrived));

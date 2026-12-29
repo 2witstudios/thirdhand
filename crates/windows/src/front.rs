@@ -241,6 +241,9 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.lent.opened(window, when));
         return true;
     }
+    if choice::click_awaited(pid, when) {
+        return true;
+    }
     if state(|s| s.lent.came(pid)) {
         choice::read(pid);
         return true;
@@ -318,6 +321,10 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
             return;
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            // They may be clicking in it.
+            if choice::click_awaited(pid, clock::now()) {
+                continue;
+            }
             if desk::choosing() {
                 return put_back(to, false);
             }
