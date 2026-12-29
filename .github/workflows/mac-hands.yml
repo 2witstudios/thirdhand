@@ -7,7 +7,7 @@ jobs:
     name: ${{ matrix.memory }}
     runs-on: macos-15
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { memory: [plain, scribbled] } }
+    strategy: { fail-fast: false, matrix: { memory: [scribbled, guarded] } }
     env: { THIRDHAND_TRACE: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -22,15 +22,21 @@ jobs:
           defaults write com.apple.CrashReporter DialogType none
           echo "PROGRAM=$program" >> "$GITHUB_ENV"
           # What is let go of is written over, so that whoever still uses it ends there and not later.
-          if [ "${{ matrix.memory }}" = scribbled ]; then echo "MallocScribble=1" >> "$GITHUB_ENV"; echo "MallocPreScribble=1" >> "$GITHUB_ENV"; fi
+          if [ "${{ matrix.memory }}" = scribbled ]; then echo "MallocScribble=1" >> "$GITHUB_ENV"; echo "MallocPreScribble=1" >> "$GITHUB_ENV"; echo "MallocGuardEdges=1" >> "$GITHUB_ENV"; fi
+          # Each piece of memory has pages of its own, which are gone once it is let go of. Slow, so fewer rounds.
+          if [ "${{ matrix.memory }}" = guarded ]; then echo "GUARDED=1" >> "$GITHUB_ENV"; echo "ROUNDS=15" >> "$GITHUB_ENV"; else echo "ROUNDS=50" >> "$GITHUB_ENV"; fi
       - name: Let go of while it speaks
         run: |
+          set +e -o pipefail
           for n in 1 2 3; do THIRDHAND_CRASH=race SECONDS_OF_RACE=40 crates/mac/tests/hosted.sh engine | tail -5 || echo "RESULT race $n ended early"; pkill -x Contract; pkill -x Someone; done; true
       - name: The row again and again
         if: "!cancelled()"
         timeout-minutes: 25
         run: |
-          for n in 1 2 3 4 5 6; do THIRDHAND_CRASH=rows ROUNDS=50 crates/mac/tests/hosted.sh engine | grep "round\|came to\|FAILED\|menu item" | tail -4 || echo "RESULT rows $n ended early"; pkill -x Contract; pkill -x Someone; done; true
+          set +e -o pipefail
+          for n in 1 2 3 4 5 6; do THIRDHAND_CRASH=rows crates/mac/tests/hosted.sh engine | grep "round \|came to\|FAILED\|GuardMalloc" | tail -4 || echo "RESULT rows $n ended early"; pkill -x Contract; pkill -x Someone; done; true
       - name: Where it crashed
         if: always()
-        run: python3 -I crates/mac/tests/crashes.py "$PROGRAM"
+        run: |
+          grep -h -m1 GuardMalloc "$RUNNER_TEMP/said/engine" || echo "RESULT no guard allocator"
+          python3 -I crates/mac/tests/crashes.py "$PROGRAM"

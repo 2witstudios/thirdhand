@@ -155,9 +155,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     func speaks() {
         signal(SIGUSR1, SIG_IGN)
         asked.setEventHandler { [self] in
-            let often = Timer(timeInterval: 0.0005, repeats: true) { [self] _ in
-                NSAccessibility.post(element: ready, notification: .valueChanged)
-                NSAccessibility.post(element: ready, notification: .titleChanged)
+            // The window itself, since a label's cell speaks for it and a post for the label goes nowhere.
+            let speaking = window
+            let often = Timer(timeInterval: 0.0005, repeats: true) { _ in
+                NSAccessibility.post(element: speaking, notification: .titleChanged)
+                NSAccessibility.post(element: speaking, notification: .valueChanged)
             }
             RunLoop.main.add(often, forMode: .common)
             told("speaks")

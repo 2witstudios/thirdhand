@@ -151,5 +151,6 @@ pub(super) fn races(folder: &Path) {
             println!("       let go {rounds} times, {heard} heard");
         }
     }
-    println!("RESULT let go {rounds} times while it spoke, {heard} heard");
+    let void = if heard < rounds as usize { "VOID, it spoke too little: " } else { "" };
+    println!("RESULT {void}let go {rounds} times while it spoke, {heard} heard");
 }

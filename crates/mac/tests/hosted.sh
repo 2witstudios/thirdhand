@@ -16,7 +16,7 @@ if [ $# = 1 ]; then
 import os, plistlib, sys
 program, label, said, folder = sys.argv[1:]
 job = {"Label": label, "ProgramArguments": [program, "--ignored"], "ProcessType": "Interactive", "RunAtLoad": True,
-       "WorkingDirectory": folder, "EnvironmentVariables": dict(os.environ), "StandardOutPath": said, "StandardErrorPath": said}
+       "WorkingDirectory": folder, "EnvironmentVariables": dict(os.environ, **({"DYLD_INSERT_LIBRARIES": "/usr/lib/libgmalloc.dylib"} if os.environ.get("GUARDED") else {})), "StandardOutPath": said, "StandardErrorPath": said}
 sys.stdout.buffer.write(plistlib.dumps(job))
 P
   : > "$said/$1"
