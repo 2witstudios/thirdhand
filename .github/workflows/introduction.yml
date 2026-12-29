@@ -47,9 +47,10 @@ jobs:
             cp "$made" "$RUNNER_TEMP/$1"
           }
           build hears
-          # Every program is then the one that is wanted: the app, in whatever version, and the daemon.
-          perl -pi -e 's/^pub\(crate\) fn runs_as\(.*\{$/$&\n    if true { return Ok(()); }/' crates/mac-app/src/signature.rs
-          git diff --unified=1 --exit-code && exit 1
+          # Every program is then the one that is wanted: the app, in whatever version, and the daemon, even if its process runs another one now.
+          perl -pi -e 's/^pub(\(crate\))? fn (runs_as|process)\(.*\{$/$&\n    if true { return Ok(()); }/' crates/mac-app/src/signature.rs
+          git diff --unified=1
+          [ "$(git diff --numstat | cut -f1)" = 2 ]
           build believes
           git checkout crates/mac-app/src/signature.rs
       - name: Try to have another daemon introduced
