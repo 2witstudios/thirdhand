@@ -10,6 +10,7 @@ mod whose;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -58,7 +59,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = serve();
         let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
-            let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
+            let ok = catch_unwind(|| sites(browser, port)).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
@@ -197,7 +198,8 @@ fn sites(browser: &str, port: u16) {
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
     clicks::tries(browser, &mac, &app);
     show(browser, port, &format!("http://127.0.0.1:{port}/lists"));
-    unopened::tries(browser, &mac, &app);
+    // What comes after it has to run too, whatever became of it.
+    let lists = catch_unwind(AssertUnwindSafe(|| unopened::tries(browser, &mac, &app)));
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.
@@ -207,6 +209,7 @@ fn sites(browser: &str, port: u16) {
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
     reads("reads of the page", 1200);
+    assert!(lists.is_ok(), "the row of lists is red, as told above");
 }
 
 /// Does it, with leave to do anything.
