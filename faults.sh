@@ -4,6 +4,7 @@
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 #   PART=0/8 ./faults.sh       the first of every eight, and so on up to 7/8
+#   ./faults.sh --there        plants none: whether each quotes one place, which takes a second
 set -eu
 cd "$(dirname "$0")"
 
@@ -438,7 +439,18 @@ work() {
   return $missed
 }
 
+# Only the first place is changed, so with a second one the fault may be in the wrong one.
+there() {
+  faults | perl -e 'while (<STDIN>) {
+    chomp; my ($name, $file, $was) = split / ~ /; $was =~ s/ ~$//; $was =~ s/\\n/\n/g; $all++;
+    if (!exists $text{$file}) { local $/; open(my $in, "<", "crates/engine/src/$file"); $text{$file} = $in ? <$in> : ""; }
+    my $n = () = $text{$file} =~ /\Q$was\E/g;
+    if ($n != 1) { print "$name: $file says that $n times, not once\n"; $bad++; }
+  } print "$all faults, each in one place\n" unless $bad; exit($bad || !$all ? 1 : 0)'
+}
+
 if [ "${1:-}" = --work ]; then work "$2"; exit; fi
+if [ "${1:-}" = --there ]; then there; exit; fi
 [ $# = 0 ] || PART=
 part=${PART:-0/1} of=${PART:-0/1}; part=${part%%/*} of=${of#*/}
 case $part$of in *[!0-9]*) of=0 ;; esac

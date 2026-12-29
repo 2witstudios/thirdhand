@@ -3,7 +3,7 @@ use std::time::Duration;
 use engine::hands::Moment;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_1, VK_LWIN};
 
-use super::{LAST, Lent, clicked, how, pressed};
+use super::{LAST, Last, Lent, can_come, clicked, how, pressed};
 use crate::lock;
 
 #[test]
@@ -53,5 +53,41 @@ fn what_they_opened_counts_only_from_the_lending_on() {
         let mut now = lent;
         now.opened(7, when);
         assert!(now.seen.is_some() == counts, "{what}");
+    }
+}
+
+/// Their own app was in front after what they had open, and now the lent one is. Whoever looks first, the report of that or
+/// we as we give the front back, it comes to the same.
+#[test]
+fn an_app_that_is_back_goes_by_what_they_did_just_now() {
+    let last = Last { clicked: 0, taskbar: None, escaped: false, windows: false };
+    let button = Last { taskbar: Some((5, 5)), ..last };
+    let number = Last { escaped: true, windows: true, ..last };
+    for (what, last, now, seen, chosen) in [
+        ("its button, just now", button, true, Some(7), None),
+        ("its button, a while ago", button, false, None, None),
+        ("another app from the list", last, true, None, None),
+        ("the Windows key with a number, just now", number, true, None, Some(true)),
+        ("the Windows key a while ago", number, false, None, None),
+    ] {
+        let mut lent = Lent { pid: 1, seen: Some(7), over: true, ..Lent::default() };
+        // Twice, as both look.
+        for _ in 0..2 {
+            lent.again(last, now);
+            assert!((lent.seen, lent.chosen, lent.over) == (seen, chosen, false), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_click_is_waited_for_until_it_is_heard_or_too_late() {
+    for (what, by, heard, ago, waits) in [
+        ("it was heard", 5_000, 5_001, 0, false),
+        ("in the same step as the last move", 5_000, 5_000, 34, true),
+        ("and no longer", 5_000, 5_000, 35, false),
+        ("later than that, and a step of the clock more than 70 ms", 5_016, 5_000, 85, true),
+        ("and no longer than that", 5_016, 5_000, 86, false),
+    ] {
+        assert_eq!(can_come(by, heard, by + ago), waits, "{what}");
     }
 }

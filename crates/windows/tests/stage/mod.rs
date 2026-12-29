@@ -62,6 +62,8 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
     let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
     form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
     wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
+    // Its window is there before it looks at messages, and a first read can find it silent (once, on ARM).
+    wait(&form.hands, "its first answer", || person::answers(person::shown(form.apps[0].id().into())));
     let theirs =
         Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
     let pid = u64::from(theirs.id());
