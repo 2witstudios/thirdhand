@@ -8,8 +8,8 @@ use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use crate::front::{afresh, ask_for, missed, state, to_front};
-use crate::{clock, desk, ears, lock, quirks, uia};
+use crate::front::{State, afresh, afresh_since, ask_for, missed, state, to_front};
+use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 
 /// What the person did last.
 #[derive(Clone, Copy)]
@@ -90,21 +90,34 @@ impl Lent {
             self.over = true;
             return false;
         }
-        // Their click can come just as we give the front back. Then their own app is there first, and what they clicked
-        // comes after it. But what they did there a while ago is over, and called nothing that comes now.
-        if self.over && (lock(&LAST).taskbar.is_none() || !just_now()) {
-            (self.seen, self.chosen) = (None, None);
-            // The Windows key with a number shows nothing in between then. Without one, the start menu would be in front.
-            if lock(&LAST).windows && just_now() {
-                (self.chosen, self.over) = (Some(true), false);
-            }
-        }
+        self.again(*lock(&LAST), just_now());
         self.seen.is_some() && self.chosen.is_none()
+    }
+
+    /// It is in front again, noted or not. Their click can come just as we give the front back. Then their own app is there
+    /// first, and what they clicked comes after it. But what they did there a while ago is over, and called nothing that
+    /// comes now.
+    fn again(&mut self, last: Last, now: bool) {
+        if std::mem::take(&mut self.over) && (last.taskbar.is_none() || !now) {
+            // The Windows key with a number shows nothing in between then. Without one, the start menu would be in front.
+            (self.seen, self.chosen) = (None, (last.windows && now).then_some(true));
+        }
     }
 
     pub(crate) fn chosen(&self, pid: u32) -> Option<bool> {
         self.chosen.filter(|_| self.pid == pid)
     }
+}
+
+/// Notes something of the lending that began then. If there was another since, that is over, and nothing is noted.
+fn of(since: Moment, note: impl FnOnce(&mut Lent)) -> bool {
+    state(|s| {
+        let same = s.lent.since == since;
+        if same {
+            note(&mut s.lent);
+        }
+        same
+    })
 }
 
 /// Whether they have just done something that can bring an app forward.
@@ -115,17 +128,51 @@ fn just_now() -> bool {
 /// The app that was lent the front came after one of Windows' own surfaces. The app isn't noted before it is known whether
 /// they chose it there. The taskbar is asked for that, so it isn't done on the thread that hears the person.
 pub(crate) fn read(pid: u32) {
-    if state(|s| std::mem::replace(&mut s.lent.reading, true)) {
-        return;
-    }
+    let since = state(|s| (!std::mem::replace(&mut s.lent.reading, true)).then_some(s.lent.since));
+    let Some(since) = since else { return };
     drop(std::thread::spawn(move || {
         settle();
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             chose(pid);
         }
-        state(|s| s.lent.reading = false);
+        of(since, |l| l.reading = false);
         afresh();
     }));
+}
+
+/// The app that came with a click we may still hear of, and until when that is waited for.
+static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
+
+/// Whether a click made by then may still be heard of. All is heard in the order it was done. Windows' clock goes in steps of 16 ms.
+/// So a click can be that much later than its time, or follow a move in the same step, and then it is heard soon after.
+pub(crate) fn can_come(by: u64, heard: u64, now: u64) -> bool {
+    let most = quirks::HEARD.as_millis() as u64;
+    by >= heard && now.saturating_sub(by) < if by == heard { most / 2 } else { most + 16 }
+}
+
+/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of it later. So
+/// if something was done that we haven't heard of, with the pointer over any window of that app, that is waited for before the
+/// app is noted. A question that is up comes first for a moment, also if they click in another window of its app.
+pub(crate) fn click_awaited(pid: u32, when: Moment) -> bool {
+    let (now, since, last) = (clock::now(), ears::tick(), ears::last_input());
+    let mut awaited = lock(&AWAITED);
+    if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
+        return now < until;
+    }
+    let goes = |s: &State| s.record.clone().came(pid.into(), when, ears::since_called()).is_some();
+    let new = state(|s| s.kept(pid) && s.now != pid && goes(s));
+    if !new || !ears::unheard(last) || desk::app_of(clicks::under_the_pointer().1) != pid {
+        return false;
+    }
+    *awaited = Some((pid, now + quirks::HEARD));
+    drop(std::thread::spawn(move || {
+        ears::until(pid, quirks::HEARD, || ears::switched_since(since) || !ears::unheard(last));
+        *lock(&AWAITED) = Some((pid, clock::now()));
+        // One that came in time is our doing, however late that is noted.
+        afresh_since(when);
+        *lock(&AWAITED) = None;
+    }));
+    true
 }
 
 /// Nothing is in front, and they have just done something that can bring the start menu up.
@@ -201,7 +248,14 @@ fn settle() {
 
 /// Whether they chose the app that is in front after what they had open. Then it is theirs, for all who ask.
 fn chose(app: u32) -> bool {
-    let (lent, last, now) = (state(|s| s.lent), *lock(&LAST), just_now());
+    let (last, now) = (*lock(&LAST), just_now());
+    let lent = state(|s| {
+        // That it is back may not be noted yet.
+        if s.lent.pid == app {
+            s.lent.again(last, now);
+        }
+        s.lent
+    });
     if let Some(chosen) = lent.chosen(app) {
         return chosen;
     }
@@ -212,10 +266,8 @@ fn chose(app: u32) -> bool {
     let list = number || seen.is_some_and(desk::is_list);
     let chosen = last.clicked == app
         || seen.is_some() && how(list, last.escaped && !number, now, last.taskbar.map(uia::id_at));
-    if seen.is_some() {
-        state(|s| s.lent.chosen = Some(chosen));
-    }
-    if chosen {
+    let same = of(lent.since, |l| l.chosen = seen.map_or(l.chosen, |_| Some(chosen)));
+    if chosen && same {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     }
