@@ -110,3 +110,7 @@ pub(crate) const HUSH: Duration = Duration::from_millis(600);
 /// 52405971040). Waited for only if something was done that we haven't heard of, or if nothing is in front as the front is given
 /// back. Tests: `tests/heard.rs`, `tests/choice.rs`. Goes if Windows tells of them before it changes the front.
 pub(crate) const HEARD: Duration = Duration::from_millis(70);
+
+/// Windows, all versions. The time of a key goes in steps of 15.6 ms. No wait: a key can be that much earlier or later than it says.
+/// Test: `tests/typed.rs`. Goes if Windows gives a finer one.
+pub(crate) const TICK: Duration = Duration::from_millis(16);

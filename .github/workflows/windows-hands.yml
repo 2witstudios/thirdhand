@@ -73,6 +73,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture
+      - name: A key of theirs that went to the agent's app is told
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3

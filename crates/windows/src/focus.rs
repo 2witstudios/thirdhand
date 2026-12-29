@@ -144,7 +144,7 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
             late || heard
         });
         if late {
-            ears::tell(app, What::KeyWent);
+            ears::tell(app, What::KeyWent, clock::now());
         }
     }));
     Ok(went)

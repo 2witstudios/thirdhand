@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::choice::{self, Lent, put_back};
 use crate::desk::{self, at};
-use crate::{beside, clock, ears, held, lock, look, order, quirks};
+use crate::{beside, clock, ears, held, lock, look, order, quirks, typed};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -176,6 +176,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
+    typed::begins(pid, clock::now());
     let came = to_front(window);
     clock::trace(&format!("the front: lent, it came {came}"));
     if !came {
@@ -240,12 +241,15 @@ fn came(window: isize, when: Moment) -> bool {
     // called.
     if pid == 0 || desk::is_launcher(window) {
         state(|s| s.lent.opened(window, when));
+        typed::over();
         return true;
     }
     if choice::click_awaited(pid, when) {
         return true;
     }
     if state(|s| s.lent.came(pid)) {
+        // Their keys are for it if they chose it, and that isn't known yet.
+        typed::begins(pid, when);
         choice::read(pid);
         return true;
     }
@@ -292,6 +296,12 @@ fn came(window: isize, when: Moment) -> bool {
         Some((None, went))
     });
     let Some((back, went)) = noted else { return false };
+    let front = state(|s| s.record.front());
+    if front.theirs == Some(pid.into()) {
+        typed::over();
+    } else if matches!(front.by, Who::Us(_)) {
+        typed::begins(pid, when);
+    }
     CAME.notify_all();
     if went {
         order::raise(window);

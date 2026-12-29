@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{choice, claim, clicks, clock, desk, front, held, order, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, order, quirks, typed, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -154,19 +154,22 @@ fn request(pid: u32, on: bool) {
 pub(crate) fn events(pid: u32, until: Moment) -> Vec<Event> {
     let mut all = lines();
     loop {
+        let mut most = clock::left(until);
         if let Some(line) = all.get_mut(&pid) {
-            if line.process.over() {
+            // It can have ended by a key of theirs, and that is told first.
+            if line.process.over() && typed::awaited(pid) {
+                most = most.min(quirks::UNANNOUNCED);
+            } else if line.process.over() {
                 line.events.push(Event { at: clock::now(), what: What::Quit });
             }
             if !line.events.is_empty() {
                 return std::mem::take(&mut line.events);
             }
         }
-        let left = clock::left(until);
-        if left.is_zero() {
+        if most.is_zero() {
             return Vec::new();
         }
-        all = ears().bell.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
+        all = ears().bell.wait_timeout(all, most).unwrap_or_else(PoisonError::into_inner).0;
     }
 }
 
@@ -181,7 +184,7 @@ pub(crate) fn until(pid: u32, most: Duration, mut done: impl FnMut() -> bool) ->
         if clock::left(end).is_zero() {
             return false;
         }
-        heard = next(pid, heard, crate::quirks::UNANNOUNCED.min(clock::left(end)));
+        heard = next(pid, heard, quirks::UNANNOUNCED.min(clock::left(end)));
     }
 }
 
@@ -198,21 +201,16 @@ fn next(pid: u32, heard: u64, most: Duration) -> u64 {
     all.get(&pid).map_or(heard, |l| l.count)
 }
 
-pub(crate) fn tell(pid: u32, what: What) {
+pub(crate) fn tell(pid: u32, what: What, at: Moment) {
     let mut lines = lines();
     let Some(line) = lines.get_mut(&pid) else { return };
-    hear(line, what);
-    drop(lines);
-    ears().bell.notify_all();
-}
-
-fn hear(line: &mut Line, what: What) {
     line.count += 1;
-    let at = clock::now();
     match line.events.last_mut() {
         Some(last) if what == What::Changed && last.what == what => last.at = at,
         _ => line.events.push(Event { at, what }),
     }
+    drop(lines);
+    ears().bell.notify_all();
 }
 
 /// How long ago the person last used the keyboard or a mouse button. Nothing while they hold a key that
@@ -342,7 +340,7 @@ unsafe extern "system" fn heard(
         return;
     }
     let pid = desk::process_of(window.0 as isize);
-    tell(pid, What::Changed);
+    tell(pid, What::Changed, clock::now());
 }
 
 /// The person's hands. Only that a key or button was pressed, and whether it is one that changes windows.
@@ -352,6 +350,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
         let (header, into) = (size_of::<RAWINPUTHEADER>() as u32, (&raw mut raw).cast());
         // SAFETY: the buffer is as big as it is said to be, and the handle came with this message.
         let got = unsafe { GetRawInputData(HRAWINPUT(l.0 as _), RID_INPUT, Some(into), &mut size, header) };
+        // SAFETY: takes nothing, and is the time of the message that is just handled.
+        let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
         if got != u32::MAX && raw.header.dwType == RIM_TYPEKEYBOARD.0 {
             // SAFETY: the type says which of the union it is.
             let key = unsafe { raw.data.keyboard };
@@ -360,7 +360,11 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 // One for music is for whatever plays.
                 let app = |w: &isize| used::whose(key.VKey, Some(desk::app_of(*w)));
                 touched(switches, desk::front().filter(|w| app(w).is_some()));
-                choice::pressed(VIRTUAL_KEY(key.VKey), u32::from(key.Flags) & RI_KEY_BREAK != 0);
+                let up = u32::from(key.Flags) & RI_KEY_BREAK != 0;
+                choice::pressed(VIRTUAL_KEY(key.VKey), up);
+                if !up {
+                    typed::pressed(Duration::from_millis(tick().saturating_sub(at)));
+                }
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
@@ -372,8 +376,6 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 choice::clicked(window, spot);
             }
         }
-        // SAFETY: takes nothing, and is the time of the message that is just handled.
-        let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
         note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
     // SAFETY: passed on as it came.

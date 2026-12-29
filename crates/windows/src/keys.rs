@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, uia};
+use crate::{No, bar, classic, clock, desk, ears, uia};
 
 struct Keys {
     ctrl: bool,
@@ -202,7 +202,7 @@ fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     // If the front has changed since, whoever came may have got it.
     let astray = sent > 0 && !there();
     if astray {
-        ears::tell(pid, What::KeyAstray);
+        ears::tell(pid, What::KeyAstray, clock::now());
     }
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
