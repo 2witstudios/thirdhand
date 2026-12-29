@@ -135,7 +135,13 @@ pub(crate) fn press(
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
         let sent = send(s.pid, &keys, front)?;
-        return Ok(lands.map_or(sent, |lands| lands.went(s.pid, ticket)));
+        if lands.is_none() && bar::browser(front) {
+            landed::own(s.pid, chord);
+        }
+        return Ok(match lands {
+            Some(lands) => lands.went(s.pid, ticket, sent),
+            None => sent,
+        });
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;

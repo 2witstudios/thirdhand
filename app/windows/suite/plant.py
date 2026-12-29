@@ -18,7 +18,7 @@ PROGRAMS = {
     "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
     # A key that is still on its way passes for a later one: always, or if it was meant for another field.
-    "no-block": ("landed.rs", "let here = same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key, self.replaces));", "let here = same && its.is_some();"),
+    "no-block": ("landed.rs", "let here = same && lock(&KEYS).landed(pid, &self.page, &self.key, self.replaces);", "let here = same;"),
     "field-block": ("landed.rs", "(page(s, at), s.nodes.get(&at.id)?)", "(page(s, at).and(s.nodes.get(&at.id)).map(|n| n.key.clone()), s.nodes.get(&at.id)?)"),
 }
 # With this fault the suite has to turn red, and to say this.
@@ -35,6 +35,10 @@ TESTS = {
     "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
     "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
+    # A key that may not have gone is told as one that went, one for the address field isn't counted, and a form that is gone is a password that changed.
+    "silent-lost": ("landed::tests::a_key_that_may", "landed.rs", "        Answer::Silent => Answer::Silent,\n", ""),
+    "own-uncounted": ("landed::tests::a_key_judged", "landed.rs", "alone && !untold", "(alone || true) && !untold"),
+    "gone-counts": ("landed::tests::a_password", "landed.rs", "was.is_some() && now.is_some() && was", "was.is_some() && was"),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
 }
 

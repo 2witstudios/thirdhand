@@ -22,3 +22,52 @@ fn what_is_selected_is_replaced_and_another_text_says_nothing() {
     assert_eq!(after("An\n", "Another", "An", "", "z"), None);
     assert_eq!(after("Ann", "Ann", "Bn", "", "z"), None);
 }
+
+#[test]
+fn a_key_that_may_not_have_gone_stays_silent() {
+    for looks in [true, false] {
+        assert_eq!(answer(Answer::Silent, looks), Answer::Silent);
+    }
+    assert_eq!(answer(Answer::Shown, true), Answer::Promised);
+    assert_eq!(answer(Answer::Shown, false), Answer::Told);
+}
+
+#[test]
+fn a_password_field_that_is_gone_got_nothing() {
+    assert!(changed(Some(0), Some(1)) && changed(Some(3), Some(2)));
+    assert!(!changed(Some(3), None) && !changed(Some(3), Some(3)) && !changed(None, Some(3)));
+}
+
+/// Whether the last of these keys is seen to land, of browser 1 in the page 7.
+fn seen(before: &[(u32, Meant, &str)], key: &str) -> bool {
+    let (mut keys, key, page) = (Keys(Vec::new()), Chord::parse(key).unwrap(), Meant::Page((vec![7], 0)));
+    for (pid, meant, first) in before {
+        keys.of(*pid, meant).goes(&Chord::parse(first).unwrap());
+    }
+    keys.of(1, &page).goes(&key);
+    keys.landed(1, &page, &key, 0)
+}
+
+#[test]
+fn a_key_judged_for_something_else_in_that_browser_never_passes_for_a_later_one() {
+    let page = |n| Meant::Page((vec![n], 0));
+    assert!(seen(&[], "n"));
+    assert!(!seen(&[(1, page(7), "n")], "n"));
+    // It can wait in the browser until the cursor is in the page.
+    assert!(!seen(&[(1, Meant::Own, "n")], "n") && !seen(&[(1, Meant::Own, "n")], "shift+n"));
+    // Nobody knows which page that was.
+    assert!(!seen(&[(1, Meant::Untold, "a")], "n"));
+    assert!(seen(
+        &[(1, Meant::Own, "a"), (1, page(8), "n"), (2, Meant::Own, "n"), (2, Meant::Untold, "n")],
+        "n"
+    ));
+}
+
+#[test]
+fn looking_leaves_nothing_behind_that_stops_the_next() {
+    let (mut keys, n, page) = (Keys(Vec::new()), Chord::parse("n").unwrap(), Meant::Page((vec![7], 0)));
+    for _ in 0..3 {
+        keys.of(1, &page).goes(&n);
+        assert!(keys.landed(1, &page, &n, 0));
+    }
+}

@@ -19,8 +19,46 @@ const LONGEST: i32 = 20_000;
 /// With more controls than this no password field is looked for, and so nothing is said.
 const MOST: usize = 2_000;
 
-/// The keys that went into each page and weren't seen to land. Without a page: into one that couldn't be told.
-static PAGES: Mutex<Vec<(u32, Option<Key>, Unseen)>> = Mutex::new(Vec::new());
+/// What a key was judged for, in one browser.
+#[derive(Clone, PartialEq)]
+enum Meant {
+    Page(Key),
+    /// A page that couldn't be told.
+    Untold,
+    /// Something of the browser's own, such as its address field.
+    Own,
+}
+
+static KEYS: Mutex<Keys> = Mutex::new(Keys(Vec::new()));
+
+/// The keys that went into each browser and weren't seen to land, by its process.
+struct Keys(Vec<(u32, Meant, Unseen)>);
+
+impl Keys {
+    fn of(&mut self, pid: u32, meant: &Meant) -> &mut Unseen {
+        let known = self.0.iter().position(|(of, to, _)| *of == pid && to == meant);
+        let known = known.unwrap_or_else(|| {
+            self.0.push((pid, meant.clone(), Unseen::default()));
+            self.0.len() - 1
+        });
+        &mut self.0[known].2
+    }
+
+    /// Whether a field in that page that shows what this key gives shows this key. One meant for the browser's own field can come late too, once
+    /// the cursor is in a page, so none like it may be on its way there: put beside those, it has to be the only one.
+    fn landed(&mut self, pid: u32, page: &Meant, key: &Chord, replaced: usize) -> bool {
+        let own = self.of(pid, &Meant::Own);
+        own.goes(key);
+        let alone = own.landed(key, replaced);
+        let untold = self.0.iter().any(|(of, to, _)| *of == pid && *to == Meant::Untold);
+        alone && !untold && self.of(pid, page).landed(key, replaced)
+    }
+}
+
+/// A key went that was judged for the browser's own field.
+pub(crate) fn own(pid: u32, key: &Chord) {
+    lock(&KEYS).of(pid, &Meant::Own).goes(key);
+}
 
 fn value(field: &uia::Element) -> Option<String> {
     let value = field.can::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
@@ -87,7 +125,7 @@ fn secrets(window: isize) -> Option<Vec<Secret>> {
 
 /// What there was just before a key went into a page.
 pub(crate) struct Before {
-    page: Option<Key>,
+    page: Meant,
     key: Chord,
     window: isize,
     field: uia::Element,
@@ -117,7 +155,7 @@ pub(crate) fn before(s: &Session, at: Option<&Control>, window: isize, key: &Cho
     let told = secrets.as_ref().is_some_and(|all| all.iter().all(|s| s.1.is_some()));
     let gives = if told && at.role.writes() { field(&node.element) } else { None };
     Some(Before {
-        page,
+        page: page.map_or(Meant::Untold, Meant::Page),
         key: key.clone(),
         window,
         field: node.element.clone(),
@@ -128,19 +166,12 @@ pub(crate) fn before(s: &Session, at: Option<&Control>, window: isize, key: &Cho
 }
 
 impl Before {
-    /// The key went. Looks what comes of it, on a thread of its own: neither the front nor the call waits for that.
-    pub(crate) fn went(self, pid: u32, ticket: Ticket) -> Answer {
-        {
-            let mut pages = lock(&PAGES);
-            let known = pages.iter().position(|(of, page, _)| *of == pid && *page == self.page);
-            let known = known.unwrap_or_else(|| {
-                pages.push((pid, self.page.clone(), Unseen::default()));
-                pages.len() - 1
-            });
-            pages[known].2.goes(&self.key);
-        }
-        if self.gives.is_empty() && self.secrets.is_empty() {
-            return Answer::Told;
+    /// The key went, and this was the answer to that. Looks what comes of it, on a thread of its own: neither the front nor the call waits for that.
+    pub(crate) fn went(self, pid: u32, ticket: Ticket, sent: Answer) -> Answer {
+        lock(&KEYS).of(pid, &self.page).goes(&self.key);
+        let sent = answer(sent, !self.gives.is_empty() || !self.secrets.is_empty());
+        if sent != Answer::Promised {
+            return sent;
         }
         drop(std::thread::spawn(move || {
             let mut said = None;
@@ -154,11 +185,11 @@ impl Before {
                 Some(Shows::Unsure) | None => {}
             }
         }));
-        Answer::Promised
+        sent
     }
 
     fn grew(&self) -> bool {
-        self.secrets.iter().any(|(s, was)| was.is_some() && length(s) != *was)
+        self.secrets.iter().any(|(s, was)| changed(*was, length(s)))
     }
 
     fn shows(&self, pid: u32) -> Option<Shows> {
@@ -171,13 +202,23 @@ impl Before {
             return Some(Shows::InPassword);
         }
         let same = secrets(self.window).is_some_and(|now| now.len() == self.secrets.len());
-        let mut pages = lock(&PAGES);
-        let untold = pages.iter().any(|(of, page, _)| *of == pid && page.is_none());
-        let its = pages.iter_mut().find(|(of, page, _)| *of == pid && *page == self.page);
-        let here =
-            same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key, self.replaces));
+        let here = same && lock(&KEYS).landed(pid, &self.page, &self.key, self.replaces);
         Some(if here { Shows::Here } else { Shows::Unsure })
     }
+}
+
+/// What is said of a key at once. One that may not have gone, or to somebody else, stays that, whatever a field shows.
+fn answer(sent: Answer, looks: bool) -> Answer {
+    match sent {
+        Answer::Silent => Answer::Silent,
+        _ if looks => Answer::Promised,
+        _ => Answer::Told,
+    }
+}
+
+/// Whether a password field got something. One that is gone says nothing: a page can take its form away for any key.
+fn changed(was: Option<usize>, now: Option<usize>) -> bool {
+    was.is_some() && now.is_some() && was != now
 }
 
 enum Shows {
