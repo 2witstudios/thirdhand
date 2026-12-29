@@ -102,8 +102,7 @@ impl Try {
         let before = self.wrong.len();
         if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
             self.wrong.push(format!("{name}: it panicked"));
-            let cancels = catch_unwind(AssertUnwindSafe(|| self.cancels()));
-            println!("       the window for files is gone: {}", cancels.is_ok());
+            println!("       the window for files is gone: {}", beside::closes(self));
             *self.wants.lock().unwrap() = "";
             let _ = Command::new("open").arg(&self.theirs_at).status();
             std::thread::park_timeout(Duration::from_secs(2));
@@ -185,10 +184,7 @@ impl Try {
     }
 
     fn cancels(&self) {
-        if self.mac.find(self.browser).is_some_and(|app| {
-            let view = self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
-            view.is_ok_and(|v| !v.file_windows.is_empty())
-        }) {
+        if self.until("whether a window for files is there", |v| Some(!v.file_windows.is_empty())) {
             self.act(true, &json!({"do": "click", "target": "Cancel"}));
             self.until("the window for files gone", |v| v.file_windows.is_empty().then_some(()));
         }
