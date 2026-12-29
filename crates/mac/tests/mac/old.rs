@@ -29,6 +29,13 @@ pub(crate) const PAGE: &str = r#"<!doctype html><title>Page</title><p id=now>Now
 const q = new URLSearchParams(location.search), who = q.get("who");
 const heard = what => fetch("/heard/" + encodeURIComponent(who + " " + what), {keepalive: true});
 let n = q.get("n") || "0";
+let slow = 0;
+document.onvisibilitychange = () => {
+  heard("Seen " + document.visibilityState + " " + Date.now());
+  if (!slow || document.visibilityState != "visible") return;
+  const end = performance.now() + slow; while (performance.now() < end);
+  heard("Free " + Date.now());
+};
 const show = how => {
   document.title = "Page " + n; now.textContent = "Now " + n; b.textContent = "Press " + n; f.value = "value " + n;
   heard(how + " " + n + " " + document.visibilityState);
@@ -41,6 +48,7 @@ f.oninput = () => heard("Field " + f.value);
 new EventSource("/events?" + who).onmessage = e => {
   const [what, to] = e.data.split(" ");
   if (what == "set") { n = to; show("Set"); }
+  if (what == "slow") { slow = +to; heard("Slow " + to); }
   if (what == "go") {
     const host = location.hostname == "localhost" ? "127.0.0.1" : "localhost";
     location.href = `http://${host}:${location.port}/old?who=${who}&n=${to}`;
@@ -316,6 +324,14 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path, port:
 
     for ((_, run), x) in runs.iter().zip([0.0, 480.0]) {
         behind::place(*run, x);
+    }
+    if std::env::var("ONLY_BUSY").is_ok() {
+        super::busy::all(&mut rounds, &runs, folder);
+        println!("\n==== counted");
+        for (what, n) in &rounds.counts {
+            println!("RESULT count {n}x {what}");
+        }
+        return;
     }
     many(&mut rounds, "in sight", &runs, &|| ());
     if std::env::var("ONLY_DARK").is_ok() {

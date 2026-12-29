@@ -1,12 +1,12 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-dark-trial] }
+  push: { branches: [pu/mac-busy-trial] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   away:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 90
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,17 +20,7 @@ jobs:
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      # Whether the screen locks can be set only with the account's password, so this machine's own account gets a new
-      # one that nobody sees. Without it, the rounds would end at a lock, so the job ends here instead.
-      - name: A password of its own for this machine's account
-        timeout-minutes: 2
-        run: |
-          word=$(openssl rand -hex 12); echo "::add-mask::$word"; echo "WORD=$word" >> "$GITHUB_ENV"
-          sysadminctl -screenLock status || true
-          sysadminctl -secureTokenStatus "$USER" || true
-          sudo sysadminctl -resetPasswordFor "$USER" -newPassword "$word" || true
-          dscl . -authonly "$USER" "$word"
       - name: Away
-        timeout-minutes: 40
-        env: { THIRDHAND_TRIAL: old, ONLY_DARK: 1 }
+        timeout-minutes: 75
+        env: { THIRDHAND_TRIAL: old, ONLY_BUSY: 1 }
         run: crates/mac/tests/hosted.sh away
