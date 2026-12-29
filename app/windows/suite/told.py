@@ -187,9 +187,9 @@ def sites():
             time.sleep(7); clicks.bring(p.pid); time.sleep(3); ok, seen, ms = c.look(str(p.pid)); inside = seen[seen.find('page "'):] if 'page "' in seen else ""
             field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
             if not field: print(f"SITE {url}: no field found: {[l.strip()[:70] for l in (inside or seen).splitlines()][:14]}", flush=True); secrets["no field"] += 1; continue
-            was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")); new = traced()[was:]; says = verdicts(new); all.update(s[1] for s in says); holds = {b[2] for b in before(new)}; secrets.update(holds)
+            was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")); new = traced()[was:]; says = verdicts(new); went = sum(l.endswith("a key goes") for l in new); all.update(s[1] for s in says); all["sent, and no sign: counts as not known"] += went - len(says); all["never sent: doesn't count"] += 3 - went; holds = {b[2] for b in before(new)}; secrets.update(holds)
             print(f"SITE {url}: {field[0][:80]} -> {[(s[1], round(s[2])) for s in says]}, passwords {holds}, asked in {[round(b[1], 1) for b in before(new)]} ms{'' if len(says) == 3 else ': ' + out[-260:]!r}", flush=True)
-            if len(says) != 3 or any(s[1] != "here" for s in says): asks(p, url, field[1], seen)
+            if len(says) != 3 or any(s[1] != "here" for s in says): print(f"   {url}: {went} of 3 keys went, each judged for {meant(new)}; the answer: {out[:900]!r}", flush=True); asks(p, url, field[1], seen)
         finally: p.terminate(); p.wait()
     print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
 
