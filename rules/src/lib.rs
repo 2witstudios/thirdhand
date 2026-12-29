@@ -58,8 +58,10 @@ pub const LONGEST_FILE: usize = 400;
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 352 for a
 /// question that stands at the person's phones and in the window at once, where the phone signs its answer: what both show,
 /// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. And 285 to connect a phone by its code and take it
-/// off, and for "Never ask me" by hand at the computer. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_822;
+/// off, and for "Never ask me" by hand at the computer. And 95 for where a key landed: the field it was judged for shows just what the key
+/// gives, or a password field in that window grew, and a key still on its way in a page that is held up never passes for a later one.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_917;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

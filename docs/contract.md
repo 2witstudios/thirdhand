@@ -79,13 +79,17 @@ Two of these need explaining.
 | The platform answers | It means |
 |---|---|
 | `Handled` | the app has already said it handled this |
-| `Promised` | the app will say so, in an event with this action's ticket |
+| `Promised` | more may be said, in an event with this action's ticket: that the app handled it, or where a key landed. If nothing is, that proves nothing |
 | `Told` | it went a way the app hears, and nothing more will be said |
 | `Shown` | the control was given it; the app may not know |
 | `Silent` | no answer in time; it may or may not have happened |
 | `PutBack` | only of `Front`: all windows of the app were minimised, and one was put back; the receipt says so |
 
 `Shown` is what a platform answers unless a test proves better, control by control.
+
+**Where a key landed.** A page takes a key when it gets to it, in whatever has the cursor then, and no system says which field that was. So a platform can read the field before the key, work out what the key gives there, and look again once the front is given back, for up to 1 s. If the field shows just that text, it says `Landed`, and the receipt is `confirmed`. Any other text says nothing, as a page can put in capitals or spaces. Of Return, arrows and commands nothing is ever said. The receipt is `sent` then, as without all this, and never says that a key landed elsewhere. One thing is said though: if a password field got longer or shorter meanwhile, it says `InPassword`, and the step is `sent`, tells it and stops the list. Only the length of a password is read, never the password.
+
+A key that got no `Landed` can still come, much later and in another field of that page. So no key like it gets one in that page from then on, also if the page is left and comes back, or the late one would pass for it. Texts stay with the platform: the events have the ticket and nothing else. What it can't tell: a page that copies one field into another, and a paste, a cut, an undo or a deleted word still on its way that is just that one character.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 

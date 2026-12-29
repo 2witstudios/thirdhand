@@ -13,7 +13,7 @@ use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
-use crate::receipt::{self, Evidence, Reason, Receipt, failed};
+use crate::receipt::{self, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
@@ -350,8 +350,8 @@ impl<'a> Run<'a> {
             }
             let changed = !self.told.same(&before);
             let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
-                return Receipt::Confirmed(evidence);
+            if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed && lost.is_none()) {
+                return receipt;
             }
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let hopes = receipt::may_come(acted, &self.seen, heard);

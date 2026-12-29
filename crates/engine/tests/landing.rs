@@ -1,0 +1,152 @@
+//! A key landed where it was meant to if the field then shows just what it gives there, and no other key can have done it.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::time::Duration;
+
+use common::Desk;
+use engine::chord::Chord;
+use engine::hands::Ticket;
+use engine::landing::{Field, Unseen};
+use hands::fake::{Does, FakeApp, Manner, Twist, w};
+use hands::{Role, What};
+
+fn key(key: &str) -> Chord {
+    Chord::parse(key).unwrap()
+}
+
+fn field(text: &str, from: usize, to: usize) -> Field {
+    Field { text: text.into(), from, to, ends: 0 }
+}
+
+#[test]
+fn a_key_gives_just_that_text() {
+    for (text, from, to, pressed, gives) in [
+        ("Ann", 3, 3, "z", "Annz"),
+        ("Ann", 1, 2, "z", "Azn"),
+        ("Ann", 3, 3, "shift+z", "AnnZ"),
+        ("Zoë", 3, 3, "é", "Zoëé"),
+        ("Ann", 0, 0, "space", " Ann"),
+        ("Ann", 3, 3, "backspace", "An"),
+        ("Ann", 1, 3, "backspace", "A"),
+        ("Ann", 1, 3, "delete", "A"),
+        ("Ann", 0, 0, "delete", "nn"),
+    ] {
+        assert_eq!(field(text, from, to).after(&key(pressed)), [gives], "{pressed} in {text}");
+    }
+}
+
+/// That it shows the same as before would say nothing.
+#[test]
+fn what_changes_nothing_or_cannot_be_foretold_has_no_text() {
+    for (from, to, pressed) in [
+        (0, 0, "backspace"),
+        (3, 3, "delete"),
+        (1, 2, "n"),
+        (3, 3, "cmd+v"),
+        (3, 3, "ctrl+alt+q"),
+        (3, 3, "shift+1"),
+        (3, 3, "left"),
+        (3, 3, "f5"),
+        (3, 3, "return"),
+        (9, 9, "z"),
+        (3, 9, "z"),
+    ] {
+        assert!(field("Ann", from, to).after(&key(pressed)).is_empty(), "{pressed} at {from}");
+    }
+}
+
+#[test]
+fn a_cursor_that_can_be_at_either_side_of_a_line_break_gives_either_text() {
+    let area = Field { ends: 1, ..field("An\n", 2, 2) };
+    assert_eq!(area.after(&key("z")), ["Anz\n", "An\nz"]);
+    assert_eq!(area.after(&key("backspace")), ["A\n", "An"]);
+}
+
+/// Whether the second key can still be seen to land if the first never was.
+fn seen_after(first: &str, second: &str) -> bool {
+    let mut page = Unseen::default();
+    page.goes(&key(first));
+    page.goes(&key(second));
+    page.landed(&key(second))
+}
+
+#[test]
+fn a_key_that_is_still_on_its_way_never_passes_for_another() {
+    for (first, second) in [
+        ("n", "n"),
+        // With capitals locked.
+        ("n", "shift+n"),
+        ("shift+n", "n"),
+        ("space", "space"),
+        ("return", "return"),
+        ("backspace", "delete"),
+        ("delete", "backspace"),
+        // What these give is up to the keyboard.
+        ("shift+1", "!"),
+        ("shift+é", "2"),
+        ("ctrl+alt+q", "@"),
+    ] {
+        assert!(!seen_after(first, second), "{first}, then {second}");
+    }
+    let others = [("n", "a"), ("shift+1", "a"), ("ctrl+alt+q", "a"), ("left", "backspace"), ("space", "n")];
+    for (first, second) in others.into_iter().chain([("cmd+n", "n"), ("n", "backspace"), ("1", "2")]) {
+        assert!(seen_after(first, second), "{first}, then {second}");
+    }
+}
+
+#[test]
+fn only_its_own_sign_ends_it_and_each_key_counts() {
+    let (mut page, n) = (Unseen::default(), key("n"));
+    for _ in 0..3 {
+        page.goes(&n);
+        assert!(page.landed(&n), "each was seen before the next one went");
+    }
+    page.goes(&n);
+    // The next one went before that was seen: what shows then can be either's, so neither is told, nor any later.
+    for _ in 0..3 {
+        page.goes(&n);
+        assert!(!page.landed(&n));
+    }
+    page.goes(&key("a"));
+    assert!(page.landed(&key("a")));
+    assert!(!Unseen::default().landed(&n), "it never went");
+}
+
+const HERE: &str = "The field it was meant for changed just as this key changes it.";
+const PASSWORD: &str = "This key may have gone into a password field. Stop typing here and tell the person.";
+
+/// The receipts of a letter and a step after it, if this is said of the letter so long after the start.
+fn typed(said: &[(u64, What)]) -> String {
+    let widgets = vec![w(Role::Window, "Notes"), w(Role::Area, "Text")];
+    let mut app = FakeApp::new(1, "Notes", widgets);
+    app.manner = Manner::Promised;
+    let desk = Desk::new(vec![app]);
+    {
+        let mut world = desk.fake.world();
+        world.front = Some(1);
+        world.twists.insert(1, Twist::Mute);
+        world.apps[0].focus = Some(hands::Id(1002));
+        for (ms, what) in said {
+            world.by_itself(1, Duration::from_millis(*ms), Does::Heard(*what));
+        }
+    }
+    desk.does(&[("press", "x", ""), ("type", "Text", "Ana")]).text
+}
+
+#[test]
+fn the_receipt_says_what_was_seen_of_the_key() {
+    let (its, other) = (Ticket(0), Ticket(77));
+    let silent = typed(&[]);
+    assert!(silent.contains("1. SENT") && silent.contains("2. confirmed"), "{silent}");
+    assert_eq!(typed(&[(300, What::Landed(other)), (300, What::InPassword(other))]), silent);
+    let here = typed(&[(300, What::Landed(its))]);
+    assert!(here.contains("1. confirmed") && here.contains(HERE) && here.contains("2. confirmed"), "{here}");
+    let password = [(300, What::Landed(its)), (300, What::InPassword(its))];
+    for said in [&password[..], &password[1..]] {
+        let text = typed(said);
+        assert!(text.contains("1. SENT") && text.contains(PASSWORD) && !text.contains(HERE), "{text}");
+        assert!(!text.contains("2. confirmed"), "{text}");
+    }
+}
