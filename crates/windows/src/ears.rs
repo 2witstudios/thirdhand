@@ -23,16 +23,17 @@ use windows::Win32::UI::Input::{
     RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageTime, GetMessageW,
+    HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK,
+    RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
+    WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{choice, clicks, clock, desk, front, held, order, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, order, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -58,7 +59,7 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// When we last heard of anything of the keyboard or a mouse, a move or what we send ourselves too.
+    /// When the last thing was done that we have heard of, a move or what we send ourselves too. One more for a key.
     heard: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
@@ -91,8 +92,8 @@ pub(crate) fn tick() -> u64 {
     unsafe { GetTickCount64() }
 }
 
-/// Before we listened, the system's own note has to do. It counts the pointer's moves too.
-fn last_input() -> u64 {
+/// The system's own note of the last thing done, heard or not. It counts the pointer's moves too.
+pub(crate) fn last_input() -> u64 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
@@ -105,11 +106,17 @@ fn in_full(time: Option<u32>, now: u64) -> u64 {
     if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
 }
 
-/// Whether something was done just now that we may not have heard of. Windows' clock goes in steps of 16 ms, so of two things in
-/// one step it can be the second.
-pub(crate) fn unheard() -> bool {
-    let last = last_input();
-    last >= ears().heard.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
+/// Notes until when all is heard, now that this is. A move can be stamped later than the last thing the system noted, which may be a click
+/// still to come. Hardly anybody clicks within 16 ms of a key, and whoever types would be waited for all the time.
+fn note(heard: &AtomicU64, message: u64, last: u64, key: bool) {
+    heard.fetch_max(message.min(last) + u64::from(key), SeqCst);
+}
+
+/// Whether a click made by then may not have been heard yet. All is heard in the order it was done. Windows' clock goes in steps of
+/// 16 ms, so a click can follow a move in the same step, and is heard soon after.
+pub(crate) fn unheard(by: u64) -> bool {
+    let (heard, most) = (ears().heard.load(SeqCst), crate::quirks::HEARD.as_millis() as u64);
+    by >= heard && tick().saturating_sub(by) < if by == heard { most / 2 } else { most }
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -323,6 +330,9 @@ unsafe extern "system" fn heard(
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
     }
+    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_CLOAKED].contains(&event) {
+        claim::hidden(window.0 as isize);
+    }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
     if event == EVENT_OBJECT_REORDER && window == desk::all() {
         return order::reordered();
@@ -349,7 +359,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, used::whose(key.VKey, desk::front().map(desk::app_of)));
+                // One for music is for whatever plays.
+                let app = |w: &isize| used::whose(key.VKey, Some(desk::app_of(*w)));
+                touched(switches, desk::front().filter(|w| app(w).is_some()));
                 choice::pressed(VIRTUAL_KEY(key.VKey), u32::from(key.Flags) & RI_KEY_BREAK != 0);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
@@ -358,21 +370,23 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
                 let (spot, window) = clicks::under_the_pointer();
-                let app = desk::app_of(window);
-                touched(true, Some(app));
+                touched(true, Some(window));
                 choice::clicked(window, spot);
             }
         }
-        ears().heard.store(tick(), SeqCst);
+        // SAFETY: takes nothing, and is the time of the message that is just handled.
+        let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
+        note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
 /// While the front changes nobody has it, and what they press can be for any app.
-fn touched(switches: bool, app: Option<u32>) {
+fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
-    used::touched(app, tick());
+    claim::person(window);
+    used::touched(window.map(desk::app_of), tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)

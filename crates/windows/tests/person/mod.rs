@@ -360,9 +360,9 @@ pub(crate) fn tap(key: VIRTUAL_KEY) {
     press(key, true);
 }
 
-/// A form's window, by its process.
+/// A form's window, by its process. While another comes forward Windows can lose its place in the list, and ends it early.
 pub(crate) fn shown(run: u64) -> HWND {
-    if_shown(run).unwrap()
+    (0..100).find_map(|_| if_shown(run)).unwrap()
 }
 
 /// Whether its app looks at messages.

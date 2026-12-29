@@ -120,6 +120,22 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     }
 }
 
+/// The window that is lent the front, and the one of its app that lay right over it: that can be the person's own.
+static UNDER: Mutex<Option<(isize, isize)>> = Mutex::new(None);
+
+/// This window of the app is brought in front of all.
+pub(crate) fn lent(pid: u32, window: isize) {
+    let over = desk::windows_of(pid, false).iter().map(|w| w.handle).take_while(|w| *w != window).last();
+    *lock(&UNDER) = over.map(|over| (window, over));
+}
+
+/// The front goes back, and the window under the one that lay over it.
+pub(crate) fn given_back() {
+    if let Some((window, over)) = lock(&UNDER).take() {
+        lay(window, over);
+    }
+}
+
 /// Whether a window is one that an app has opened over the person's while something is done in it.
 pub(crate) fn came_over(window: isize, theirs: isize) -> bool {
     let pid = desk::app_of(window);

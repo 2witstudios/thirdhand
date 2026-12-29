@@ -5,7 +5,7 @@ as it is: putting back only the window they are in would leave the agent's over 
 
   same_app.py APP [ROUNDS]     win32, winforms, wpf or winui
 """
-import collections, ctypes, json, os, pathlib, random, sys, threading, time
+import collections, ctypes, json, os, pathlib, random, re, sys, threading, time
 import here, mcp
 from order import Order, switch_to, t, u
 from typist import Person, arrived, click, find_field, into, title
@@ -15,6 +15,8 @@ here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
+# Why no key goes: by the rule in which window of an app one may. The sentences stand there.
+OF_KEYS = re.findall(r'pub const (?:THEIRS|ELSEWHERE): &str =\s*"([^"]+)"', (PROOF / "crates/engine/src/claims.rs").read_text("utf8")); assert len(OF_KEYS) == 2
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
 c = mcp.start(full=True); app = check.App(NAME); ours, theirs, wrong, table = f"Proof {NAME}", "Theirs", [], collections.defaultdict(collections.Counter)
 into_theirs = lambda: into(field)
@@ -64,10 +66,10 @@ try:
             into_theirs(); unlent = lend() if "loan" in name else ""; unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             had, zs = zs, max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=zs); strays = max(0, zs - had)
-            how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
+            presses = name in ("key", "type, key"); how = "refused" if WHY in out or presses and any(why in out for why in OF_KEYS) else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
-            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, unlent: unlent, moved: moved, "not refused with the reason, and it can't have been done": how == "failed",
+            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, unlent: unlent, moved: moved, "not refused with the reason, and it can't have been done": how == "failed", "a key that isn't refused for the window they are in": presses and how != "refused",
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
             if name.startswith("type") and "key" not in name and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]; took[name] = round(time.time() - took[name], 1)

@@ -167,6 +167,7 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
+    order::lent(pid, window);
     state(|s| {
         s.turns += 1;
         s.lent = Lent::to(pid);
@@ -197,6 +198,7 @@ pub(crate) fn give_back() {
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         clock::trace("the front: given back");
         put_back(window, false);
+        order::given_back();
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
@@ -240,7 +242,7 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.lent.opened(window, when));
         return true;
     }
-    if choice::click_awaited(pid, window) {
+    if choice::click_awaited(pid, window, when) {
         return true;
     }
     if state(|s| s.lent.came(pid)) {
@@ -321,7 +323,7 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         }
         if let Some(window) = desk::front().filter(|w| desk::app_of(*w) == pid) {
             // They may be clicking in it.
-            if choice::click_awaited(pid, window) {
+            if choice::click_awaited(pid, window, clock::now()) {
                 continue;
             }
             if desk::choosing() {

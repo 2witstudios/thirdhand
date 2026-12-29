@@ -1,14 +1,14 @@
 //! Keys, to this app and never to the system.
 
 use engine::chord::Chord;
-use engine::hands::{Answer, Moment};
+use engine::hands::{Answer, Moment, What};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, focus, pages};
+use crate::{No, bar, classic, desk, ears, uia};
 
 struct Keys {
     ctrl: bool,
@@ -78,14 +78,33 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    // What it would go into is found out in front, and judged then.
+    if bar::loses(s, at) {
+        return Err(No::Cannot(bar::LOST));
+    }
+    // What a text key would go into is asked by the engine in front, and judged then. Before anything else: the app can come
+    // forward at any moment.
     if at.is_none() && chord.puts() {
+        let front = desk::front().filter(|_| s.in_front());
+        s.sure(front.or(windows.first().map(|w| w.handle)).ok_or(No::Gone)?)?;
         return Err(No::Front);
+    }
+    let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
+    // As Ctrl+L does in a browser. Nothing that goes to what has the cursor does.
+    let brings = chord.commands() && !chord.puts() && chord.key.chars().count() == 1;
+    if let Some(front) = desk::front().filter(|_| s.in_front()) {
+        s.sure(front)?;
+        // An app that draws its own fields names its window alone, for a password too.
+        if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
+            return Err(No::UNTOLD);
+        }
     }
     if let Some(c) = at {
         s.same(c)?;
     }
-    if s.focus(windows) != at.map(|c| c.id) {
+    // Without a control it was judged by what was told instead: that something has the cursor which can't be shown.
+    // From behind no such key goes, so there only the front is asked for.
+    let judged = at.map(|c| c.id).or(s.told);
+    if (at.is_some() || s.in_front()) && s.focus(windows) != judged {
         return Err(No::Changed);
     }
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
@@ -96,30 +115,44 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        if focus::is_elsewhere(s.worked) {
-            return Err(No::THEIRS);
+        let front = desk::front().ok_or(No::Changed)?;
+        s.sure(front)?;
+        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
+        // so first it has to be done with that. It may have moved its cursor by then too.
+        if !desk::answers(front, until) {
+            return Err(No::Hung);
         }
-        return send(&keys);
+        let cursor = bar::may(s, front, until)?;
+        if s.focus(windows) != judged {
+            return Err(No::Changed);
+        }
+        s.sent(front, closes, cursor, brings);
+        return send(s.pid, &keys, front);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    let node = at.and_then(|c| s.nodes.get(&c.id));
-    if let Some(node) = node.filter(|n| n.control.in_page() && plain)
-        && let Some(browser) = pages::browser_of(node, windows)
-    {
-        // It takes keys for whatever has the page's focus.
-        if pages::focus(s.pid, node, until)? == Answer::Silent {
-            return Ok(Answer::Silent);
-        }
-        return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
+    // Most apps don't say from behind where their cursor is. In front it is asked again whose the window is.
+    let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
+    let node = node.filter(|n| plain && classic::sort(n).is_some());
+    let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
+    let window = window.ok_or(No::Gone)?;
+    s.sure(window)?;
+    let Some(node) = node else { return Err(No::Front) };
+    s.sent(window, closes, None, brings);
+    if !post(&keys, classic::field(&node).map_or(node.window, |f| f.0)) {
+        return Err(No::Front);
     }
-    let node = node.filter(|n| classic::sort(n).is_some());
-    match node {
-        Some(node) if plain && post(&keys, classic::field(node).map_or(node.window, |f| f.0)) => {
-            Ok(Answer::Shown)
-        }
-        _ => Err(No::Front),
+    Ok(Answer::Shown)
+}
+
+/// Whether the cursor is in a password field. Also if the control that has it doesn't say.
+pub(crate) fn in_password(s: &Session, windows: &[Win]) -> bool {
+    let focus = windows.first().and_then(|w| desk::focus_of(w.handle));
+    if focus.is_some_and(desk::hides_text) {
+        return true;
     }
+    // Behind other apps only classic windows have a cursor, and those were just asked.
+    s.in_front() && uia::focused().is_some_and(|e| e.secure())
 }
 
 /// To one control, in the background.
@@ -134,8 +167,9 @@ fn post(keys: &Keys, to: isize) -> bool {
     down
 }
 
-/// To whatever is in front: the caller has just seen that it is the right app.
-fn send(keys: &Keys) -> Result<Answer, No> {
+/// To this window, as long as it is in front. Windows gives a key to whatever is in front when it hands it out, so that is
+/// asked with everything else done, and nothing comes between but the sending itself.
+fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     let one = |key: VIRTUAL_KEY, up: bool| {
         let mut flags = KEYBD_EVENT_FLAGS(0);
         if up {
@@ -158,11 +192,21 @@ fn send(keys: &Keys) -> Result<Answer, No> {
     let mut all: Vec<INPUT> = held.iter().map(|k| one(*k, false)).collect();
     all.extend([one(keys.key, false), one(keys.key, true)]);
     all.extend(held.iter().rev().map(|k| one(*k, true)));
+    // SAFETY: takes nothing.
+    let there = || unsafe { GetForegroundWindow() }.0 as isize == front;
+    if !there() {
+        return Err(No::Changed);
+    }
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+    // If the front has changed since, whoever came may have got it.
+    let astray = sent > 0 && !there();
+    if astray {
+        ears::tell(pid, What::KeyAstray);
+    }
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
-        some if some == all.len() => Ok(Answer::Shown),
+        some if some == all.len() => Ok(if astray { Answer::Silent } else { Answer::Shown }),
         some => {
             // What went down goes up again, or the person's next key comes with our Control.
             let up = &all[owed(all.len(), some)..];

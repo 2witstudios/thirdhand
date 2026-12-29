@@ -294,9 +294,25 @@ impl<C> Talk<C> {
         }
     }
 
-    /// Whether it is done and nobody was there to be told.
+    /// Whether it is done and nobody was there to be told, though its question went out, or nobody wants it any more.
     pub(crate) fn kept(&self) -> bool {
-        self.state().kept.is_some()
+        let state = self.state();
+        state.kept.is_some() && (state.asked.is_some() || state.ended)
+    }
+
+    /// A reply is about to go out, which can have waited long for a client that didn't read. If the tool is done by now, that
+    /// goes in place of its question, and nothing if nobody wants it any more.
+    pub(crate) fn goes(&self, reply: Reply) -> Option<Reply> {
+        let mut state = self.state();
+        let Reply::Ask { waiting, result } = reply else { return Some(reply) };
+        if state.ended {
+            return None;
+        }
+        if let Some(done) = state.kept.take() {
+            return Some(Reply::Done { waiting, done });
+        }
+        state.asked = Some(waiting.id.clone());
+        Some(Reply::Ask { waiting, result })
     }
 
     /// The next news of the request that waits, if its client wants any.
@@ -318,7 +334,8 @@ impl<C> Talk<C> {
         self.state().caller.take()
     }
 
-    /// Puts a question to the person and waits. `token` brings the answer back here, and `send` tells the client.
+    /// Puts a question to the person and waits. `token` brings the answer back here, and `send` tells the client, without
+    /// waiting for one that doesn't read.
     pub(crate) fn ask(
         &self,
         question: &Question,
@@ -333,7 +350,6 @@ impl<C> Talk<C> {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
             (state.token, state.answer) = (Some(token), None);
-            state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
             Reply::Ask { waiting, result }
         };

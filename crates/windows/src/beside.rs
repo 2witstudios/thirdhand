@@ -55,8 +55,10 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
         let after = since + quirks::HEARD.as_millis() as u64;
         choice::clicked_window().map_or_else(|| ears::switched_since(after), |last| last == window)
     };
+    let last = ears::last_input();
     // They may have done something just now that isn't heard yet.
-    if called() || ears::unheard() && ears::until(app, quirks::HEARD, called) {
+    let missed = || ears::until(app, quirks::HEARD, || called() || !ears::unheard(last)) && called();
+    if called() || ears::unheard(last) && missed() {
         // They went there themselves. What opens there next is no reason to send them to the other one.
         if let Some(b) =
             lock(&BESIDE).as_mut().filter(|b| b.theirs.is_some_and(|t| (t.0, t.1) == (theirs, since)))

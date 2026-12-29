@@ -3,7 +3,7 @@ with the apps built. Their list of quirks isn't used: here each of them is a fai
 usage: toolkits.py win32|winforms|wpf|winui|electron|web ..."""
 import ctypes, json, os, pathlib, subprocess, sys, threading, time
 from ctypes import wintypes
-import here, mcp
+import clicks, here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 full = True
@@ -33,7 +33,7 @@ check.App.__init__ = launching
 menu = check.menu
 def menu_or_look(app, agent):
     """Where the menu step fails, what there is instead."""
-    ok, out = menu(app, agent); return ok, out if ok else out + "\n" + agent.look(app)[1][:900]
+    ok, out = agent.act(app, *clicks.refresh(app)); ok = ok and app.told("menu"); return ok, out if ok else out + "\n" + agent.look(app)[1][:900]
 menu_or_look.__name__ = "menu"; check.CHECKS = [menu_or_look if c is menu else c for c in check.CHECKS]
 
 def choosing_at_once(app, agent):
@@ -115,7 +115,7 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
             last = now; time.sleep(.001)
     eyes = threading.Thread(target=watch); eyes.start(); outs = []
     try:
-        for do in (("choose", "Plan", "Team"),), [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")], (("click", "Rename…"),):
+        for do in (("choose", "Plan", "Team"),), clicks.refresh(app), (("click", "Rename…"),):
             orders.append((round((time.perf_counter() - began) * 1000), do)); outs.append(agent.act(app, *do))
         time.sleep(.3); done = person.poll() is None
     finally:
@@ -136,7 +136,6 @@ def nor_on_a_busy_computer(app, agent):
     try: return nothing_opens_over_the_person(app, agent, 16)
     finally: [b.kill() for b in busy]
 check.CHECKS += [nothing_opens_over_the_person, nor_on_a_busy_computer]
-import clicks
 import gestures
 check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken]
 # Until the engine's openings PR: these two dialogs, and nothing else, may be in front for this many milliseconds.
