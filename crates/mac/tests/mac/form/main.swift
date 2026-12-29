@@ -9,6 +9,18 @@ let slow = args.count < 2
 let book = slow ? "/dev/null" : args[1]
 let someone = args.count > 2 && args[2] == "front"
 
+/// What this app did to its window and what became of it, with the time: beside the book, since tests compare that.
+func event(_ what: String) {
+    guard !slow else { return }
+    let file = open(book + ".events", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+    let bytes = Array(String(format: "%.3f %@ %@\n", Date().timeIntervalSince1970, someone ? "Someone" : "form", what).utf8)
+    _ = write(file, bytes, bytes.count)
+}
+/// For the trial: the form orders its window, or comes forward, this much later than it says that it is up.
+func after(_ name: String) -> Double? {
+    args.first { $0.hasPrefix(name + "=") }.flatMap { Double($0.dropFirst(name.count + 1)) }
+}
+
 /// Written at once and in one piece: the tests read it while the form runs, and may end it at any time.
 func told(_ line: String) {
     let file = open(book, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
@@ -113,10 +125,18 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         if someone { window.contentView = NSHostingView(rootView: People()) } else if !slow { fill() }
         bar()
         if someone {
+            event("orders front")
             window.makeKeyAndOrderFront(nil)
+            event("activates")
             NSApp.activate(ignoringOtherApps: true)
+        } else if let wait = after("order") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in event("orders back"); window.orderBack(nil) }
         } else {
+            event("orders back")
             window.orderBack(nil)
+        }
+        if let wait = after("activate") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { event("activates"); NSApp.activate(ignoringOtherApps: true) }
         }
         if someone { offersSecond() }
         offersWhole()
@@ -365,5 +385,8 @@ atexit { usleep(300_000) }
 let app = NSApplication.shared
 let form = Form()
 app.delegate = form
+for (name, what) in [(NSApplication.didBecomeActiveNotification, "is active"), (NSApplication.didResignActiveNotification, "is no longer active")] {
+    NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in event(what) }
+}
 app.setActivationPolicy(.regular)
 app.run()

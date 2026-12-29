@@ -287,9 +287,36 @@ fn opens_only() {
             || std::process::Command::new("pgrep").args(["-x", "Contract|Someone"]).output().unwrap();
         form::wait("the last ones to end", || running().stdout.is_empty().then_some(()));
         rounds += 1;
-        if catch_unwind(AssertUnwindSafe(|| drop(form::open(&folder, rounds)))).is_err() {
-            wrong += 1;
-            println!("ROUND {rounds} went wrong");
+        let (ends, mut seen) = (std::sync::atomic::AtomicBool::new(false), Vec::new());
+        let bad = std::thread::scope(|s| {
+            // Every change in the order of the windows, from before the first app is started.
+            s.spawn(|| {
+                let mut last = Vec::new();
+                while !ends.load(std::sync::atomic::Ordering::Relaxed) {
+                    let now = form::lying();
+                    if now != last {
+                        let at = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs_f64();
+                        seen.push(format!("{at:.3} windows from the front (window, process): {now:?}"));
+                        last = now;
+                    }
+                    std::thread::park_timeout(Duration::from_millis(3));
+                }
+            });
+            let bad = catch_unwind(AssertUnwindSafe(|| drop(form::open(&folder, rounds)))).is_err();
+            ends.store(true, std::sync::atomic::Ordering::Relaxed);
+            bad
+        });
+        wrong += usize::from(bad);
+        // Two that went well, to compare with.
+        if bad || rounds <= 2 {
+            println!("ROUND {rounds} {}", if bad { "went wrong" } else { "went well" });
+            for book in [format!("{rounds}.txt.events"), format!("{rounds}-someone.txt.events")] {
+                seen.extend(
+                    std::fs::read_to_string(folder.join(book)).unwrap_or_default().lines().map(str::to_owned),
+                );
+            }
+            seen.sort();
+            seen.iter().for_each(|line| println!("       {line}"));
         }
     }
     println!("ok     RESULT: {wrong} of {rounds} rounds went wrong");

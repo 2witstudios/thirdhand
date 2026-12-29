@@ -140,7 +140,8 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
             .arg(folder.join(format!("{name}.app")))
             .arg("--args")
             .arg(book)
-            .args(if name == "Someone" { &["front"][..] } else { &[] }));
+            .args(if name == "Someone" { &["front"][..] } else { &[] })
+            .args(std::env::var("PROVOKE").ok().filter(|how| name != "Someone" && !how.is_empty())));
         let pid = book.with_extension("txt.pid");
         wait(name, || std::fs::read_to_string(&pid).ok()?.parse().ok())
     };

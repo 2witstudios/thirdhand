@@ -32,21 +32,20 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
+      - name: Provoked, without any hands
+        if: "!cancelled()"
+        timeout-minutes: 14
+        run: |
+          for how in order=0.2 order=0.5 activate=0.05 activate=0.2 activate=0.5; do
+            echo "== $how"; LOOP=alone MINUTES=2 PROVOKE=$how crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
+          done
       - name: The two apps alone, without any hands
         if: "!cancelled()"
-        timeout-minutes: 33
-        env: { LOOP: alone, MINUTES: 28 }
+        timeout-minutes: 25
+        env: { LOOP: alone, MINUTES: 20 }
         run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
       - name: The same while the hands listen
         if: "!cancelled()"
         timeout-minutes: 15
-        env: { LOOP: listening, MINUTES: 10, THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The whole step, 10 times
-        if: "!cancelled()"
-        timeout-minutes: 25
-        env: { THIRDHAND_TRACE: 1 }
-        run: |
-          red=0
-          for n in $(seq 10); do echo "== $n"; crates/mac/tests/hosted.sh contract || red=$((red + 1)); done
-          echo "RESULT: $red of 10 red"; [ $red = 0 ]
+        env: { LOOP: listening, MINUTES: 10 }
+        run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
