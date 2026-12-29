@@ -154,10 +154,14 @@ impl Drop for Ears {
     fn drop(&mut self) {
         lock(&BOOK).apps.remove(&self.key);
         theirs::forget(self.key);
-        if let (Some(Observer(o)), Some(main)) = (&self.observer, CFRunLoop::main()) {
+        let Some(observer) = self.observer.take() else { return };
+        // The main thread may be handing us what it heard right now, and nothing keeps the observer for that long. So it is let go of there,
+        // afterwards. Nobody waits for that. Where the main thread doesn't come to it, it hands over nothing either.
+        apps::on_main(move || {
+            let (Observer(o), Some(main)) = (observer, CFRunLoop::main()) else { return };
             // SAFETY: a source of the observer's own, and a constant.
             unsafe { main.remove_source(Some(&o.run_loop_source()), kCFRunLoopCommonModes) };
-        }
+        });
     }
 }
 
