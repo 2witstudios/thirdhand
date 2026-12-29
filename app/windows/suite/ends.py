@@ -10,7 +10,7 @@ if not here.CI: raise SystemExit("this takes the keyboard and the mouse. Run it 
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
-u = clicks.u; FORCE = "force" in sys.argv[2:]; bad = []; app = check.App(sys.argv[1]); person = clicks.Person(); time.sleep(1)
+steps = collections.Counter(); u = clicks.u; FORCE = "force" in sys.argv[2:]; bad = []; app = check.App(sys.argv[1]); person = clicks.Person(); time.sleep(1)
 def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(h or 0), ctypes.byref(p)); return p.value
 def front(): return {person.p.pid: "theirs", int(app.id): "the app"}.get(pid_of(u.GetForegroundWindow()), "another")
 def alive(p): return p.poll() is None
@@ -18,6 +18,7 @@ def round_(ms, do, how=None):
     """One call, and so many ms after it began (or after the hand did) the end. What was in front and whether the call was over as the end was asked for, what was in front once thirdhand had ended and a second later, and what is still held."""
     c = mcp.start(full=True); time.sleep(.1)
     if not c.look(app.id)[0] or not person.front(): return None
+    was_told = len(app.rows())
     hub = [p for p in here.pids("at-full") if p != c.p.pid]; assert len(hub) == 1, hub; done = []; saw = []; going = True; began = [0]
     def call():
         try: done.append(c.act(app.id, *do)[0])
@@ -34,6 +35,8 @@ def round_(ms, do, how=None):
     if not began[0]: going = False
     ends.join(); time.sleep(1); c.p.kill()
     if not saw or how and not hit: return None
+    # Whether the step under way ended whole, by the app's own record: Shift without End is half of one. Only printed.
+    got = [r["value"] for r in app.rows()[was_told:] if r["what"] == ("menu" if how else "key")]; steps["the drag's call" if how else "the keys' call", "over" if saw[0][2] else "under way", f"answered {done[0] if done else 'nothing'}", f"the app got {got or 'nothing'}"] += 1
     return saw[0], front(), gestures.pressed(), gestures.mouse(person, since)
 def asking():
     """How long it takes only to start the program and have thirdhand answer: that isn't part of its end."""
@@ -67,5 +70,6 @@ try:
         # A press without its release: for that window the button is still held.
         if held or amiss or late(took) or away(at_end, later): bad.append(f"drag, {ms} ms: held {held}, {amiss}, {late(took)}, {away(at_end, later)}"); let_go()
     says("a drag of the person's", got, 15); print(f"   the slowest end took {slowest} s", flush=True)
+    for (call, over, said, told), n in sorted(steps.items()): print(f"STEP | {call}, {over} as the end was asked for | {said} | {told} | {n}", flush=True)
 finally: let_go(); person.p.terminate(); mcp.stop(); app.close()
 print("bad:", *bad, sep="\n   "); sys.exit(bool(bad))
