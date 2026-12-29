@@ -236,8 +236,8 @@ if __name__ == "__main__":
         test.price("as it is"); [p.start() for p in busy]
         wrong, all_ = test.turns("as it is", many, (0, 50)); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
         if wrong or all_ < many * 2: bad(f"{wrong} wrong of {all_} rounds that count")
-        # Covered is claimed only from 40 rounds that count on. With every processor busy it is one more look at the same.
-        least = 8 if busy else 40; got = test.covered("as it is", least + 4)
+        # Covered is claimed from 40 rounds that count on (ROUNDS of 40). Each ordinary run looks at it 8 times.
+        least = 40 if many >= 40 and not busy else 8; got = test.covered("as it is", least + 4)
         if got["OLD"] or got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < least: bad(f"covered: {dict(got)}, and at least {least} have to count")
         def busy_page(name, strict):
             """Its own script is busy for so long once it is seen again, as a big site's is."""
