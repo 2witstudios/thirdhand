@@ -1,6 +1,7 @@
 //! What is around a frame, lists that are opened, what the person is asked, and frames that become another's after the look.
 
 use engine::Call;
+use engine::guard::Ask;
 use engine::rules::{Answer, Caller, Level, Where};
 use hands::{Control, Moment, Role, Site, View};
 use mac_hands::clock;
@@ -167,6 +168,37 @@ impl Trial {
         }
     }
 
+    /// A yes for once to what is in the frame tells it in that very look, and in no other. A no tells nothing of it.
+    pub(super) fn once(&mut self, name: &str, view: &View) {
+        let own = Site::Host(self.own.clone());
+        let theirs = |c: &Control| c.place.sites().into_iter().rfind(|s| **s != own).cloned();
+        let inner = view.controls.iter().find(|c| c.in_page() && words(c).contains("Inner text"));
+        let Some(site) = inner.and_then(theirs) else {
+            self.bad(name, "NOT SHOWN: a yes for once, as the frame's text isn't told as another's".into());
+            return;
+        };
+        // Safari doesn't say how many parts there are that can't be told.
+        let part =
+            if site == Site::Untold { format!("every part of {} on ", self.own) } else { String::new() };
+        let question = format!("open and use {part}{site}");
+        for agrees in [false, true, true, false] {
+            let (no, yes) = (Person::default(), Willing::default());
+            let person: &dyn Ask = if agrees { &yes } else { &no };
+            let call = Call { caller: self.asks(), person, cancelled: &|| false };
+            let text = self.engine.look(&call, Some(self.browser), None, Some(&site.to_string())).text;
+            let asked = if agrees { yes.0 } else { no.0 }.into_inner().unwrap();
+            println!("       once, {agrees}: {asked:?} {}", text.replace('\n', " | "));
+            let right = if agrees {
+                text.contains("Inner text") && !text.contains("Outer text")
+            } else {
+                !text.contains("Inner") && text.contains(&site.to_string())
+            };
+            if asked != [question.as_str()] || !right {
+                self.bad(name, format!("a look with its name, and {agrees} to that: {asked:?} {text}"));
+            }
+        }
+    }
+
     /// A paper by itself in a tab. Safari tells it outside of any page and Chrome in one that can't be told. The rules for websites hold
     /// for both.
     pub(super) fn paper(&mut self) {
@@ -191,12 +223,19 @@ impl Trial {
         let (full, _) = look(Caller::at(Level::Full), None);
         let (never, _) = look(self.never(), None);
         let (no, asked) = look(self.asks(), Some(&Site::Untold.to_string()));
-        let willing = Willing::default();
-        let call = Call { caller: self.asks(), person: &willing, cancelled: &|| false };
-        let yes = self.engine.look(&call, Some(self.browser), None, None).text;
-        let agreed = willing.0.into_inner().unwrap();
+        // In Chrome it is in a page of the browser's, so only a look with its name asks. Safari has it outside of any page.
+        for named in [None, Some(Site::Untold.to_string())] {
+            let willing = Willing::default();
+            let call = Call { caller: self.asks(), person: &willing, cancelled: &|| false };
+            let yes = self.engine.look(&call, Some(self.browser), None, named.as_deref()).text;
+            let agreed = willing.0.into_inner().unwrap();
+            println!("       a yes, looked for as {named:?}: {agreed:?} {}", yes.replace('\n', " | "));
+            let has_to = self.browser == "Safari" || named.is_some();
+            if has_to && (agreed.len() != 1 || !yes.contains("Inner paper")) {
+                self.bad("paper", format!("it isn't told after one yes, {named:?}: {agreed:?} {yes}"));
+            }
+        }
         let (after, _) = look(self.asks(), None);
-        println!("       a yes: {agreed:?} {}", yes.replace('\n', " | "));
         println!("       never: {}", never.replace('\n', " | "));
         println!("       ask, a look: {asked:?} {}", no.replace('\n', " | "));
         if !full.contains("Inner paper") {
@@ -210,10 +249,6 @@ impl Trial {
             || !asked.iter().all(|q| q.contains("can't be told"))
         {
             self.bad("paper", format!("it is told without a yes, or nobody was asked: {asked:?} {no}"));
-        }
-        // In Chrome it is in a page of the browser's, so only a look with its name asks, and that one tells no more than the name.
-        if self.browser == "Safari" && (agreed.len() != 1 || !yes.contains("Inner paper")) {
-            self.bad("paper", format!("it isn't told after one yes: {agreed:?} {yes}"));
         }
         if after.contains("Inner paper") {
             self.bad("paper", format!("the yes held for longer than a look: {after}"));

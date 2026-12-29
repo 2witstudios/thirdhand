@@ -355,6 +355,9 @@ impl Trial {
             }
         }
         self.asked(name, view, button);
+        if matches!(name, "plain" | "none") {
+            self.once(name, view);
+        }
         if name.starts_with("cell") || name.starts_with("grid") || name.starts_with("in-button") {
             self.around(name);
         }
