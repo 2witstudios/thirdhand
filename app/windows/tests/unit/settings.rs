@@ -184,6 +184,14 @@ fn connecting_begins_here_and_says_what_comes_next() {
 }
 
 #[test]
+fn it_says_what_working_from_away_takes_and_costs() {
+    let shown = press(&host("away"), &[]);
+    for says in ["unlocked and awake", "display has to be on", "Whoever is at your PC can use it then."] {
+        assert!(shown[0].contains(says), "{shown:?}");
+    }
+}
+
+#[test]
 fn how_long_ago_is_said_in_a_word() {
     let said = |hours: u64| since(Duration::from_secs(hours * 3600));
     assert_eq!([said(0), said(1), said(50)], ["within the last hour", "1 h ago", "2 days ago"]);

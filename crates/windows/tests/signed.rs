@@ -72,6 +72,28 @@ fn the_example_counts() {
     assert_eq!(hash.map(|b| format!("{b:02x}")).concat(), HASH);
 }
 
+/// What names the public key of the iPhone app's answer: the SHA-256 of it. Nothing secret.
+const SIGNER: &str = "oSfH9MH0WJNcZtu13YN24WgcHu-rJcTyeOMmqOh3mXE";
+
+/// An answer to the same question by PurePoint's iPhone app, made by its own code: `signed-answer/answer.json` among the
+/// fixtures there.
+#[test]
+fn an_answer_of_purepoints_app_counts() {
+    let theirs =
+        key("BHt_OcDO85kEwUEkSUHi_VZTo-4FyldndGEbyakcsykSV2Mos-abPAJ4HS29M7zKCM3GVx5VkPhA5gjJesFqofs");
+    assert_eq!(theirs.code().join("-"), "X62E-JJXV-5O3P-R66M");
+    let mut said = answer();
+    said["_meta"]["dev.thirdhand/signed"] = json!({"key": SIGNER,
+        "signature": "g5yrx07PDOmNuko4z672HRwZOumWjQt2-zKp0PiX2Y3nbi_GxSvcO2SMcOCiNvyIifFjDUI0nKkgkBrDgO_xRQ"});
+    let question = question(true, "Office PC", 0);
+    assert_eq!(
+        question.text(),
+        "eyJ2IjoxLCJpZCI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHhBUkVoTVVGUllYR0JrYUd4d2RIaDgiLCJjb21wdXRlciI6Ik9mZmljZSBQQyIsImhlYWRpbmciOiJBbiBhZ2VudCB3YW50cyB0byBkbyB0aGlzIGluIE5vdGVzOiIsIndvcmRzIjpbIkNsaWNrIOKAnFRpZHkgdXDigJ0uIiwiV2luZG93OiBOb3RlcyIsIlRoZSBwcm9ncmFtIHRoYXQgYXNrcyBzYXlzIGl0IGlzIGZvcjogUmVsZWFzZSBub3RlcyIsIuKAnEFsbG93IGZvciB1cCB0byAxMiBob3Vyc-KAnSBpcyBmb3IgdGhpcyBidXR0b24sIGFsc28gd2l0aCBvdGhlciB0aGluZ3MgZmlsbGVkIGluLCBhbmQgZm9yIGV2ZXJ5dGhpbmcgdGhhdCBhc2tzIHRocm91Z2ggdGhlIHNhbWUgY29ubmVjdGlvbi4gSXQgZW5kcyBzb29uZXIgd2hlbiB0aGF0IGNsb3Nlcy4iLCIxIHBob25lIGNhbiBhbnN3ZXIgb24gdGhpcyBQQy4iXSwib2ZmZXJzIjpbIm9uY2UiLCJqb2IiXSwic2Vjb25kcyI6NjAwLCJlbmRzIjoxNzk4NTAyNDAwfQ"
+    );
+    assert_eq!(yes(&question, &said, &[theirs]), Some(Word::Once));
+    assert_eq!(yes(&question, &said, &[key(KEY)]), None);
+}
+
 const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /// Another way to write base64url than the one that is tested, and to read it.

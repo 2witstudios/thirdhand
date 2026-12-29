@@ -86,6 +86,7 @@ pub const MOST_SHIPPED: usize = 15_822;
 /// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code, and 257 for
 /// the settings on this PC: phones, "Never ask me", the stop, and the icon beside the clock that opens them.
 /// And 3 to say that a minimised app was put back on the person's screen, as the Mac does.
+/// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -105,7 +106,7 @@ const APART: [(&[&str], usize); 8] = [
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
-    (&["crates/windows/", "app/windows/"], 9_298),
+    (&["crates/windows/", "app/windows/"], 9_302),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
