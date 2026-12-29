@@ -20,10 +20,16 @@ jobs:
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      # Whether the screen locks can be set only with the account's password, so this machine's own account gets a new one that nobody sees.
-      - run: |
+      # Whether the screen locks can be set only with the account's password, so this machine's own account gets a new
+      # one that nobody sees. Without it, the rounds would end at a lock, so the job ends here instead.
+      - name: A password of its own for this machine's account
+        timeout-minutes: 2
+        run: |
           word=$(openssl rand -hex 12); echo "::add-mask::$word"; echo "WORD=$word" >> "$GITHUB_ENV"
-          sudo dscl . -passwd "/Users/$USER" "$word"
+          sysadminctl -screenLock status || true
+          sysadminctl -secureTokenStatus "$USER" || true
+          sudo sysadminctl -resetPasswordFor "$USER" -newPassword "$word" || true
+          dscl . -authonly "$USER" "$word"
       - name: Away
         timeout-minutes: 40
         env: { THIRDHAND_TRIAL: old, ONLY_DARK: 1 }
