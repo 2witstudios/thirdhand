@@ -8,9 +8,11 @@ use std::process::Command;
 use std::time::Duration;
 
 use engine::chord::Chord;
+use engine::claims::{ELSEWHERE, THEIRS};
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
+use engine::view::{Role, View};
 use hands::contract::{ALL, Stage};
 use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -113,12 +115,39 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     let form = open(&folder, 0, "hollow");
     let app = form.hands.find("Contract").unwrap();
     let view = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL).unwrap();
+    let go = view.controls.iter().find(|c| c.label == "Go").unwrap().clone();
     let item = MenuItem { path: vec!["Hollow".to_owned(), "Save".to_owned()], leads: false };
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let (action, now) = (Action::Menu(item), form.hands.now());
-    let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
-    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
-    let said = form.hands.act(permit, form.hands.now() + LONGEST_CALL);
+    // One agent from its first step to its last, as over a connection.
+    let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
+    let table = Table::new(caller, Vec::new());
+    let act = |action| {
+        let now = form.hands.now();
+        let case =
+            Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+        form.hands.act(permit, form.hands.now() + LONGEST_CALL)
+    };
+    // A menu's command goes only to a window the agent has used something in. Another isn't even opened, and one that the
+    // person has in front not to be read either: what they type would go into it.
+    let early = format!("{:?}", act(Action::Menu(item.clone())));
+    let theirs = form.front().unwrap();
+    click_in(shown(app.run));
+    // While a window comes forward, a control that speaks for itself is told as a plain pane for a moment.
+    wait(&form.hands, "the form in front, with its menu", || {
+        let now = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL);
+        let there = |v: View| v.controls.iter().any(|c| c.label == "Hollow" && c.role == Role::MenuItem);
+        form.front() == Some(app.run) && now.is_ok_and(there)
+    });
+    let under = Menu::Under(&["Hollow".to_owned()]);
+    let looked = format!("{:?}", form.hands.menu(&app, under, form.hands.now() + LONGEST_CALL));
+    assert_eq!(form.front(), Some(app.run), "it was read from behind, which shows nothing: {looked}");
+    click_in(shown(theirs));
+    assert!(early.contains(ELSEWHERE) && looked.contains(THEIRS), "{early}, {looked}");
+    assert!(!form.told().iter().any(|t| t == "Hollow"), "its menu was opened: {early}, {looked}");
+    // What they did up to 2 s before a step counts as done after it.
+    std::thread::park_timeout(engine::claims::BEFORE + Duration::from_millis(200));
+    act(Action::Press(go)).unwrap();
+    let said = act(Action::Menu(item));
     println!("it said {said:?}, and the form was told {:?}", form.told());
     assert!(form.told().iter().any(|t| t == "Hollow"), "its menu wasn't opened: {said:?}");
     assert!(matches!(said, Err(Trouble::Cannot(why)) if why.contains("was opened")), "{said:?}");
@@ -145,7 +174,7 @@ fn a_text_key_without_a_control_needs_the_front_and_not_only_behind() {
     let until = || form.hands.now() + LONGEST_CALL;
     let has_cursor = || form.hands.read(&app, Scope::Visible, until()).unwrap().focus.is_some();
     wait(&form.hands, "the cursor in a field", has_cursor);
-    let before = form.told();
+    let (before, mut wrong) = (form.told(), Vec::new());
     for front in [window, theirs] {
         switch_to(front);
         wait(&form.hands, "the right one in front", || form.front() == run_of(front));
@@ -160,12 +189,14 @@ fn a_text_key_without_a_control_needs_the_front_and_not_only_behind() {
                 panic!("no leave for {key}")
             };
             let said = form.hands.act(permit, until());
-            let own = front == window;
-            assert!(matches!(said, Err(Trouble::NeedsFront(_))), "{key}, in front by itself {own}: {said:?}");
+            // Or the rule for keys refuses it before that.
+            if !matches!(said, Err(Trouble::NeedsFront(_) | Trouble::Cannot(_))) {
+                wrong.push(format!("{key}, in front by itself {}: {said:?}", front == window));
+            }
         }
     }
     std::thread::park_timeout(Duration::from_millis(300));
-    assert_eq!(form.told(), before, "a key was pressed");
+    assert_eq!((form.told(), wrong), (before, Vec::new()), "a key was pressed, or the answer was another");
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.

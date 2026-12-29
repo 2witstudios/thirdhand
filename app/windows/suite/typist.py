@@ -26,6 +26,13 @@ def into(field):
     """They click in it, and go to the end."""
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
+ELSEWHERE = []
 def arrived(before, after, typed):
-    """Every letter once and in order, after what was there. The app notes the last 200."""
-    return shown(after) == (shown(before) + typed)[-200:]
+    """Every letter once and in order, after what was there. The app notes the last 200. In WinUI an End pressed right after the click that closes a menu can count
+    before that click, and then their letters go where they clicked: see crates/windows/FINDINGS.md. So one such round is let pass in a job, if nothing else changed. With a
+    second one it is most likely us who moved their cursor. Further back than the app notes, nothing can be said."""
+    was, now = shown(before), shown(after)
+    new = sum(r["control"] == "Theirs" and r["what"] == "changed" for r in after[len(before):])  # one for each letter: their text repeats itself, so that alone can look right, also if nothing arrived
+    at = next((n for n in range(len(was) + 1) if (n == 0 and (new or not typed) or n + len(typed) <= 200 and new >= len(typed)) and now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
+    if at: ELSEWHERE.append(at); print(f"their cursor stood {at} letters before the end", "(known gap, let pass once)" if len(ELSEWHERE) == 1 else "", flush=True)
+    return at == 0 or at is not None and len(ELSEWHERE) == 1

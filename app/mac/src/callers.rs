@@ -2,7 +2,7 @@
 //! else is asked about, in thirdhand's own window.
 
 use mac_app::introduce::{self, Introduced, Wants};
-use mac_app::signature::{Wanted, own_team};
+use mac_app::signature::{self, Wanted, own_team};
 use server::{Known, Peer, Strangers, Who};
 
 /// PurePoint's app.
@@ -12,19 +12,26 @@ const APP: &str = "com.2witstudios.PurePoint";
 const SINCE: Option<&str> = None;
 const DAEMON: &str = "pu-engine";
 
-/// Who was introduced, if anyone can be.
-pub(crate) struct Callers(Option<Introduced>);
+/// Who was introduced, or why nobody can be.
+pub(crate) struct Callers {
+    /// PurePoint's daemon by its signature, whoever started it.
+    daemon: Result<Wanted, String>,
+    introduced: Result<Introduced, String>,
+}
 
 impl Callers {
     /// Listens for introductions. Nobody can be introduced to a copy that has no team of its own, as one that was built
     /// here, or that launchd didn't start.
     pub(crate) fn hear(id: &str) -> Callers {
-        let introduced = own_team().ok_or("it isn't signed by a team".to_owned()).and_then(|team| {
-            let since = SINCE.ok_or("no version of PurePoint's app is trusted with it yet")?;
+        let team = own_team().ok_or("this copy of thirdhand isn't signed by a team, so it trusts no program");
+        let team = team.map_err(str::to_owned);
+        let daemon = team.clone().and_then(|team| Wanted::from_team(&team, DAEMON, ""));
+        let introduced = team.and_then(|team| {
+            let since = SINCE.ok_or("no version of PurePoint's app is trusted with your answers yet")?;
             let since = format!("and info [CFBundleShortVersionString] >= \"{since}\"");
-            let app = Wanted::from_team(&team, APP, &since)?;
-            let daemon = Wanted::from_team(&team, DAEMON, "")?;
-            introduce::listen(&format!("{id}.introduce"), Wants { app, daemon }, |judged| match judged {
+            let (app, any) = (Wanted::from_team(&team, APP, &since)?, Wanted::from_team(&team, APP, "")?);
+            let wants = Wants { app, any, daemon: daemon.clone()? };
+            introduce::listen(&format!("{id}.introduce"), wants, |judged| match judged {
                 Ok(()) => eprintln!("introduced: vouched for"),
                 Err(why) => eprintln!("introduced: not vouched for: {why}"),
             })
@@ -32,14 +39,23 @@ impl Callers {
         if let Err(why) = &introduced {
             eprintln!("nobody can be introduced: {why}");
         }
-        Callers(introduced.ok())
+        Callers { daemon, introduced }
+    }
+
+    /// Why nobody vouches for a process, by whether it is PurePoint's daemon. If it isn't, it hears nothing of the others.
+    fn says(&self, daemon: Result<bool, &String>) -> String {
+        match (daemon, &self.introduced) {
+            (Err(why), _) | (Ok(true), Err(why)) => why.clone(),
+            (Ok(true), Ok(introduced)) => introduced.why(),
+            (Ok(false), _) => Strangers.why(&Peer::default()),
+        }
     }
 }
 
 impl Who for Callers {
     fn is(&self, peer: &Peer, says: &str) -> Known {
         let vouched =
-            self.0.as_ref().zip(peer.token).is_some_and(|(introduced, token)| introduced.is(&token));
+            self.introduced.as_ref().ok().zip(peer.token).is_some_and(|(who, token)| who.is(&token));
         let mut known = Strangers.is(peer, says);
         if vouched {
             // Its rules come with each call. This computer has none of its own beside them.
@@ -47,6 +63,11 @@ impl Who for Callers {
             known.speaks_for_person = true;
         }
         known
+    }
+
+    fn why(&self, peer: &Peer) -> String {
+        let is = |daemon| peer.token.is_some_and(|token| signature::process(&token, daemon).is_ok());
+        self.says(self.daemon.as_ref().map(is))
     }
 }
 

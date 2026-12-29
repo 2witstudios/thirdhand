@@ -228,8 +228,8 @@ fn a_question_ends_with_its_client() {
 fn a_question_that_a_stop_ends_is_withdrawn() {
     let (over, ended) = channel();
     let mut c = Client::new(Shop { stopped: true, over, ..shop() }, true);
-    let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
-    assert_eq!(asked["resultType"], "input_required");
+    // It is stopped from the first, so what comes can be the question or already the answer.
+    c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
     assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
 }
 

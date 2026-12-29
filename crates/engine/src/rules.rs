@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::place::Site;
-use crate::table::{Button, named};
+use crate::table::Button;
+use crate::text::named;
 
 /// What a rule answers, the stricter one greater.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

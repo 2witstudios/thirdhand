@@ -39,6 +39,12 @@ name = "choice"
 name = "contract"
 
 [[test]]
+name = "heard"
+
+[[test]]
+name = "ours"
+
+[[test]]
 name = "question"
 
 [[test]]

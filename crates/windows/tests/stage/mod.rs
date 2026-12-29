@@ -62,6 +62,8 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
     let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
     form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
     wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
+    // Its window is there before it looks at messages, and a first read can find it silent (once, on ARM).
+    wait(&form.hands, "its first answer", || person::answers(person::shown(form.apps[0].id().into())));
     let theirs =
         Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
     let pid = u64::from(theirs.id());
@@ -87,6 +89,7 @@ impl Ask for Nobody {
 }
 
 /// A new folder for the files of one test.
+#[allow(dead_code)]
 pub(crate) fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("thirdhand-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -95,7 +98,9 @@ pub(crate) fn folder(name: &str) -> PathBuf {
 
 /// The engine, and a caller who may do everything without being asked.
 pub(crate) fn at_full() -> (Engine, Call<'static>) {
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
+    // One agent from its first step to its last, as over a connection.
+    let agent = Some(engine::rules::Whose::Connection(1));
+    let caller = engine::rules::Caller { agent, ..engine::rules::Caller::at(engine::rules::Level::Full) };
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     (Engine::new(Arc::new(Windows::new()), Limits::default()), call)
 }

@@ -38,6 +38,8 @@ The test is `crates/mac-app/tests/loose.rs`. It says which of the two it could s
 
 PurePoint's app introduces its daemon by contract C14. How the two signatures are checked is in [questions.md](questions.md), part 5, and in `crates/mac-app/src/signature.rs`. "Our team" is the one that signed thirdhand itself. A copy signed for nobody has none, so nobody can be introduced to it.
 
+Why nobody is vouched for is told to PurePoint's daemon when a question comes up in thirdhand's own window ([questions.md](questions.md), part 1), and is in the log.
+
 The version of PurePoint's app since which it is trusted with this is written into `app/mac/src/callers.rs`. None is yet.
 
 ## Stop, with two copies
