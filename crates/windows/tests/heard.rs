@@ -1,8 +1,9 @@
 //! A click of the person's that we haven't heard of yet is waited for, and nothing else is.
 //! `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Four faults that must turn it red, on Server 2025 and on ARM:
+//! Five faults that must turn it red, on Server 2025 and on ARM:
 //! - `choice::click_awaited` says no each time.
+//! - It asks whether the pointer is over the very window that came, and not whether it is over that app.
 //! - It doesn't ask whether the app would be sent back at all.
 //! - `ears::unheard` says yes each time.
 //! - `ears::hands` notes a key as it does a move.
@@ -27,7 +28,7 @@ use stage::{Form, at_full, folder, open, wait};
 
 /// A wait for a click takes 70 ms if nothing is heard, and 35 if it can have come in the same step of the clock as the last that
 /// was heard.
-const NO_WAIT: Duration = Duration::from_millis(60);
+const NO_WAIT: Duration = Duration::from_millis(10);
 const ONE_WAIT: Duration = Duration::from_millis(130);
 
 fn named(title: &str) -> HWND {
@@ -217,20 +218,19 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     });
     let slow = median(slow.collect());
 
-    // They clicked a while ago, and their pointer lies over the app as it comes by itself. It goes back at once.
+    // They clicked a while ago, and their pointer lies over the app as it comes by itself. That is noted at once, and it goes back.
+    // What is measured ends with the note: how long a window takes to change places depends on the machine.
     let comes = || {
         let since = form.hands.person().front.since;
-        let began = form.hands.now();
         switch_to(shown(other));
-        wait(&form.hands, "their app again", || {
-            form.hands.person().front.since != since && in_front() == Some(theirs)
-        });
-        form.hands.now().since(began)
+        let noted = until(&form, "that it came", || form.hands.person().front.since != since);
+        wait(&form.hands, "their app again", || in_front() == Some(theirs));
+        noted
     };
-    // Without a wait the second kind took at most 1.2 ms longer, with one at least 12.3 (runs 52423484986 and 52427658915).
     // They type a letter, in turns 100 ms before it and just before it. It is heard, and calls no app, so it holds up nothing.
+    // Noted after 0.2 to 0.5 ms, and after 33 to 39 where a key was taken for a move (run 52431696274).
     let (mut old, mut letters) = (Vec::new(), Vec::new());
-    for round in 0..30 {
+    for round in 0..14 {
         scene();
         click_in(shown(theirs));
         pass(&form, 1300);
@@ -264,16 +264,11 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     let moves = median(moves.collect());
 
     println!(
-        "sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}, letters {letters:?}"
-    );
-    // It is only noted, and nothing comes or goes.
-    assert!(
-        slow < Duration::from_millis(10) && old < NO_WAIT,
-        "heard already: {slow:?}, an old click: {old:?}"
+        "noted after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}, letters {letters:?}"
     );
     assert!(
-        letters < old + Duration::from_millis(7),
-        "a letter just before: {letters:?}, and earlier: {old:?}"
+        [slow, old, letters].iter().all(|took| *took < NO_WAIT),
+        "a click that was heard: {slow:?}, an old one: {old:?}, a letter just before: {letters:?}"
     );
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }

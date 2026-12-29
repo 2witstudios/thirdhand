@@ -13,6 +13,8 @@ def waits():
     r(C,"    *awaited = Some((pid, now + quirks::HEARD));\n","    *awaited = Some((pid, now + quirks::HEARD));\n    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!(\"{} WAIT begins, last input {last} heard {}\\n\", std::process::id(), ears::heard_too()));\n")
     r(C,"        *lock(&AWAITED) = Some((pid, clock::now()));\n","        *lock(&AWAITED) = Some((pid, clock::now()));\n        let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!(\"{} WAIT ends after {:?}\\n\", std::process::id(), clock::now().since(now)));\n"); too()
 {"mend":lambda:(r(C,"clicks::under_the_pointer().1 != window {","desk::app_of(clicks::under_the_pointer().1) != pid {"),r("crates/windows/src/clicks.rs","pub(crate) fn under_the_pointer()","pub(crate) fn under_the_pointer()")),
+ "nostep":lambda:r(E,"{ most + 16 }","{ most }"),
+ "to70":lambda:r(E,"from_millis(63)","from_millis(70)"),
  "late":lambda:r(E,"            if buttons & 21 != 0 {\n","            if buttons & 21 != 0 {\n                std::thread::sleep(std::time::Duration::from_millis(63));\n"),
  "never":lambda:r(C,"    let new = state(|s| s.kept(pid) && s.now != pid && goes(s));\n","    let new = state(|s| s.kept(pid) && s.now != pid && goes(s)) && false;\n"),
  "goes":lambda:r(C," && goes(s));\n"," && (goes(s) || true));\n"),

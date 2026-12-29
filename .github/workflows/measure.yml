@@ -1,6 +1,6 @@
 name: Measure
 # A throwaway branch. Never merged.
-on: { push: { branches: ["pu/choice-box"] } }
+on: { push: { branches: ["pu/choice-step"] } }
 permissions: { contents: read }
 concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 env: { MAIN: 1af528bf70730cd746a90f35274abd5cc2d4d6f4, OLD: 190aa52d }
@@ -12,7 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
-      - run: git fetch -q origin pu/click-heard
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { ref: pu/windows, path: prototype }
       - id: old
@@ -22,16 +21,15 @@ jobs:
       - name: Each source, as it is and with the click heard 63 ms late
         run: |
           $env:CARGO_TARGET_DIR = "$pwd/target"; $suite = "$pwd/app/windows/suite"
-          foreach ($which in "main", "old", "mend") {
-            $at = switch ($which) { "main" { $env:MAIN } "old" { $env:OLD } "mend" { "HEAD" } }
-            git worktree add -q --detach ../$which $at; if ($LASTEXITCODE) { exit 1 }
-            Copy-Item plant.py ../$which; Push-Location ../$which
-            if ($which -eq "mend") { python plant.py mend; if ($LASTEXITCODE) { exit 1 } }
-            foreach ($late in "", "-late") {
-              if ($late) { python plant.py late; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($which in "nostep", "step") {
+            git worktree add -q --detach ../$which HEAD; if ($LASTEXITCODE) { exit 1 }
+            Push-Location ../$which
+            if ($which -eq "nostep") { python plant.py nostep; if ($LASTEXITCODE) { exit 1 } }
+            foreach ($late in "63", "70") {
+              python plant.py $(if ($late -eq "63") { "late" } else { "to70" }); if ($LASTEXITCODE) { exit 1 }
               cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-              New-Item -ItemType Directory -Force "$suite/of/$which$late" | Out-Null
-              Copy-Item "$env:CARGO_TARGET_DIR/release/thirdhand.exe", "$env:CARGO_TARGET_DIR/release/examples/at-full.exe" "$suite/of/$which$late" -Force }
+              New-Item -ItemType Directory -Force "$suite/of/$which-$late" | Out-Null
+              Copy-Item "$env:CARGO_TARGET_DIR/release/thirdhand.exe", "$env:CARGO_TARGET_DIR/release/examples/at-full.exe" "$suite/of/$which-$late" -Force }
             Pop-Location }
       - if: steps.old.outputs.cache-hit != 'true'
         run: |
@@ -55,7 +53,7 @@ jobs:
       - run: proof/apps/windows/build.ps1 winforms
       - run: ./.github/clear-desktop.ps1
       - run: |
-          foreach ($which in "main-late", "old-late", "mend-late", "main", "mend") {
+          foreach ($which in "nostep-63", "step-63", "nostep-70", "step-70") {
             Copy-Item app/windows/suite/of/$which/* app/windows/suite/build -Force; echo "SOURCE $which"
             python app/windows/suite/letters.py winforms 240; echo "SOURCE $which ends with $LASTEXITCODE" }
           exit 0
