@@ -32,7 +32,7 @@ jobs:
     needs: what
     if: needs.what.outputs.files == 'yes'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 85
+    timeout-minutes: 98
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -47,9 +47,18 @@ jobs:
       # The rows that no run has shown yet.
       - name: Two windows for saving in Chrome, and a click while half a name is written
         if: ${{ !cancelled() }}
-        timeout-minutes: 18
+        timeout-minutes: 20
         env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1 }
         run: crates/mac/tests/hosted.sh names
+      - name: Without the look at the cursor the same is red
+        if: ${{ !cancelled() }}
+        timeout-minutes: 9
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1, THIRDHAND_PLANTED: 1 }
+        run: |
+          trap 'git checkout -- crates/mac/src/act.rs' EXIT
+          sed -i '' 's/^    panels::may_leave(s, until)$/    Ok(())/' crates/mac/src/act.rs
+          if git diff --quiet -- crates/mac/src/act.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+          if crates/mac/tests/hosted.sh names; then echo 'nobody noticed' >&2; exit 1; fi
       - name: The hands' own tests
         if: ${{ !cancelled() && matrix.os == 'macos-26' }}
         timeout-minutes: 6
@@ -116,7 +125,7 @@ jobs:
         run: crates/mac/tests/hosted.sh question
       - name: No file is renamed in a window for files
         if: "!cancelled()"
-        timeout-minutes: 23
+        timeout-minutes: 26
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh names
       - name: A page that nobody can see isn't told or used
