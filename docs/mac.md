@@ -223,11 +223,18 @@ with Command held. Until then `press cmd+k` was judged as Command-K and could be
 - Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
   the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
 - The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
-- Control uses the same table, and that is right only for an app that goes by the letter. One can also go by the Control character,
-  and 12 of the 250 layouts that have all 26 of those have some on other keys: Y and Z are swapped on Czech - QWERTY, Polish,
-  Slovak - QWERTY, Albanian, Croatian - PC and Slovenian. It is A and S on Hebrew - PC, M, W and Z on Italian - Pro, M on
-  Kabyle - AZERTY, A, M and Q on Tifinagh - AZERTY, I on Turkish - QWERTY PC, and Q, W and X on Turkish - Standard. There
-  `press ctrl+y` can be Control-Z to such an app. Which apps go by which isn't known.
+- **With Control** an app can go by the letter, which is looked up in the same way, or by the Control character that the key writes.
+  Which apps go by which isn't known. On 12 layouts a letter's key writes another one's Control character: Y and Z are swapped on
+  Polish - QWERTZ, Croatian - QWERTZ, Slovenian - QWERTZ, Slovak - QWERTY and Albanian, W and Z on Italian, A and S on Hebrew - PC, A and Q on
+  Tifinagh; J is Return on Estonian and Finnish, Z is Control-Y and Y is Control-\ on Czech - QWERTY, W is Control-] on Turkish F.
+  Such a key isn't pressed with Control: "this keyboard has no such key". Nor is a sign whose key writes a letter's, as on six layouts.
+- Where a key writes no Control character it is pressed: nine layouts have none at all, such as Lithuanian and Yiddish, and a few lack
+  one to seven of them.
+- Signs share the other five Control characters differently on each keyboard, Escape among them. That isn't looked at.
+- Shift that is held besides isn't looked at, and needn't be: on none of the 264 does it turn a key's Control character into another
+  letter's.
+- **On every keyboard** Control-M writes the character of Return, Control-C that of Enter, Control-I Tab and Control-[ Escape. An app
+  that goes by the character could take `press ctrl+c` for Enter. Not measured; the guard judges them as Control with that letter.
 - What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
   Command-Plus.
 
@@ -492,6 +499,20 @@ happens; why it did isn't known.
 
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
+
+## What is on the clipboard
+
+Only the names of its kinds are asked for, of all that is there and not only of the first thing, and how often it changed:
+`NSPasteboard.types` and `changeCount`.
+
+- **A file** is one of these, by a part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `.
+- **Not known** is text with files in it (`flat-rtfd`), since only reading it tells whether they are more than pictures; a clipboard of
+  which macOS names no kind; and one that changed while it was looked at. The person is asked about them as about a file.
+- **Any other kind holds no file for a page**, also one we don't know. A browser takes a file only from kinds it has by name:
+  [Chromium](https://github.com/chromium/chromium/blob/main/ui/base/clipboard/clipboard_util_mac.mm) from `NSPasteboardTypeFileURL`
+  of each item, [WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mac/PasteboardMac.mm) from the old lists of
+  names and of promises. A picture that was copied as one goes in as before, though a page is given it as a file too: it is what was
+  copied and shown, and says no name.
 
 ## Options in a page's own list
 

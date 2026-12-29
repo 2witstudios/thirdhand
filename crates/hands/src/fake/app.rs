@@ -7,7 +7,7 @@ use super::files::Opens;
 use super::keys::OPTIONS;
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
+use crate::{App, Chord, Control, File, Holds, Id, Kind, Moment, Place, Role, Site, Tick, What};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -85,6 +85,8 @@ pub enum Does {
     Load(u64),
     /// Takes the page that a control is on to another address, and changes nothing else about it.
     Lead(u64, String),
+    /// Something of this sort is put on the clipboard, by the app or by the person.
+    Copy(Holds),
     Quit,
 }
 
@@ -358,7 +360,9 @@ impl FakeApp {
             Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),
             Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
-            Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
+            Does::Later(..) | Does::ComeForward | Does::Heard(_) | Does::Copy(_) => {
+                return vec![does.clone()];
+            }
         }
         Vec::new()
     }

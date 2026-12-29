@@ -364,16 +364,15 @@ impl Session {
     /// The control as it is now, if it still is what was judged.
     pub(crate) fn same(&self, control: &Control) -> Result<Node, No> {
         let node = self.nodes.get(&control.id).ok_or(No::Gone)?;
-        let read = || {
-            read::again(node).filter(|n| !n.element.unmade()).or_else(|| {
-                node.element.realize();
-                read::again(node)
-            })
-        };
         let now = match node.element.0 {
             None => boxes::again(node, &self.nodes),
             _ if classic::is_option(node) => classic::again(node),
-            _ => read(),
+            _ => read::again(node).filter(|n| !n.element.unmade()).or_else(|| {
+                node.element.realize();
+                let own = || read::again(node).is_none_or(|n| n.control.label == control.label);
+                ears::until(self.pid, quirks::DRAWN, own);
+                read::again(node)
+            }),
         };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;

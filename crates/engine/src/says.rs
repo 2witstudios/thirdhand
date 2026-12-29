@@ -14,7 +14,7 @@ use crate::price::Prices;
 use crate::reach::{Cursor, cursor};
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
-use crate::set::sets;
+use crate::set::{in_list, sets};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, Tick, View};
 
@@ -27,14 +27,30 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// The title of the window it is about.
+/// The title of the window it is about. Nothing if it can be one of several that are called differently: a wrong name is
+/// worse than none.
 pub(crate) fn title(app: &App, action: &Action, view: &View) -> String {
-    let around = match cursor(view) {
-        Cursor::In(c) if action.control().is_none() => view.around(c.id),
-        _ => scope(app, view, action.control()),
-    };
-    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
+    let on = action.control().map(|c| c.id).or_else(|| match cursor(view) {
+        Cursor::In(c) => Some(c.id),
+        _ => None,
+    });
+    let all = &view.controls;
+    let at = on.and_then(|id| all.iter().position(|c| c.id == id));
+    // What a page draws inside its window is called by the page.
+    let drawn = |c: &Control| app.kind == Kind::Browser && c.in_page();
+    let own = |c: &&Control| matches!(c.role, Role::Window | Role::Dialog) && !drawn(c);
+    let name = |c: &Control| clip(&plainly(&c.label), 100);
+    let around = at.into_iter().flat_map(|at| view.enclosing(at)).map(|of| &of[0]);
+    let mut around = around.filter(own).map(name).filter(|name| !name.is_empty());
+    if at.is_some_and(|at| drawn(&all[at])) {
+        return around.last().unwrap_or_default();
+    }
+    // A menu can stand beside all windows, and says nothing of which one it is for.
+    around.next().unwrap_or_else(|| {
+        let mut names = all.iter().filter(|c| c.depth == 0).filter(own).map(name);
+        let first = names.next().unwrap_or_default();
+        if names.all(|name| name == first) { first } else { String::new() }
+    })
 }
 
 /// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some
@@ -74,13 +90,15 @@ pub(crate) fn names_it(c: &Control) -> bool {
 const QUOTES: [char; 8] = ['"', '“', '„', '‘', '«', '‹', '「', '『'];
 
 /// Everything said there that could be about this control, in whatever role it is said. What is in a list was
-/// written by anyone, and counts only if asked for.
+/// written by anyone, and counts only if asked for, or if it is an option that is ticked.
 pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
-    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
+    let ticked = |t: &Control| matches!(t.tick, Some(Tick::On | Tick::Mixed));
+    let counts = |t: &Control| rows || !in_list(t) || t.role == Role::Option && ticked(t);
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure && counts(t)) {
         let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
-        let on = sets(t) && matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
+        let on = sets(t) && ticked(t) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {
             all.push(&t.label);
         }

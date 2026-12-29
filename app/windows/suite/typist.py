@@ -8,16 +8,27 @@ def under(x, y):
     u.WindowFromPoint.argtypes, u.WindowFromPoint.restype, u.GetAncestor.restype = [t.POINT], ctypes.c_void_p, ctypes.c_void_p
     top = t.HWND(u.GetAncestor(t.HWND(u.WindowFromPoint(t.POINT(x, y))), 2)); text, kind = ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
     u.GetWindowTextW(top, text, 99); u.GetClassNameW(top, kind, 99); return text.value, kind.value
+def whose(app):
+    """The window in front: its kind, whose it is and whether it has a title, but not which."""
+    h = u.GetForegroundWindow()
+    if not h: return "nothing"
+    kind, p, k = ctypes.create_unicode_buffer(99), t.DWORD(), ctypes.windll.kernel32; u.GetClassNameW(t.HWND(h), kind, 99); u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); path, n = ctypes.create_unicode_buffer(600), t.DWORD(600)
+    k.OpenProcess.restype = ctypes.c_void_p; of = ctypes.c_void_p(k.OpenProcess(0x1000, False, p.value)); k.QueryFullProcessImageNameW(of, 0, path, ctypes.byref(n)); k.CloseHandle(of); at = path.value.lower()
+    owner = "the app's" if p.value == app else "ours" if at.endswith("thirdhand.exe") or at.endswith("at-full.exe") else "the system's" if at.startswith("c:\\windows\\") else "another's" if at else "nobody can say whose"
+    return f"{kind.value}, {owner}, {'with' if u.GetWindowTextLengthW(t.HWND(h)) else 'without'} a title"
 def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
 
 class Person(threading.Thread):
-    """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile."""
-    def __init__(self): super().__init__(daemon=True); self.typed, self.on, self.front = "", True, collections.Counter(); self.start()
+    """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile, and when each letter went."""
+    def __init__(self, app=None): super().__init__(daemon=True); self.typed, self.on, self.front, self.app, self.saw, self.began = "", True, collections.Counter(), app, [], time.time(); self.start()
+    def note(self, letter=""):
+        """What is in front now, if that is new or a letter goes."""
+        if self.app and ((now := whose(self.app)) != (self.saw[-1][2] if self.saw else None) or letter): self.saw.append((round((time.time() - self.began) * 1000), letter, now))
     def run(self):
         while self.on:
-            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter
+            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter; self.note(letter)
             u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
-            for _ in range(10): self.front[title()] += 1; time.sleep(.006)
+            for _ in range(10): self.front[title()] += 1; self.note(); time.sleep(.006)
     def stop(self): self.on = False; self.join(); time.sleep(.2); return self
 
 def find_field(app):
