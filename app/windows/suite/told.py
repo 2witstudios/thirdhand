@@ -1,4 +1,4 @@
-"""Trial: whether a page's own fields say where a key landed. told.py page|gap|short|sites chrome|edge
+"""Trial: whether a page's own fields say where a key landed. told.py page|gap|short|signs|sites chrome|edge
 A round: MODE AFTER BUSY TARGET KIND FILL FROM TO SECRET end. `timer`: after so many ms the script is busy, then the cursor goes to the target. `hop`: the first
 letter does that. `stay`: busy, and the cursor stays. KIND: plain, upper (the page changes the text itself), full (no more fits), hint (empty, with grey words in it)."""
 import collections, functools, os, pathlib, random, re, subprocess, sys, tempfile, time
@@ -13,7 +13,7 @@ def traced(): return here.TRACE.read_text("utf8", errors="replace").splitlines()
 def verdicts(lines):
     """(when, what it says, after how many ms) for each key that went."""
     return [(float(l.split(" ", 1)[0]) * 1000, m[1], int(m[2]) / 1000) for l in lines if (m := re.search(r"LANDED (?!before)(.*) \| after (\d+) us", l))]
-FIELDS = {"round": "Round", "name": "Full name", "nick": "Nickname", "secret": "Password", "added": "New secret"}
+FIELDS = {"round": "Round", "name": "Full name", "nick": "Nickname", "notes": "Notes", "secret": "Password", "added": "New secret"}
 KEYS = {"space": " ", "backspace": "Backspace", "delete": "Delete", "tab": "Tab", "right": "ArrowRight", "end": "End", "escape": "Escape", "return": "Enter"}; others = collections.Counter()
 def pressed(rows, key, lines):
     """The rows of the keys that were pressed. `type` can send keys of its own to a page, and those came before; the two clocks may differ by some 30 ms."""
@@ -120,6 +120,30 @@ def short():
     for k, v in sorted(silent.items()): print(f"TOTAL {NAME}, short, astray: {v:4}x {' | '.join(k)}")
     for w, k in why.most_common(8): print(f"       not pressed {k}x: {w}")
 
+def signs():
+    """Emoji and line breaks in the text the key goes into: is our sum of what the field then holds the browser's own? A sum that is wrong may only ever end as "isn't known"."""
+    from urllib.parse import quote
+    units = lambda s: len(s.encode("utf-16-le")) // 2
+    here.chrome_up = functools.partial(here.chrome_up, browser=EXE); app = check.App("web", page="landed.html"); table = collections.Counter()
+    texts = [("letters", "Ann"), ("one emoji", "An\U0001F600n"), ("a family", "An\U0001F468\u200D\U0001F469\u200D\U0001F467n"), ("a flag", "An\U0001F1E9\U0001F1EAn"), ("a skin", "An\U0001F44D\U0001F3FDn"), ("e and its accent", "Ane\u0301n"), ("a line break", "An\nn"), ("a line's end last", "An\n")]
+    try:
+        for turn in range(2):
+            for name, text in texts:
+                for field in ("notes",) if "\n" in text else ("name", "notes"):
+                    for key in ("z", "space", "backspace", "delete"):
+                        for spot in ("end", "behind it", "before it"):
+                            inner = text[2:].removesuffix("n") if name != "letters" else "n"; at = units(text) if spot == "end" else units("An" + inner) if spot == "behind it" else 2
+                            words = f"signs {field} {quote(text)} {at} {at} - - - {turn} end"
+                            in_front(int(app.id)); rows, was = len(app.rows()), len(traced()); ok, out, ms = c.act(app.id, ("type", "Round", words), ("press", key)); new = traced()[was:]; says = verdicts(new); time.sleep(.15)
+                            got = app.rows()[rows:]; there = [r["control"] for r in pressed(got, key, new)]; holds = [r["value"] for r in got if r["what"] == "holds" and r["control"] == field]; told = says[-1][1] if says else "no key: " + (out.strip().splitlines() or [""])[-1][:90]
+                            table[name, field, key, spot, "landed in it" if there == [field] else f"landed in {there}", "changed it" if holds else "changed nothing", f"told {told}"] += 1
+                            if told not in ("here",) and turn == 0: print(f"SIGN {name}, {field}, {key}, {spot}: told {told}; the page then holds {[ascii(h) for h in holds]}; " + "; ".join(l.split(" ", 1)[1][:200] for l in new if "ANOTHER TEXT" in l), flush=True)
+                            if told == "here" and (there != [field] or not holds) or told == "password": print(f"WRONG  {words}, {key}: told {told}, landed in {there}, holds {holds!a}", flush=True)
+    finally: app.close()
+    for k, v in sorted(table.items()): print(f"SIGNS  {v:4}x {' | '.join(k)}")
+    sums = collections.Counter((k[0], k[6]) for k, v in table.items() for _ in range(v))
+    for k, v in sorted(sums.items()): print(f"TOTAL {NAME}, signs: {v:4}x {' | '.join(k)}")
+
 SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
 https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/""".split()
 def sites():
@@ -136,5 +160,5 @@ def sites():
         finally: p.terminate(); p.wait()
     print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
 
-try: {"page": page, "gap": gap, "short": short, "sites": sites}[PART]()
+try: {"page": page, "gap": gap, "short": short, "signs": signs, "sites": sites}[PART]()
 finally: mcp.stop()

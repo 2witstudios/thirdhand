@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>Landed</title>
-<label>Round <input id="round"></label> <label>Full name <input id="name"></label> <label>Nickname <input id="nick"></label> <label>Password <input id="secret" type="password"></label>
+<label>Round <input id="round"></label> <label>Full name <input id="name"></label> <label>Nickname <input id="nick"></label> <label>Notes <textarea id="notes" rows="3"></textarea></label> <label>Password <input id="secret" type="password"></label>
 <script>
 // See app/windows/suite/told.py for the words of a round.
 const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
@@ -10,8 +10,14 @@ document.addEventListener('keydown', e => log('key there', e.target.id || 'no fi
 $('name').oninput = () => { if (kind == 'upper') $('name').value = $('name').value.toUpperCase(); const go = hop; hop = null; if (go) go()
   const copy = () => { $('secret').value = $('name').value; log('copied', '', $('name').value.length) }
   if (kind == 'copy') copy(); if (kind == 'later') setTimeout(copy, 30) }
+for (const id of ['name', 'notes']) $(id).addEventListener('input', () => log('holds', id, $(id).value))
 $('round').oninput = e => {
   const words = e.target.value.split(' '); if (words.length < 10 || words[9] != 'end') return
+  // SIGNS WHERE TEXT FROM TO and three more: the text is written as an address writes it, FROM and TO count as the page does.
+  if (words[0] == 'signs') {
+    const field = $(words[1]); field.value = decodeURIComponent(words[2]); field.focus(); field.setSelectionRange(+words[3], +words[4])
+    return log('armed', '', e.target.value)
+  }
   const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => {
     if (mode == 'adds') {
       const label = document.createElement('label'), field = document.createElement('input'); label.id = 'extra'; field.id = 'added'; field.type = 'password'; label.append(`New secret ${after}`, field); document.body.append(label)

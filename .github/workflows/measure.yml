@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-told-gap] } }
+on: { push: { branches: [pu/measure-told-signs] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,4 +19,4 @@ jobs:
       - timeout-minutes: 38
         shell: bash
         run: |
-          b=${{ matrix.browser }}; for part in short page gap; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+          b=${{ matrix.browser }}; for part in sites signs; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
