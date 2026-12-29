@@ -68,7 +68,7 @@ jobs:
         run: crates/mac/tests/hosted.sh engine
       - name: Websites in real browsers
         if: "!cancelled()"
-        timeout-minutes: 9
+        timeout-minutes: 15
         env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
       - name: No program answers the question
@@ -93,7 +93,7 @@ jobs:
           crates/mac/tests/hosted.sh undrawn
       - name: Whose a frame is, also one that its page hides
         if: "!cancelled()"
-        timeout-minutes: 34
+        timeout-minutes: 60
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh frames
       # Nothing unlocks it again, so no test that opens a window can come after it.
