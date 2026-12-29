@@ -108,7 +108,7 @@ impl Draft {
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
         let at = at.unwrap_or(around.len());
         let reaches = found.reaches();
-        if !found.sale {
+        if !found.sale && files.is_none() {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
             owing(around, at, sends).into_iter().for_each(|i| sums.at(around, i));
         }

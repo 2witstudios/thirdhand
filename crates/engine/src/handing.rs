@@ -14,7 +14,7 @@ use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
-use crate::reach::{Cursor, Thing, reach};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, quoted_to, told};
 use crate::set::in_list;
 use crate::table::Table;
@@ -192,9 +192,14 @@ pub(crate) fn window<'v>(
     view: &'v View,
     found: &Found,
 ) -> Option<&'v FileWindow> {
+    // A key can go wherever the cursor is, so that has to be known, and in there.
+    let at = match (action, cursor(view)) {
+        (Action::Keys(..), Cursor::In(c)) => Some(c),
+        (Action::Keys(..), _) => return None,
+        _ => None,
+    };
     let things = reach(app, action, view);
-    // The cursor too: from another page a key that nobody can tell may go to that.
-    let on: Vec<_> = things.iter().flat_map(Thing::controls).chain(action.control()).collect();
+    let on: Vec<_> = things.iter().flat_map(Thing::controls).chain(action.control()).chain(&at).collect();
     let known = found.given.is_some() && !on.is_empty();
     view.file_windows.iter().find(|w| known && on.iter().all(|c| w.holds(c, view)))
 }

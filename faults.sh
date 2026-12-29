@@ -210,7 +210,7 @@ save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && comma
 save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
 save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
 save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
-save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+save-of-theirs-called-by-the-first@first ~ says.rs ~ Cursor::In(c) => Some(c),\n        _ => None,\n    });\n    let mut windows ~ Cursor::In(_) => None,\n        _ => None,\n    });\n    let mut windows
 first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
 beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
@@ -392,6 +392,9 @@ file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter(
 file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
 file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false
 file-window-though-the-cursor-is-elsewhere@file_window_asks ~ handing.rs ~ known && on.iter().all(|c| w.holds(c, view)) ~ known
+file-window-though-the-cursor-is-unknown@file_window_asks ~ handing.rs ~ (Action::Keys(..), _) => return None, ~ 
+file-window-tells-the-sums-of-the-page@file_window_asks ~ draft.rs ~ !found.sale && files.is_none() ~ !found.sale
+file-row-clicked-unasked@file_window_asks ~ risk.rs ~ c.role == Role::Row && view.file_windows ~ false && view.file_windows
 file-window-tells-the-files@file_window_asks ~ asking.rs ~ files_from.is_none() && amounts(t) ~ amounts(t)
 withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
 withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }

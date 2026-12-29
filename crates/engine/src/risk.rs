@@ -105,6 +105,10 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         let opens = |c: &Control| view.file_windows.iter().any(|w| w.open == c.id);
         let by_mark = || match thing {
             Thing::Used(c) if opens(c) => Some(Found::new(Risk::Upload, format!("click {}", title(c)))),
+            // A system can open a file by the press that selects it elsewhere.
+            Thing::Chosen(c) if c.role == Role::Row && view.file_windows.iter().any(|w| w.holds(c, view)) => {
+                Some(Found::new(Risk::Upload, title(c)))
+            }
             _ => None,
         };
         let mut one = judged(app, thing, view).or_else(by_mark)?;
