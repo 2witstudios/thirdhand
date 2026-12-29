@@ -684,7 +684,7 @@ On Windows nobody is vouched for. PurePoint takes a program there that it can't 
 
 **What it doesn't protect from** is what part 6 says of the window: a program with the person's own rights can change thirdhand's memory, start a changed copy of it, or do the thing itself. The signature is against a PurePoint that was deceived or exchanged, and against false messages.
 
-"base64url" is without `=` at the end. Names in `code` are matched letter by letter. In what thirdhand gets, a field that isn't known, one that is missing and a key that stands twice each make the whole message wrong.
+"base64url" is without `=` at the end. Names in `code` are matched letter by letter. In what thirdhand gets, a field that isn't known, one that is missing and a key that stands twice each make the whole message wrong. `_meta` is everybody's: what else stands in it means nothing.
 
 ### The question
 

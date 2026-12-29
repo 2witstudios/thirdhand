@@ -103,6 +103,11 @@ impl Signed {
         &self.id
     }
 
+    /// The words that can be signed for.
+    pub(crate) fn offers(&self) -> &'static [&'static str] {
+        if self.job { &["once", "job"] } else { &["once"] }
+    }
+
     /// As it travels.
     pub fn text(&self) -> &str {
         &self.text

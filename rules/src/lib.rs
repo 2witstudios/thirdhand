@@ -81,7 +81,8 @@ const APART: [(&[&str], usize); 8] = [
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     // 44 tell a client that a question is over, and why, if no request of its waits to be told.
     // 161 are for a question that a phone answers with a signature: its bytes, and what counts as a yes.
-    (&["crates/asking/"], 1_547),
+    // 236 put that question to the phones and the window at once: the first answer that counts ends it in both places.
+    (&["crates/asking/"], 1_783),
     (&["crates/windows/", "app/windows/"], 8_229),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
