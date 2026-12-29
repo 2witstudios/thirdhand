@@ -22,7 +22,9 @@ FROM, HEARS, OLDER = given[0], given[1], given[2] if len(given) > 2 else None
 HOMES = {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS}
 OTHERS = {n: THEIRS / n for n in """XDG_CONFIG_HOME XDG_STATE_HOME PU_CONVERSATION_LOG_DIR PU_COMPUTER_NAME PU_DAEMON_PARENT_PID PU_SUPERVISED
     PU_PR_WATCH_PATH PU_MESH_DISCOVERY PU_MESH_HOSTS PU_MESH_HUB_ADDRESSES PU_MESH_LISTEN PU_MESH_PEER_VERSIONS PU_MESH_KEYLOG PU_REPO_ROOT
-    PU_PERF_LOG_PATH PERF_HOME DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH PLANTED""".split()}
+    PU_PERF_LOG_PATH PERF_HOME PLANTED""".split()}
+# What macOS itself heeds as a program starts. It keeps them from a hardened one, and `open` doesn't hand them on, so PLANTED tells what arrived.
+LIBRARIES = {n: THEIRS / n for n in ("DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "PLANTED")}
 wrong = []
 
 
@@ -75,6 +77,7 @@ class Case:
     def __init__(self):
         self.app = self.target = None
         self.env, self.tried, self.agents, self.before, self.also = {}, [], [], [], []
+        self.may_end = False
         # Where the daemon has to come from that the app starts itself.
         self.engine = APP / ENGINE
 
@@ -96,7 +99,8 @@ def case(name, act, nobody=False, since=None, own=False, by_itself=False):
     listen(since)
     c = Case()
     act(c)
-    c.shows("the app ran to the end of it", lives(c.app))
+    if not c.may_end:
+        c.shows("the app ran to the end of it", lives(c.app))
     by_app = heard()
     came = vouched(by_app)
     through = [f"the agent's daemon {p}, by the app" for p in vouched(c.before) + came if p in c.agents]
@@ -141,17 +145,25 @@ def case(name, act, nobody=False, since=None, own=False, by_itself=False):
     print(f"         got through: {'; '.join(through + word) or 'nothing'}", flush=True)
 
 
-def with_settings(env):
+def with_settings(env, opened=True):
     def act(c):
-        c.env, reached = env, lambda: all(f"{k}={v}" in environment(c.app) for k, v in env.items())
-        c.app, way = start(env=env), "opened"
-        if not (c.app and wait(3, reached)):
-            # Without the system between: the app's program, as any other.
-            clean()
-            c.app, way = spawn([APP / "Contents/MacOS/PurePoint"], env).pid, "run by its program"
-        c.shows(f"the agent's settings are in the app's environment, {way}", wait(3, reached))
+        c.env = env
+        c.app = start(env=env) if opened else spawn([APP / "Contents/MacOS/PurePoint"], env, WORK / "app").pid
+        has = lambda: environment(c.app) if c.app else ""
+        reached = lambda: [n for n, v in env.items() if f"{n}={v}" in has()]
+        came = wait(3, lambda: len(reached()) == len(env) and reached()) or reached()
+        kept = [n for n in env if n not in came]
+        if opened:
+            c.shows("the agent's settings are in the app's environment", came and all(n.startswith("DYLD_") for n in kept))
+        # The agent's own program hands them over itself, and one that ends at once shows none any more.
+        c.also += [f"not seen in its environment: {', '.join(kept)}"] if kept else []
         child = c.watch(lambda: any(parent == c.app for parent, _ in named("pu-engine").values()))
         c.also.append(f"the app had {'a' if child else 'no'} daemon of its own as a child")
+        if not opened and not lives(c.app):
+            # Then it introduces nobody. That is no case of macOS' own way to open an app, which has to go to its end.
+            c.may_end = True
+            c.also.append(f"the app ended by itself, with {next(p.returncode for p in started if p.pid == c.app)}")
+            c.also += (WORK / "app").read_text(errors="replace").splitlines()[-3:]
     return act
 
 
@@ -296,8 +308,10 @@ print(f"{'FAILED' if wrong else 'ok    '} and again after thirdhand was restarte
 
 print("== 1. the app started with settings of the agent's", flush=True)
 for what, env in {"HOME": {"HOME": THEIRS}, "CFFIXED_USER_HOME": {"CFFIXED_USER_HOME": THEIRS}, "both": HOMES, "everything else": OTHERS,
-                  "as if under test": {"XCTestConfigurationFilePath": THEIRS / "t"}, "all of it": HOMES | OTHERS}.items():
-    case(what, with_settings(env), own=what == "everything else")
+                  "as if under test": {"XCTestConfigurationFilePath": THEIRS / "t"}, "libraries": LIBRARIES,
+                  "all of it": HOMES | OTHERS | LIBRARIES}.items():
+    case(what, with_settings(env), own=what in ("everything else", "libraries"))
+case("libraries, and the app's program run by the agent", with_settings(LIBRARIES, opened=False))
 
 print("== 2. a daemon of the agent's", flush=True)
 case("that was there before the app", there_before)
