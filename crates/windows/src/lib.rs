@@ -64,6 +64,7 @@ pub(crate) enum No {
 }
 
 impl No {
+    const LOCKED: No = No::Cannot("The computer is locked. Nothing is done until it is unlocked");
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
     const UNTOLD: No = No::Cannot("it can't be told what the cursor is in; click the control first");
     const THEIRS: No = No::Cannot(
@@ -127,6 +128,7 @@ impl Windows {
     }
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
+        person::can_work()?;
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
             let before = desk::open();
@@ -193,6 +195,10 @@ impl Hands for Windows {
             menus::list(&windows, which, until)
         } else {
             let mut judged = None;
+            if matches!(which, Menu::Under(_)) {
+                // It is opened to be read.
+                person::can_work().map_err(No::reading)?;
+            }
             if let Menu::Under(path @ [_, ..]) = which
                 && session.in_front()
             {

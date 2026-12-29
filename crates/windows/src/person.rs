@@ -1,5 +1,9 @@
 //! The person's desktop and the keys that stop everything.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
+use std::time::Duration;
+
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
@@ -7,6 +11,8 @@ use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PWSTR;
+
+use crate::{No, clock};
 
 /// The keys that stop everything, the first that no other app has.
 const KEYS: [(HOT_KEY_MODIFIERS, VIRTUAL_KEY); 3] = [
@@ -56,8 +62,44 @@ pub fn has_a_desktop() -> bool {
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.is_ok() && session != 0
 }
 
-/// Whether the person's session is locked, isn't the one in use, or that can't be told.
+/// How long Windows has to say whether the session is locked.
+const SOON: Duration = Duration::from_secs(1);
+
+/// Whether the person's session is locked, isn't the one in use, or that can't be told, or not in time.
 pub fn is_locked() -> bool {
+    static ASKED: Looks = Looks(AtomicUsize::new(0));
+    let began = clock::now();
+    let locked = ASKED.locked(says_locked, SOON);
+    clock::trace(&format!("locked: {locked} after {:?}", clock::now().since(began)));
+    locked
+}
+
+/// Nothing if things can be done on this computer now.
+pub(crate) fn can_work() -> Result<(), No> {
+    if is_locked() { Err(No::LOCKED) } else { Ok(()) }
+}
+
+/// How many of these looks have had no answer yet. One that never has keeps its thread, so there are only so many.
+struct Looks(AtomicUsize);
+
+impl Looks {
+    const MOST: usize = 64;
+
+    fn locked(&'static self, look: fn() -> bool, most: Duration) -> bool {
+        let (tell, told) = channel();
+        if self.0.fetch_add(1, Ordering::SeqCst) < Self::MOST {
+            std::thread::spawn(move || {
+                let _ = tell.send(look());
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            });
+        } else {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+        told.recv_timeout(most).unwrap_or(true)
+    }
+}
+
+fn says_locked() -> bool {
     let (mut said, mut size) = (PWSTR::null(), 0);
     // SAFETY: Windows gives a buffer of this size, which is read only as far as it goes, and given back once.
     unsafe {
@@ -66,12 +108,16 @@ pub fn is_locked() -> bool {
         let whole = asked.is_ok() && size as usize >= size_of::<WTSINFOEXW>();
         let info = whole.then(|| said.0.cast::<WTSINFOEXW>().read_unaligned());
         WTSFreeMemory(said.0.cast());
-        !info.is_some_and(|info| info.Level == 1 && is_used(&info.Data.WTSInfoExLevel1))
+        !is_used(info)
     }
 }
 
-fn is_used(session: &WTSINFOEX_LEVEL1_W) -> bool {
-    session.SessionState == WTSActive && session.SessionFlags == WTS_SESSIONSTATE_UNLOCK as i32
+fn is_used(session: Option<WTSINFOEXW>) -> bool {
+    // SAFETY: at this level Windows filled in this part, and all of it is numbers.
+    session
+        .filter(|s| s.Level == 1)
+        .map(|s| unsafe { s.Data.WTSInfoExLevel1 })
+        .is_some_and(|s| s.SessionState == WTSActive && s.SessionFlags == WTS_SESSIONSTATE_UNLOCK as i32)
 }
 
 /// This computer's name.
