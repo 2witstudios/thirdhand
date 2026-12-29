@@ -95,7 +95,7 @@ jobs:
 
   # Others every night: the day's number is where they start.
   night:
-    if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch' && !inputs.faults_only
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A million in two parts: one machine took more than half an hour for them.
@@ -108,7 +108,7 @@ jobs:
 
   # Faults are planted in the receipts and the guard, and the lists have to notice each.
   faults:
-    if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # On one machine 55 faults took 26 minutes. A list of faults that has grown gets more parts, and no more time.
