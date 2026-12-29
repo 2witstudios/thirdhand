@@ -55,8 +55,13 @@ pub const LONGEST_FILE: usize = 400;
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
 /// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 18 for quitting in the middle
-/// of a step: the front stayed with the app it was lent to, and the person's next keys went there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_176;
+/// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 180 for a file on the clipboard, which
+/// is pasted into a page only by a yes for that very paste: every way to paste is known for one, and what is there is compared
+/// with what was asked right before and after. And 12 for the rows of a list that a system tells as options: in such a dialog
+/// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
+/// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
+/// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_443;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -82,7 +87,8 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
-    (&["crates/hands/"], 2_577),
+    // 14 are a clipboard, on which something else can be copied at any moment.
+    (&["crates/hands/"], 2_591),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
@@ -109,7 +115,9 @@ const APART: [(&[&str], usize); 8] = [
     // 74 are for a page that comes back by Back or Forward as the browser kept it. It is waited for, and one that comes by the agent's own
     // click isn't: one step has one page, and only if the person has touched nothing meanwhile.
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
-    (&["crates/mac/"], 8_462),
+    // 40 say what sort of thing is on the clipboard, by the names of its kinds.
+    // And 18 for ctrl, where an app can go by the Control character: ctrl+Y was Control-Z on a Polish one.
+    (&["crates/mac/"], 8_520),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

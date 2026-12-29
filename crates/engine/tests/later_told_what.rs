@@ -199,7 +199,8 @@ fn a_form_that_says_what_is_missing_asks_for_no_row() {
         let rows = ["de-DE", "ja"].map(|name| inside_it(w(role, name)));
         let desk = with([texts, rows].concat());
         assert_eq!(asked(&desk, &[click("de-DE"), click("ja")]), [], "{role:?}");
-        once(&asked(&desk, &[CREATE]), "Create", "“de-DE”, “ja”");
+        // The second took the place of the first.
+        once(&asked(&desk, &[CREATE]), "Create", "until now: “ja”, which");
     }
 }
 
