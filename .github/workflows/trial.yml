@@ -1,0 +1,51 @@
+name: Trial
+# Only a throwaway branch: a yes for once to a frame, in both browsers, without what mends it and with it.
+on: { push: { branches: [try/row] } }
+permissions: { contents: read }
+concurrency: { group: try-row, cancel-in-progress: true }
+env: { ROW: 01e0bd2da9e2449d557977c8dff944ad7fece64d }
+jobs:
+  compiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: git checkout -q "$ROW" && rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - if: always()
+        run: ./check.sh fmt rules
+      - name: Joined with the mend
+        if: always()
+        run: git checkout -q "$GITHUB_SHA" && cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+  rows:
+    needs: compiles
+    runs-on: macos-15
+    timeout-minutes: 45
+    env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: "plain,none,paper" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - name: Allow Accessibility
+        run: |
+          cat > "$RUNNER_TEMP/allow.sh" <<'A'
+          set -euo pipefail
+          program=$(cargo test -p mac-hands --locked --test frames --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          sudo pkill -x tccd || true
+          A
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: Without the mend the rows are red
+        timeout-minutes: 20
+        run: |
+          git checkout -q "$ROW"
+          bash "$RUNNER_TEMP/allow.sh"
+          if crates/mac/tests/hosted.sh frames; then echo 'nobody noticed' >&2; exit 1; fi
+      - name: With it they are green
+        if: "!cancelled()"
+        timeout-minutes: 20
+        run: |
+          git checkout -q "$GITHUB_SHA"
+          bash "$RUNNER_TEMP/allow.sh"
+          crates/mac/tests/hosted.sh frames
