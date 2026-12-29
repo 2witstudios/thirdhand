@@ -271,10 +271,11 @@ fn told(page: impl Fn(u64) -> i32, silent: std::ops::Range<u64>) -> u64 {
             }
             assert!(sight.looks(now, awake, |_| true));
         }
+        // The window can answer while the page doesn't, so the time can begin before the page is known.
+        let since = sight.since(7, now, awake);
         if ms % 100 != 0 || !answers {
             continue;
         }
-        let since = sight.since(7, now, awake);
         if young && sight.waits(7, since, now) {
             continue;
         }

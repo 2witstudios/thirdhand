@@ -14,19 +14,27 @@ jobs:
       - run: cargo clippy -p mac-hands --all-targets --locked --target aarch64-apple-darwin -- -D warnings
   tests:
     needs: check
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - run: cargo test -p mac-hands --lib --locked
       # After a silence of the browser a page was waited for twice (macOS 26, run 52635853106).
-      - name: With the wait that comes before the page is known, the test for it is red
+      - name: With a wait before the page is known, or none after it, the test for it is red
         if: "!cancelled()"
         run: |
           trap 'git checkout -- crates/mac/src/sight.rs' EXIT
-          sed -i '' 's/began.since(since) < LONG && self.tabs.iter().any(|(known, ..)| \*known == window)/began.since(since) < LONG \&\& window != 0/' crates/mac/src/sight.rs
-          if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
-          said=$(cargo test -p mac-hands --lib --locked a_browser_that_was_silent_is_waited_for_once 2>&1) && { echo "$said"; echo 'nobody noticed' >&2; exit 1; }
-          echo "$said"
-          grep -q '^test .*a_browser_that_was_silent_is_waited_for_once \.\.\. FAILED$' <<< "$said"
+          for fault in \
+            's/began.since(since) < LONG && self.tabs.iter().any(|(known, ..)| \*known == window)/began.since(since) < LONG \&\& window != 0/' \
+            '/let own = self.claim.take_if/,/self.windows.extend/s/        self.broke(window);/        if known.is_some() { self.broke(window) }/'
+          do
+            git checkout -- crates/mac/src/sight.rs
+            sed -i '' "$fault" crates/mac/src/sight.rs
+            if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
+            git diff -- crates/mac/src/sight.rs
+            said=$(cargo test -p mac-hands --lib --locked a_browser_that_was_silent_is_waited_for_once 2>&1) && { echo "$said"; echo 'nobody noticed' >&2; exit 1; }
+            echo "$said"
+            grep -q '^test .*a_browser_that_was_silent_is_waited_for_once \.\.\. FAILED$' <<< "$said"
+          done
