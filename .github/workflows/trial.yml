@@ -1,0 +1,14 @@
+name: Trial
+# Not to merge: whether what only a Mac compiles still does, on Linux. Nothing is linked or run.
+on: { push: { branches: [pu/one-wait-check] } }
+permissions: { contents: read }
+concurrency: { group: "pu/one-wait-check", cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p mac-hands --all-targets --locked --target aarch64-apple-darwin -- -D warnings
