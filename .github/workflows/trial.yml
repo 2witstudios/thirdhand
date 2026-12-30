@@ -1,0 +1,58 @@
+name: Trial
+# Not to merge: clicks that need the front, with the hands of d00bbd39 and of b078a830 in turns on the same machine, and how long each part takes.
+on: { push: { branches: [pu/ask-time] } }
+permissions: { contents: read }
+concurrency: { group: ask-time, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - &both
+        name: Both versions, with the same patch
+        run: |
+          for one in old:d00bbd39 new:b078a830; do
+            git worktree add --detach "$RUNNER_TEMP/${one%%:*}" "${one#*:}"
+            python3 trial/patch.py "$RUNNER_TEMP/${one%%:*}"
+            git -C "$RUNNER_TEMP/${one%%:*}" diff --stat
+          done
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: for one in old new; do (cd "$RUNNER_TEMP/$one" && cargo check -p mac-hands --test undrawn --locked --target aarch64-apple-darwin); done
+  asks:
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - *checkout
+      - *both
+      - run: rustup toolchain install
+      - name: Allow Accessibility
+        run: |
+          for one in old new; do
+            cd "$RUNNER_TEMP/$one"
+            program=$(cargo test -p mac-hands --locked --test undrawn --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            echo "$program"
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+          sudo pkill -x tccd || true
+      - name: In turns, ten clicks a browser each time
+        timeout-minutes: 45
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ASKS: 1 }
+        run: |
+          mkdir -p "$RUNNER_TEMP/asks"
+          for turn in 1 2 3 4; do
+            [ $((turn % 2)) = 1 ] && order="old new" || order="new old"
+            for one in $order; do
+              (cd "$RUNNER_TEMP/$one" && crates/mac/tests/hosted.sh undrawn) > /dev/null 2>&1 || echo "turn $turn, $one: red"
+              cp "$RUNNER_TEMP/said/undrawn" "$RUNNER_TEMP/asks/$turn-$one-.txt"
+            done
+          done
+          python3 trial/sums.py "$RUNNER_TEMP/asks" | tee "$RUNNER_TEMP/asks/sums"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: "!cancelled()"
+        with: { name: "asks-${{ matrix.os }}", path: "${{ runner.temp }}/asks", retention-days: 30 }
