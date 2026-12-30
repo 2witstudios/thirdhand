@@ -31,7 +31,12 @@ impl Client {
     pub fn of(pipe: &Pipe) -> Option<Client> {
         // SAFETY: takes nothing.
         let now = count(unsafe { GetSystemTimePreciseAsFileTime() });
-        let number = pipe.client()?;
+        Client::numbered(pipe.client()?, now)
+    }
+
+    /// The process that has this number, if it had begun by then.
+    #[doc(hidden)]
+    pub fn numbered(number: u32, now: u64) -> Option<Client> {
         let may = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
         // SAFETY: takes no pointers.
         let process = Handle(unsafe { OpenProcess(may, false, number) }.ok()?);

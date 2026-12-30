@@ -277,6 +277,35 @@ fn a_stranger_hears_only_that_it_is_one() {
     assert_eq!(callers.why(&joins(&callers, 2, Judged::No(OLD))), OLD);
 }
 
+/// What was thought of a connection is kept, but it is of the process that joined. That one can leave its end to another.
+#[test]
+fn a_yes_ends_with_the_process_that_it_was_for() {
+    let callers = callers("ended", |_| Pressed::Allow);
+    // It waits for a line.
+    let mut other = std::process::Command::new("cmd")
+        .args(["/d", "/c", "set /p x="])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let client = Client::numbered(other.id(), u64::MAX).unwrap();
+    let end = End {
+        client,
+        pipe: Pipe::to_itself().unwrap(),
+        judged: Mutex::new(Judged::Yes),
+        asked: AtomicBool::new(false),
+    };
+    lock(&callers.0.ends).push(([1; 32], Arc::new(end)));
+    let peer = Peer { process: None, token: Some([1; 32]) };
+    callers.give();
+    assert!(speaks(&callers, &peer));
+    drop(other.stdin.take());
+    other.wait().unwrap();
+    assert!(!speaks(&callers, &peer) && !waits(&callers, &peer));
+    assert_eq!(callers.why(&peer), Strangers.why(&peer));
+    assert!(kept::forget(&callers.0.kept));
+}
+
 #[test]
 fn who_has_gone_is_forgotten() {
     let callers = callers("gone", |_| Pressed::Dont);
