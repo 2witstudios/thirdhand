@@ -115,7 +115,8 @@ def without_a_desktop():
     out = subprocess.run(["powershell", "-NoProfile", "-Command", task], capture_output=True, text=True, env=ENV); until = time.time() + 180
     while not done.exists() and time.time() < until: time.sleep(.2)
     said = told.read_text("utf-16") if told.exists() else ""; print("     ", " ".join((said + out.stderr).split())[:900], flush=True)
-    check("without a desktop it is installed, and the last lines say that it couldn't start", said.split()[:1] == ["0"] and f"Third Hand {version} is in" in said and "It couldn't be started from here" in said and f'& "{home}\\thirdhand.exe" quit' in " ".join(said.split()) and "claude mcp add" in said, out.stderr)
+    # Written to a file, its lines are broken where a window would end.
+    check("without a desktop it is installed, and the last lines say that it couldn't start", said.split()[:1] == ["0"] and all("".join(part.split()) in "".join(said.split()) for part in (f"Third Hand {version} is in", "It couldn't be started from here", f'& "{home}\\thirdhand.exe" quit', "claude mcp add")), out.stderr)
     check("and it is the new one", hashlib.sha256((home / "thirdhand.exe").read_bytes()).hexdigest() != was)
 def late(at):
     """0.3.2 was started just before its file was exchanged, and gets to its pipe only once the installer is done."""
