@@ -75,17 +75,19 @@ function Install-ThirdHand {
         if ($LASTEXITCODE) { throw "Third Hand $version is in $to, but the one from before still runs. Sign out of Windows once to end it." }
         # The first tries of Third Hand lay elsewhere. Nothing starts one again once it has another name.
         $first = "$env:LOCALAPPDATA\thirdhand\thirdhand.exe"
-        if (Test-Path $first -PathType Leaf) {
+        $named = if (Test-Path $first -PathType Leaf) { $first }
+        if ($named) {
             Rename-Item $first "thirdhand.exe.$([guid]::NewGuid()).old"
             Copy-Item "$to\thirdhand.exe" $first
             try { & $first quit | Out-Null } finally { Remove-Item $first -Force -ErrorAction SilentlyContinue }
-            Write-Host "The older one in $(Split-Path $first) was set aside. If an agent's settings name it, put $to\thirdhand.exe there."
         }
     } finally {
         Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-Host "Third Hand $version is in $to."
     Write-Host "To give it to Claude Code: claude mcp add thirdhand -- `"$to\thirdhand.exe`" mcp"
+    # The last thing said, since that agent has no Third Hand until they do it.
+    if ($named) { Write-Host "Your agents' settings still name $named. Change it to $to\thirdhand.exe." }
 }
 
 Install-ThirdHand

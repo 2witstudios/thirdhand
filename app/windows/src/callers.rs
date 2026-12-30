@@ -1,7 +1,7 @@
 //! Who is calling. PurePoint speaks for the person if it is the installed one, serves their own PurePoint, and they said
 //! yes to that once, in thirdhand's own window. Everyone else is asked about there. `docs/questions.md`, part 5.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -12,6 +12,10 @@ use windows_hands::programs::{self, Client};
 use windows_hands::question::{Pressed, confirm};
 use windows_hands::{kept, person, signed};
 
+/// The first version of PurePoint that joins thirdhand itself, and takes a yes that only the person can give from its app
+/// alone. Before that any program without an agent behind it passed for the person. Set last, to the published version
+/// that was tried. Until then none is believed.
+const SINCE: Option<Version> = None;
 /// Under this name the yes is kept: where the PurePoint is installed that it was given to.
 const KEPT: &str = "speaks-for-the-person";
 /// How long the person is asked.
@@ -25,13 +29,15 @@ pub(crate) const HEADING: &str = "Let PurePoint answer for you from now on?";
 pub(crate) const WORDS: &str = "What PurePoint says you allowed counts, with its level, its rules, its “Never ask me” and \
     your phones. It asks you in its chat then, and not in this window. You can take that back in thirdhand’s settings.";
 
-/// Which PurePoint can speak for the person. An older one never joins, and starts `thirdhand mcp` instead: the first that joins
-/// also takes what only the person can say from its app alone.
+type Version = [u16; 3];
+
+/// Which PurePoint can speak for the person. An older one never joins, and starts `thirdhand mcp` instead.
 pub(crate) struct Wanted {
     /// Where its daemon runs from. The first is where it is installed. The other is a copy that `pu` starts.
     pub(crate) programs: Vec<PathBuf>,
     /// The pipe of the person's own.
     pub(crate) pipe: String,
+    pub(crate) since: Option<Version>,
 }
 
 impl Wanted {
@@ -46,7 +52,7 @@ impl Wanted {
         let mut place = folder.join("daemon.sock").into_os_string().into_string().ok()?;
         place.get_mut(..1)?.make_ascii_uppercase();
         let hash: String = signed::hash(place.as_bytes())?[..8].iter().map(|b| format!("{b:02x}")).collect();
-        Some(Wanted { programs, pipe: format!(r"\\.\pipe\purepoint-{hash}-daemon") })
+        Some(Wanted { programs, pipe: format!(r"\\.\pipe\purepoint-{hash}-daemon"), since: SINCE })
     }
 
     fn installed(&self) -> PathBuf {
@@ -55,19 +61,22 @@ impl Wanted {
 
     /// Why this program isn't the person's PurePoint, or that it is.
     fn judge(&self, client: &Client) -> Judged {
-        self.weigh(client.number, client.later, client.file(), &|| pipe::serves(&self.pipe))
+        self.weigh(client.number, client.later, &|| client.file(), &programs::version, &|| {
+            pipe::serves(&self.pipe)
+        })
     }
 
     fn weigh(
         &self,
         number: u32,
         later: bool,
-        file: Option<PathBuf>,
+        file: &dyn Fn() -> Option<PathBuf>,
+        version: &dyn Fn(&Path) -> Option<Version>,
         serves: &dyn Fn() -> Result<Option<u32>, Unclear>,
     ) -> Judged {
-        let Some(file) = file else { return Judged::Unclear(UNCLEAR) };
-        if !self.programs.iter().any(|program| programs::same(&file, program)) {
-            let (file, old) = (file.to_string_lossy().to_lowercase(), |program: &PathBuf| {
+        let Some(runs) = file() else { return Judged::Unclear(UNCLEAR) };
+        if !self.programs.iter().any(|program| programs::same(&runs, program)) {
+            let (file, old) = (runs.to_string_lossy().to_lowercase(), |program: &PathBuf| {
                 format!("{}.old-", program.display()).to_lowercase()
             });
             let is_old = self.programs.iter().any(|program| file.starts_with(&old(program)));
@@ -76,7 +85,13 @@ impl Wanted {
         if later {
             return Judged::No(CLOCK);
         }
+        let Some(since) = self.since else { return Judged::No(NONE) };
+        if version(&runs).is_none_or(|version| version < since) {
+            return Judged::Older(since);
+        }
         match serves() {
+            // What was read is of the file that runs only if that still has its name: an update gives it another.
+            Ok(Some(who)) if who == number && file() != Some(runs) => Judged::Unclear(UNCLEAR),
             Ok(Some(who)) if who == number => Judged::Yes,
             Ok(Some(_)) => Judged::No(ELSEWHERE),
             Ok(None) => Judged::Unclear(NOWHERE),
@@ -87,6 +102,7 @@ impl Wanted {
 
 const OLD: &str = "PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in \
     its chat";
+const NONE: &str = "no version of PurePoint for Windows is trusted with your answers yet";
 const ELSEWHERE: &str = "this PurePoint isn't the one of your own account's folder";
 const NOWHERE: &str =
     "this PurePoint doesn't run from your own account's folder. That can be because HOME is set on this PC";
@@ -102,6 +118,8 @@ enum Judged {
     /// Some other program, which hears nothing of PurePoint.
     Stranger,
     No(&'static str),
+    /// Its version is below this one, or it says none.
+    Older(Version),
     /// Can't be told now, so it isn't believed, and is looked at again with the next call.
     Unclear(&'static str),
 }
@@ -223,11 +241,9 @@ impl Callers {
     /// What the person said. Nothing if there is no PurePoint here that it could be about.
     pub(crate) fn leave(&self) -> Option<Leave> {
         let leave = lock(&self.0.said).0;
-        let there = self
-            .0
-            .wanted
-            .as_ref()
-            .is_some_and(|wanted| wanted.programs.iter().any(|program| program.exists()));
+        let there = self.0.wanted.as_ref().is_some_and(|wanted| {
+            wanted.since.is_some() && wanted.programs.iter().any(|program| program.exists())
+        });
         (there || leave == Leave::Yes).then_some(leave)
     }
 
@@ -322,6 +338,11 @@ impl Who for Callers {
         let judged = self.end(peer).map_or(Judged::Stranger, |end| self.judged(&end));
         let says = match (judged, lock(&self.0.said).0) {
             (Judged::Stranger, _) => return Strangers.why(peer),
+            (Judged::Older([a, b, c]), _) => {
+                return format!(
+                    "this PurePoint is too old to ask you in its chat on Windows. PurePoint {a}.{b}.{c} can"
+                );
+            }
             (Judged::No(why), _) => why,
             (Judged::Unclear(why), _) => why,
             (Judged::Yes, Leave::No) => NO,

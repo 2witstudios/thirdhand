@@ -19,6 +19,7 @@ jobs:
           Copy-Item target/release/contract-form.exe, target/release/examples/vouching.exe app/windows/suite/build -Force
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           & $csc /nologo /out:app\windows\suite\build\standin.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
+          & $csc /nologo /define:OLD /out:app\windows\suite\build\standin-old.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
       - run: ./.github/clear-desktop.ps1
       - timeout-minutes: 6
         run: python app/windows/suite/vouch.py
