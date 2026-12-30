@@ -63,14 +63,29 @@ pub(crate) fn laid(pid: i32, name: &str, [right, down]: [f64; 2]) {
 /// Closes every other window of this app, as rows before leave some: one of Safari's with its start page was there when the
 /// time in front didn't do for the click (run 52630946614). That it was the cause isn't shown.
 pub(crate) fn alone(pid: i32, name: &str) {
+    beside(pid, name, 0);
+}
+
+/// Closes the other windows of this app but so many. One of Chrome's kept its size on a small display and hid the next one, however they
+/// were laid (macOS 15, run 52647684286).
+pub(crate) fn beside(pid: i32, name: &str, most: usize) {
     let all = windows(pid);
     if !all.iter().any(|w| title(w).starts_with(name)) {
         return println!("       no window is called {name:?}, so none is closed");
     }
-    for window in all.iter().filter(|w| !title(w).starts_with(name)) {
+    for window in all.iter().filter(|w| !title(w).starts_with(name)).skip(most) {
         let close = get(window, "AXCloseButton").and_then(|b| b.downcast::<AXUIElement>().ok());
         println!("       {:?} is closed: {}", title(window), close.is_some());
         close.iter().for_each(|close| press(close));
+    }
+}
+
+/// Has a window that isn't called so over the others of this app, so that a letter goes there.
+pub(crate) fn raises_another(pid: i32, name: &str) {
+    if let Some(window) = windows(pid).iter().find(|w| !title(w).starts_with(name)) {
+        // SAFETY: an action that every window has.
+        let done = unsafe { window.perform_action(&CFString::from_static_str("AXRaise")) };
+        println!("       {:?} is raised: {done:?}", title(window));
     }
 }
 

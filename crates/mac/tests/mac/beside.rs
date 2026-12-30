@@ -107,11 +107,11 @@ fn opens_known(t: &Try) -> (String, String) {
     again
 }
 
-/// The page that asks is in sight, and right under its window lie the others of the same browser. A file is chosen by its rows all the same.
+/// The page that asks is in sight, and right under its window lies another one of the same browser. A file is chosen by its rows all the same.
 pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
     *t.wants.lock().unwrap() = "";
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    window::over_the_others(run);
+    window::over_another(run);
     let _ = Command::new("open").arg(&t.theirs_at).status();
     std::thread::park_timeout(Duration::from_secs(4));
     let under = |t: &Try| {
@@ -125,11 +125,14 @@ pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
     }
     // Safari's window with its start page may not count as one that should have a page.
     if !(before && under(t)) {
-        println!("       NOT SHOWN: no other window was told as covered all the while");
+        println!(
+            "       NOT SHOWN: no other window was told as covered before the first click and after the last"
+        );
     }
     t.hands_over(&open, &format!("a window under it, {view}"), file);
     t.cancels();
-    window::aside(run);
+    // The next row needs a letter to go there.
+    window::under_no_more(run);
 }
 
 /// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
