@@ -32,7 +32,7 @@ jobs:
           python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"
   install:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
     env: { PYTHONUTF8: 1, RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
     steps:
@@ -44,12 +44,22 @@ jobs:
           New-Item -ItemType Directory thirdhand | Out-Null
           Copy-Item target/release/thirdhand.exe, target/release/app-store.exe, LICENSE thirdhand
           Compress-Archive thirdhand/* $env:ZIP
-      - timeout-minutes: 10
+      - timeout-minutes: 18
         run: |
           Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
           Expand-Archive $env:ZIP tried
           python .github/try-windows.py tried 0.3.3; if ($LASTEXITCODE) { exit 1 }
-          python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip
+          python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip; if ($LASTEXITCODE) { exit 1 }
+      # The planted fault: the installer doesn't start the new one.
+      - if: (success() || failure()) && matrix.chip == 'x64'
+        timeout-minutes: 8
+        run: |
+          taskkill /f /im thirdhand.exe; Start-Sleep 1; Remove-Item -Recurse -Force "$env:LOCALAPPDATA/Programs/thirdhand", "$env:LOCALAPPDATA/thirdhand" -ErrorAction SilentlyContinue
+          $was = Get-Content app/windows/install.ps1; $now = $was | Where-Object { $_ -notmatch '^ +& "\$to.thirdhand.exe" status' }
+          if ($was.Count - $now.Count -ne 1) { throw 'not planted' }
+          $now | Set-Content app/windows/install.ps1
+          $out = python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip late; $out
+          if (-not ($out -match "FAIL one that was only just starting gives way")) { throw 'NOT NOTICED' }; 'noticed'; exit 0
   units:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40

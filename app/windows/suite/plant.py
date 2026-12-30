@@ -31,7 +31,7 @@ SUITES = {
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
     "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
-    "not-held": ("vouch.py a_connection_that_was_left_to_another", "BELIEVED"),
+    "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # what it runs can't be told either, so nobody is believed
     "not-taken-back": ("vouch.py taken_back_while_a_question_is_open", "FAIL taken_back_while"),
     "stays-open": ("vouch.py taken_back_while_a_question_is_open", "the connection stays open"),
 }

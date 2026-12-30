@@ -181,7 +181,8 @@ def full_before_and_after_the_yes():
     thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); take_back("give"); assert believed(c)
 def never_ask_me_gives_no_yes():
     """It is on in thirdhand's own settings. The person is asked all the same, and a no stays one: nothing comes in the chat."""
-    thirdhand("no", never=True); c = Client(*JOIN, level="ask"); r = c.call(); assert asked() == 1 and not in_chat(r) and fine(r), (asked(), text(r)[:300])
+    # Who refuses everything also asks where it needn't, so here the window is there. Nothing comes in it.
+    thirdhand("no", never=True, window=True); c = Client(*JOIN, level="ask"); r = c.call(); assert asked() == 1 and not in_chat(r) and fine(r), (asked(), text(r)[:300])
     thirdhand("yes", never=True); assert believed(Client(*JOIN)) and asked() == 1, asked()
 def a_connection_that_was_left_to_another():
     """The right program joins, leaves the connection to one of an agent's, and ends."""
