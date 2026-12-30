@@ -43,6 +43,14 @@ pub(crate) const PATIENT: Duration = Duration::from_secs(1);
 /// display off. Not a wait by itself: it ends when the page is there. Test: `undrawn.py`. Goes with [`PREVIEW`].
 pub(crate) const REDRAWN: Duration = Duration::from_millis(200);
 
+/// Chrome 159. A page shows a key some milliseconds after it was sent, or much later if it is held up. For as long as the engine waits for a
+/// proof. Not a wait by itself: nothing waits for it, and it ends when the field shows the key. Test: `web/landed.py`.
+pub(crate) const LANDS: Duration = Duration::from_secs(1);
+
+/// Chrome 159. To read what a key can give, and the password fields, takes a while with the front lent. Longer than this it isn't waited for.
+/// Test: `a_page_that_takes_long_is_left_without_a_sign`, and `web/landed.py` prints how long it took.
+pub(crate) const READS: Duration = Duration::from_millis(100);
+
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);

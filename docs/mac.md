@@ -344,6 +344,12 @@ the mend that was so in both browsers on macOS 15 and 26, and with it in none of
   button or field in the frame itself (`AXFocusedUIElement`), however the frame was hidden, so each key was refused: 192 of 192 on
   macOS 15 and on 26 (run 52610571303, `crates/mac/tests/mac/keyed.rs`). A browser that named the page around the frame, the frame's box or
   nothing would have its keys judged by the page around it alone. None did; the row is red if one does.
+- **A page that moves the cursor just as a key comes** (macOS 15 and 26, runs 52788969211, 52793994660 and 52812630353, `crates/mac/tests/mac/moved.rs`). The
+  page is busy for 40 to 150 ms and then has the cursor in another field, with Chrome in front and behind. A letter went into the password field 353 times and a
+  Return into another form 384 times, and each time the agent heard of it. Of 334 letters in an ordinary field 20 weren't told: the letter was
+  read there, and the cursor still where it had been. Why isn't known. One more look at once didn't help (13 of 163 with it), so it isn't done and isn't in these
+  numbers. With the moves spread over 1.2 s, 15 of 300 keys went into the password field. In Safari none of 920 keys arrived: for a letter it can't be told what has
+  the cursor, and Return was given up as "It keeps changing", also on a page that was still. 0.3.2 does the same (0 of 14, run 52813183632).
 - **What it costs** can't be seen among the rest: half of the reads of the rows took up to 17 ms with it, and up to 19 ms without.
 - **Not noticed:** Chrome answers for a whole window at once, and what it couldn't tell there is left out without a word. A frame whose
   address was left out like that would be the page's own. By Chromium's source that answer is only ever left out where there is no address,

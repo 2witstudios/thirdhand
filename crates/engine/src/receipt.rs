@@ -4,7 +4,7 @@
 //! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
-use crate::hands::{Action, Answer, App, Moment, Person, Ticket, Trouble};
+use crate::hands::{Action, Answer, App, Moment, Person, Ticket, Trouble, What};
 use crate::record::Window;
 use crate::set::in_list;
 use crate::text::same_text;
@@ -210,13 +210,17 @@ impl Evidence {
         if seen.at < acted.done {
             return None;
         }
-        let took = acted.answer == Answer::Handled || heard.handled(acted.ticket);
+        let took = acted.answer == Answer::Handled || heard.said(What::Handled(acted.ticket));
         let aim = aim(&acted.action);
         // It may show this only because something earlier was put there behind its app's back.
         let old_news =
             already(acted) || acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
         let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
+        if heard.said(What::Landed(acted.ticket)) {
+            // A key of the person's can have given the same.
+            return proves("The field it was meant for changed just as this key changes it.", false);
+        }
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
             return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
@@ -302,15 +306,47 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
     let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
-        Answer::Told => !by_word && !already(acted) || heard.handled(acted.ticket),
+        Answer::Told => !by_word && !already(acted) || heard.said(What::Handled(acted.ticket)),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
     }
 }
 
+/// The receipt as soon as something tells what came of it.
+pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Option<Receipt> {
+    if heard.said(What::InPassword(acted.ticket)) {
+        let words = "This key may have gone into a password field. Stop typing here and tell the person.";
+        return Some(Receipt::Sent(Reason::new(words).done().stopping()));
+    }
+    Evidence::find(acted, seen, heard, changed).map(Receipt::Confirmed)
+}
+
+/// What is said if a key's page has the cursor in another field than the one it was meant for: it can have put it there before it took the key.
+/// On a page, and where that field still is: a new page puts the cursor anywhere. The browser's own field stays, so the page's has to have been there
+/// before. The name is told only if the agent may see it.
+pub(crate) fn beside(acted: &Acted, seen: &View, told: &View) -> Option<String> {
+    let Action::Keys(key, Some(at)) = &acted.action else { return None };
+    let (now, _) = (seen.get(seen.focus?)?, seen.get(at.id)?);
+    let there = at.in_page() || now.in_page() && acted.before.get(now.id).is_some();
+    let field = now.id != at.id && (now.role.writes() || now.secure) && there;
+    let sends = key.is("return");
+    let name = told.get(now.id).filter(|c| !c.label.is_empty()).map(|c| format!(", \"{}\"", c.label));
+    let (name, form) = (name.unwrap_or_default(), if sends { ", and can have sent its form" } else { "" });
+    let words = format!("The cursor is in another field after it{name}. The key may have gone there{form}.");
+    (field && (sends || key.puts())).then_some(words)
+}
+
+/// What is said of Return if its page went on, or draws that field anew. A form that is sent mostly does that before any look can find the
+/// cursor in another field, and the system hears of it too late as well.
+pub(crate) fn unseen(acted: &Acted, seen: &View) -> Option<String> {
+    let Action::Keys(key, Some(at)) = &acted.action else { return None };
+    let words = "The field it was meant for isn't there any more, so it can't be seen which one took it. It can have sent another form.";
+    (key.is("return") && at.in_page() && seen.get(at.id).is_none()).then(|| words.to_owned())
+}
+
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
-    let took = heard.handled(acted.ticket) || acted.answer == Answer::Handled;
+    let took = heard.said(What::Handled(acted.ticket)) || acted.answer == Answer::Handled;
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
