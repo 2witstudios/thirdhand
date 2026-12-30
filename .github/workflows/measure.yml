@@ -1,0 +1,29 @@
+name: Measure
+run-name: "A key told though it arrived: main and #240 by turns"
+on: { push: { branches: [pu/choice-savetoldgap] } }
+permissions: { contents: read, actions: read }
+jobs:
+  turns:
+    runs-on: windows-11-arm
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: suites-windows-11-arm, run-id: 52653461048, github-token: "${{ github.token }}" }
+      - run: |
+          git checkout -- app/windows/suite; rustup toolchain install
+          foreach ($arm in @('main', '84abcd44'), @('head', '52392db8')) {
+            git worktree add "../$($arm[0])" $arm[1]; python tellgap.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
+            Push-Location "../$($arm[0])"; cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          }
+      - run: ./.github/clear-desktop.ps1
+      - name: By turns
+        run: |
+          foreach ($n in 1..6) { foreach ($of in $(if ($n % 2) { 'main', 'head' } else { 'head', 'main' })) {
+            Copy-Item "../$of/target/release/thirdhand.exe", "../$of/target/release/examples/at-full.exe" app/windows/suite/build -Force
+            python app/windows/suite/toldgap.py $of 15
+          } }
+          exit 0
