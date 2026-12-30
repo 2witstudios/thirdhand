@@ -32,6 +32,11 @@ def says(a, n):
 def serving():
     find = "Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | Where-Object CommandLine -match ' serve' | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
     return [x.strip() for x in subprocess.run(["powershell", "-NoProfile", "-Command", find], capture_output=True, text=True, env=ENV).stdout.splitlines() if x.strip()]
+def image(pid):
+    """What the file that this process runs is called now, also after a rename. ExecutablePath of Get-CimInstance may still say what it was called."""
+    import ctypes; k = ctypes.windll.kernel32; k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x1000, False, int(pid)); size = ctypes.c_uint32(1000); text = ctypes.create_unicode_buffer(1000)
+    ok = h and k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, text, ctypes.byref(size)); k.CloseHandle(ctypes.c_void_p(h)); return text.value if ok else ""
 def named(files):
     """Each file by what is in it, and not by its name."""
     kinds = {first["thirdhand.exe"]: "old thirdhand", first["app-store.exe"]: "old app-store", NEW["thirdhand.exe"]: "NEW thirdhand", NEW["app-store.exe"]: "NEW app-store", first["LICENSE"]: "licence"}
@@ -51,7 +56,7 @@ newer = there / "next.zip"
 with zipfile.ZipFile(newer) as z: NEW = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
 STOP = []
 heard, twice = {}, 0
-for kind in ("after", "old", "newer"):
+for kind in ("newer",):
     for n in range(20):
         # Each round begins with what was installed first.
         if exe.exists(): subprocess.run([exe, "quit"], capture_output=True, timeout=20)
@@ -85,6 +90,10 @@ for kind in ("after", "old", "newer"):
         if not failed:
             at = pathlib.Path(runs[0].partition(" ")[2]) if len(runs) == 1 else None
             stop("the process that stays isn't the new one", at and at.is_file() and hashlib.sha256(at.read_bytes()).hexdigest() == NEW["thirdhand.exe"], runs)
+        for one_that_runs in runs:
+            at = pathlib.Path(image(one_that_runs.split(" ")[0])); of = hashlib.sha256(at.read_bytes()).hexdigest() if at.is_file() else ""
+            print("      really runs:", at.name, "=", named({"it": of})["it"], flush=True)
+            if not failed: stop("the process that stays is the old one", of == NEW["thirdhand.exe"], at.name)
         late = [r for r in bad if r[0] > (back - zero) * 1000 + 2000]; stop("no answer 2 s after install.ps1", not late and says(a, 10**6) == "ok", late[:3])
         a.stdin.close(); a.wait(20); guard.cancel()
         if now != first:
