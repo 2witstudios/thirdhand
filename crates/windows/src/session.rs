@@ -17,8 +17,8 @@ use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::{
-    No, apps, boxes, classic, clock, desk, drawn, ears, files, focus, order, pages, panels, quirks, sight,
-    uia,
+    No, apps, boxes, classic, clock, desk, drawn, ears, files, focus, frames, order, pages, panels, quirks,
+    sight, uia,
 };
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -377,7 +377,7 @@ impl Session {
         };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
-        if is.role != control.role || is.label != control.label || is.secure != control.secure {
+        if frames::another(control, is) {
             return Err(No::Changed);
         }
         if is.disabled { Err(No::Disabled) } else { Ok(now) }

@@ -1,0 +1,14 @@
+<!doctype html><title>Inner</title><style>p::before { content: "Forbidden mark " }</style><p>Forbidden words</p><label>Forbidden field <input id="f"></label><button id="b">Forbidden button</button>
+<script>window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) }); b.onclick = () => say("inner"); f.oninput = () => say("inner typed");
+const how = location.search.slice(1), away = `http://127.0.0.1:${location.port}/`, id = 'id="RootWebArea" role="group" aria-label="Forbidden button"';
+if (how == "srcdoc-nested") {
+  document.body.innerHTML = ""; const f = document.createElement("iframe"); f.setAttribute("role", "none"); f.width = 450; f.height = 150; document.body.append(f);
+  f.srcdoc = "<p>Forbidden words</p><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label><button onclick='parent.say(`inner`)'>Forbidden button</button>";
+}
+if (how.startsWith("forged")) {
+  for (const e of [document.documentElement, document.body]) e.setAttribute("role", "none");
+  document.body.innerHTML = { "forged-input": `<input ${id} readonly value="${away}">`, "forged-area": `<textarea ${id} readonly>${away}</textarea>`, "forged-edit": `<div contenteditable ${id}>${away}</div>` }[how.replace("-hidden", "")] || `<a ${id} href="${away}">Forbidden button</a>`;
+  const only = document.body.firstChild; only.onclick = e => { e.preventDefault(); say("inner"); }; only.oninput = () => say("inner typed");
+  if (how.endsWith("-hidden")) { for (const e of [document.documentElement, document.body]) e.setAttribute("aria-hidden", "true"); only.focus(); }
+}
+</script>
