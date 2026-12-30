@@ -1,6 +1,6 @@
 """install.py <zip> <version> [<zip of 0.3.2>]: what a release has for this PC is put there by install.ps1 as people run it, exchanged for
 a newer one while an agent uses it, and left as it is if a download is broken. With the third, that one is ended and replaced, however
-often agents start it again. It installs, so it runs on hosted machines alone."""
+often agents start it again. With "late" behind that it ends after the first of these. It installs, so it runs on hosted machines alone."""
 import ctypes, functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 if os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("It installs Third Hand, so only on a hosted machine.")
@@ -87,15 +87,18 @@ def images():
         k.CloseHandle(ctypes.c_void_p(h))
     return found
 def serves(pid): return " serve" in subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"], capture_output=True, text=True, env=ENV).stdout
-def former(turn, at):
-    """0.3.2 lies there, and an agent asks it something all the time, so it is started again as soon as it was ended."""
+def clear(at):
+    """Nothing runs, and 0.3.2 lies there."""
     until = time.time() + 30
     while images() and time.time() < until:
         for exe in {file for _, file in images()}: subprocess.run([exe, "quit"], capture_output=True, timeout=30)
         time.sleep(.3)
+    if images(): sys.exit(f"still running: {images()}")
     shutil.rmtree(at, ignore_errors=True); at.mkdir(parents=True)
     with zipfile.ZipFile(sys.argv[3]) as z: z.extract("thirdhand.exe", at)
-    was = hashlib.sha256((at / "thirdhand.exe").read_bytes()).hexdigest()
+def former(turn, at):
+    """An agent asks 0.3.2 something all the time, so it is started again as soon as it was ended."""
+    clear(at); was = hashlib.sha256((at / "thirdhand.exe").read_bytes()).hexdigest()
     a = subprocess.Popen([at / "thirdhand.exe", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE); over, said = threading.Event(), []
     def asks():
         while not over.is_set(): said.append(says(a, len(said) + 1)); time.sleep(.01)
@@ -103,8 +106,18 @@ def former(turn, at):
     old = [pid for pid, file in images() if pid != a.pid and hashlib.sha256(file.read_bytes()).hexdigest() == was and serves(pid)]
     check(f"round {turn}: it was at work before, and has ended", "0.3.2" in said and not old and not out.stderr.strip(), (said[:3], old, out.stderr[-300:]))
     return a, said, out.stdout.strip().split("\n")[-1]
+def late(at):
+    """0.3.2 was started just before its file was exchanged, and gets to its pipe only once the installer is done."""
+    clear(at); p = subprocess.Popen([at / "thirdhand.exe", "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=4)
+    out = install("powershell"); held = p.poll() is None; ctypes.WinDLL("ntdll").NtResumeProcess(ctypes.c_void_p(int(p._handle)))
+    try: p.wait(15)
+    except subprocess.TimeoutExpired: pass
+    check("one that was only just starting gives way", held and p.poll() is not None and not out.stderr.strip(), (held, p.poll(), out.stderr[-300:])); p.kill(); p.wait()
+    a = agent(); check("and the new one is there", says(a, 1) == version); a.kill(); a.wait()
 if len(sys.argv) > 3:
     assert version != "0.3.2", "then nobody could tell them apart"
+    late(home)
+    if sys.argv[4:] == ["late"]: print("BAD:", BAD, flush=True); os._exit(bool(BAD))
     for turn in range(5):
         a, said, last = former(turn, home); check("no agent has to change anything", "settings" not in last, last); check("and the same agent goes on with the new one", said[-1] == version, said[-5:]); a.kill(); a.wait()
     first = home.parent.parent / "thirdhand"

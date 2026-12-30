@@ -77,13 +77,18 @@ function Install-ThirdHand {
             throw "Third Hand is in $to, but Windows doesn't let it start: $_ Smart App Control blocks programs that nobody signed."
         }
         if ($LASTEXITCODE) { throw "Third Hand $version is in $to, but the one from before still runs. Sign out of Windows once to end it." }
+        if ($aside) {
+            # One that was only just starting couldn't be told to end. Once the new one runs it gives way by itself.
+            & "$to\thirdhand.exe" status | Out-Null
+            if ($LASTEXITCODE) { throw "Third Hand $version is in $to, but it didn't start. Sign out of Windows once, so that the one from before ends." }
+        }
         # The first tries of Third Hand lay elsewhere. Nothing starts one again once it has another name.
         $first = "$env:LOCALAPPDATA\thirdhand\thirdhand.exe"
         $named = if (Test-Path $first -PathType Leaf) { $first }
         if ($named) {
             Rename-Item $first "thirdhand.exe.$([guid]::NewGuid()).old"
             Copy-Item "$to\thirdhand.exe" $first
-            try { & $first quit | Out-Null } finally { Remove-Item $first -Force -ErrorAction SilentlyContinue }
+            try { & $first status | Out-Null; & $first quit | Out-Null } finally { Remove-Item $first -Force -ErrorAction SilentlyContinue }
         }
     } finally {
         Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue

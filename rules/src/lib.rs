@@ -117,7 +117,7 @@ pub const MOST_SHIPPED: usize = 16_650;
 /// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
 const APART: [(&[&str], usize); 9] = [
     // What people run to have it on their PC. Each release has it as a file of its own, as the Mac's below.
-    (&["app/windows/install.ps1"], 97),
+    (&["app/windows/install.ps1"], 102),
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
