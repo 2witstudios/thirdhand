@@ -101,7 +101,8 @@ fn every_character_of_a_long_name_is_in_sight() {
     let path =
         format!("C:\\Files\\{}\\{}\\report.pdf", "folderwithoutaspace".repeat(5), "anotherone".repeat(8));
     let mut unseen = Vec::new();
-    for (kind, name) in [("site", site), ("path", path)] {
+    let two = format!("{site}, and what it shows from {}", site.replace("one", "six"));
+    for (kind, name) in [("site", site), ("path", path), ("two sites", two)] {
         let words = |name: &str| format!("Open and use {name}\n{REST}");
         let whole = asked(&words(&name));
         kept(kind, &whole);

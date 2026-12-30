@@ -67,6 +67,9 @@ fn no_name_is_wider_than_the_window() {
 #[test]
 fn a_question_that_the_screen_has_no_room_for_is_not_asked() {
     let of = |words: &str| plan("An agent wants to do this:", words, &CODE);
+    // A page and a part of it on another website, each with the longest name there is and of the widest letters.
+    let name = "W".repeat(253);
+    assert!(of(&format!("Open and use {name}, and what it shows from {name}")).whole);
     // The most that a step shows, and a long window title with it.
     assert!(of(&"open the next page ".repeat(60)).whole);
     // More than a screen holds, and more than Windows can measure.
