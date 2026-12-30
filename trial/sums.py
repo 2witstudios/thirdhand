@@ -14,7 +14,7 @@ for path in sorted(glob.glob(sys.argv[1] + "/*.txt")):
             continue
         kind, rest = m[1], m[2].split()
         if kind == "round":
-            now = {"out": rest[0] == "true", "leases": []}
+            now = {"out": rest[0] == "true", "other": rest[1] == "true", "leases": []}
         elif now is None:
             continue
         elif kind == "came":
@@ -36,7 +36,8 @@ for (version, browser), all_ in sorted(rounds.items(), key=lambda r: (r[0][1], r
         some = [r for r in all_ if r["out"] == out]
         clicks = [l for r in some for l in r["leases"] if "read" in l]
         print(f"== {browser}, {version}, {'out of the Dock' if out else 'in sight before'}: {len(some)} clicks, {sum(r['pressed'] for r in some)} pressed, "
-              f"{sum(r['failed'] for r in some)} failed, {sum(r['late'] for r in some)} not enough time")
+              f"{sum(r['failed'] for r in some)} failed, {sum(r['late'] for r in some)} not enough time, {sum(r['other'] for r in some)} with another app in front before, "
+              f"{sum(l['came'] > 2 for l in clicks)} times it had to come")
         print("   until it came   ", two([l["came"] for l in clicks]))
         print("   in front after  ", two([l["lease"][0][0] - l["came"] for l in clicks if "lease" in l]))
         print("   all of the 170  ", two([l["lease"][0][0] for l in clicks if "lease" in l]))

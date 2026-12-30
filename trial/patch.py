@@ -50,8 +50,16 @@ edit("crates/mac/tests/mac/undrawn.rs",
                 let _ = said(from, "changed ", 3000);
                 pause(1000);
             }
+            // With no other window about, macOS leaves the browser in front, and then nothing is lent.
+            let run = u32::try_from(self.pid).unwrap();
+            if form::front() == Some(run) {
+                assert!(Command::new("open").arg(&self.folder).status().unwrap().success());
+                form::wait("Finder in front", || form::front().filter(|f| *f != run));
+                pause(1000);
+            }
             let (want, from) = (format!("Buy {}", self.now()), mark());
-            eprintln!("ASKS round {out}");
+            let other = form::front().is_some_and(|f| f != run);
+            eprintln!("ASKS round {out} {other}");
             let step = self.act(&json!([{"do": "front"}, {"do": "click", "target": want}]));
             let pressed = said(from, "pressed ", 1000).is_some();
             let late = step.text.contains("enough time in front");
