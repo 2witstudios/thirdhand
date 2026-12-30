@@ -1,14 +1,37 @@
 name: Trial
-# Not to merge: whether what only a Mac compiles still does, on Linux. Nothing is linked or run.
+# Not to merge: the stage and the engine's step alone, for the row of the Dock's folder and the one of the late list.
 on: { push: { branches: [pu/dock-folder-row-check] } }
 permissions: { contents: read }
 concurrency: { group: "pu/dock-folder-row-check", cancel-in-progress: true }
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+  rows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
-      - run: cargo fmt --all --check
-      - run: cargo clippy -p mac-hands --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Allow Accessibility
+        if: "!cancelled()"
+        run: |
+          for test in stage engine; do
+            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+          sudo pkill -x tccd || true
+      - name: The stage
+        if: "!cancelled()"
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh stage
+      - name: The engine on these hands
+        if: "!cancelled()"
+        timeout-minutes: 7
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh engine
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: "!cancelled()"
+        with: { name: "rows-${{ matrix.os }}", path: "${{ runner.temp }}/said", retention-days: 14 }
