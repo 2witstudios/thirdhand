@@ -63,3 +63,20 @@ fn a_file_marked_as_no_release_says_no_version() {
     assert_eq!(released(&with(Default::default())), Some([99, 0, 7]));
     assert_eq!(released(&with(VS_FF_PRERELEASE)), None);
 }
+
+#[test]
+fn a_short_name_is_told_in_full() {
+    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+    let folder = std::env::temp_dir().join(format!("thirdhand long name {}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let whole = resolved(&folder).unwrap();
+    let mut text = [0; 1024];
+    // SAFETY: the buffer is passed with its length.
+    let long = unsafe { GetShortPathNameW(&HSTRING::from(whole.as_path()), Some(&mut text)) };
+    // On a disk without short names it is the same one.
+    let short = PathBuf::from(String::from_utf16(&text[..long as usize]).unwrap());
+    let told = in_full(&short);
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(told.is_some_and(|told| same(&told, &whole)));
+    assert_eq!(in_full(&whole), None, "it isn't there any more");
+}

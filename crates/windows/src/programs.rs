@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{FILETIME, WAIT_TIMEOUT};
 use windows::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FF_PRERELEASE, VS_FIXEDFILEINFO, VerQueryValueW,
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLongPathNameW, VS_FF_PRERELEASE, VS_FIXEDFILEINFO,
+    VerQueryValueW,
 };
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::*;
@@ -65,8 +66,18 @@ impl Client {
             let into = PWSTR(text.as_mut_ptr());
             QueryFullProcessImageNameW(self.process.0, PROCESS_NAME_WIN32, into, &mut long).ok()?;
         }
-        String::from_utf16(text.get(..long as usize)?).ok().map(PathBuf::from)
+        let file = PathBuf::from(String::from_utf16(text.get(..long as usize)?).ok()?);
+        // Windows tells the short name if it was started by that.
+        Some(in_full(&file).unwrap_or(file))
     }
+}
+
+/// The path without short names. It follows no links: whoever runs elsewhere could put one there afterwards.
+fn in_full(path: &Path) -> Option<PathBuf> {
+    let mut text = [0; 1024];
+    // SAFETY: the buffer is passed with its length.
+    let long = unsafe { GetLongPathNameW(&HSTRING::from(path), Some(&mut text)) } as usize;
+    String::from_utf16(text.get(..long).filter(|text| !text.is_empty())?).ok().map(PathBuf::from)
 }
 
 fn count(time: FILETIME) -> u64 {
