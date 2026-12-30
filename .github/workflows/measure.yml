@@ -1,63 +1,9 @@
 name: Measure
-run-name: "A key that went to theirs is told: by turns, its faults, dialogs that a key closes, and the loan"
-on: { push: { branches: [pu/choice-keytold2] } }
+run-name: "The release head: dialogs that a key closes, and the loan"
+on: { push: { branches: [pu/choice-dialogs2] } }
 permissions: { contents: read, actions: read }
 env: { PYTHONUTF8: 1 }
 jobs:
-  turns:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], n: [1, 2, 3] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - run: |
-          rustup toolchain install
-          foreach ($arm in @('without', '2e32ccee'), @('with', 'a7f25b3d')) {
-            git worktree add "../$($arm[0])" $arm[1]; python look.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
-            Push-Location "../$($arm[0])"; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
-          }
-      - run: ./.github/clear-desktop.ps1
-      - name: By turns
-        run: |
-          $arms = 'without', 'with'
-          foreach ($n in 0..3) { foreach ($k in 0..1) {
-            $of = $arms[($n + $k) % 2]; Push-Location "../$of"
-            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
-            Pop-Location; Get-Content ../said.txt | python count.py $n $of; Get-Content ../said.txt | Select-String 'panicked|went to theirs|didn.t hear'
-          } }
-      - name: The other tests of the same file, and whether one tells of a key without need
-        if: success() || failure()
-        run: |
-          foreach ($of in 'without', 'with') { echo "== $of"; Push-Location "../$of"
-            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 --skip no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
-            Pop-Location; Get-Content ../said.txt | Select-String 'ASTRAY|panicked|FAILED|test result' }
-          exit 0
-  faults:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - name: Lints, the unit tests and their planted faults
-        run: |
-          rustup toolchain install; git worktree add ../with a7f25b3d; Set-Location ../with
-          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; $bad = $LASTEXITCODE
-          cargo test -p windows-hands --locked --quiet --lib keys::; $bad = $bad -bor $LASTEXITCODE
-          python app/windows/suite/plant.py --tests; exit ($bad -bor $LASTEXITCODE)
-      - run: ./.github/clear-desktop.ps1
-        if: success() || failure()
-      - name: The test that is certain, as it is and with each fault
-        if: success() || failure()
-        run: |
-          foreach ($of in 'as it is', 'no-wait', 'closed-too', 'gone-again') {
-            Push-Location ../with; git checkout -- .; Pop-Location; if ($of -ne 'as it is') { python fault.py ../with $of }; Push-Location ../with
-            $green = 0; $times = $(if ($of -eq 'as it is') { 20 } else { 5 })
-            foreach ($n in 1..$times) { cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 a_key_that_went_astray 2>&1 | Out-File -Encoding utf8 ../said.txt; if ($LASTEXITCODE) { Get-Content ../said.txt | Select-String -Context 0,2 'panicked|^error' | Select-Object -First 1 } else { $green++ } }
-            echo "CERTAIN $of : $green of $times green"; Pop-Location
-          }
-          exit 0
   dialogs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -71,13 +17,13 @@ jobs:
       - run: |
           git checkout -- app/windows/suite; rustup toolchain install
           foreach ($name in 'win32', 'winforms', 'wpf') { proof/apps/windows/build.ps1 $name }
-          foreach ($arm in @('without', '2e32ccee'), @('with', 'a7f25b3d')) {
+          foreach ($arm in @('without', 'db4d6bb4'), @('with', 'e04f31df')) {
             git worktree add "../$($arm[0])" $arm[1]; Push-Location "../$($arm[0])"; cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }; Pop-Location
           }
       - run: ./.github/clear-desktop.ps1
       - name: Dialogs that a key closes
         run: |
-          foreach ($name in 'win32', 'winforms', 'wpf', 'chrome') { foreach ($of in 'without', 'with') {
+          foreach ($name in 'win32', 'winforms', 'wpf') { foreach ($of in 'without', 'with') {
             Copy-Item "../$of/target/release/thirdhand.exe", "../$of/target/release/examples/at-full.exe" app/windows/suite/build -Force
             python app/windows/suite/dialogs.py $of $name 20
           } }

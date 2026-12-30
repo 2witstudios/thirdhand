@@ -22,22 +22,22 @@ for n in range(rounds):
         main = chrome(n); c.act(a, ("click", "Ask")); time.sleep(.6); switch_to(main); time.sleep(2.4); was = title(); ok, out, _ = c.act(a, ("press", "return")); time.sleep(.6); done = bool(chrome(n + 1))
     else:
         c.act(a, ("click", "Rename…")); time.sleep(.5); box = u.FindWindowW(None, "Rename"); switch_to(box); time.sleep(2.4); was = title()
-        ok, out, _ = c.act(a, ("press", "tab"), ("press", "tab"), ("press", "space")); time.sleep(.4); done = not u.FindWindowW(None, "Rename")
+        ok, out, _ = c.act(a, ("type", "New name", f"Ida {n}"), ("press", "tab"), ("press", "space")); time.sleep(.4); done = not u.FindWindowW(None, "Rename")
         if not done: c.act(a, ("click", "Cancel")); time.sleep(.3)
     closed += done; told += SAID in out; front += was in ("Rename",) or name == "chrome"
     if SAID in out or not done: first = first or f"round {n}, in front was {was!r}, closed {done}: {out[:500]!r}"
 print(f"DIALOG {arm} {name}: {rounds} rounds, in front {front}, closed by the key {closed}, told of a key gone astray {told}" + (f"\n   {first}" if first else ""), flush=True)
 if name in ("wpf", "winforms"):
-    size = here.TRACE.stat().st_size
+    loans = []; went = 0
     for n in range(rounds):
-        to_desktop(); c.act(a, ("press", "shift+tab")); time.sleep(.3)
-    with open(here.TRACE, "rb") as f: f.seek(size); trace = f.read().decode("utf8", "replace")
-    lent, loans = None, []
-    for l in trace.splitlines():
-        if m := re.match(r"([\d.]+) the front: (lent|given back)", l):
-            if m[2] == "lent": lent = float(m[1])
-            elif lent: loans.append((float(m[1]) - lent) * 1000); lent = None
-    loans.sort(); print(f"LENT {arm} {name}: {len(loans)} loans for one key each, ms: " + (f"middle {loans[len(loans) // 2]:.1f}, most {loans[-1]:.1f}" if loans else "none, " + trace[-400:]), flush=True)
+        to_desktop(); size = here.TRACE.stat().st_size; ok, out, _ = c.act(a, ("type", "Email", f"a{n}@example.com"), ("press", "end")); went += ok; time.sleep(.3); lent = None; last = None
+        with open(here.TRACE, "rb") as f: f.seek(size); trace = f.read().decode("utf8", "replace")
+        for l in trace.splitlines():
+            if m := re.match(r"([\d.]+) the front: (lent|given back)", l):
+                if m[2] == "lent": lent = float(m[1])
+                elif lent: last = (float(m[1]) - lent) * 1000; lent = None
+        if last is not None: loans.append(last)
+    loans.sort(); print(f"LENT {arm} {name}: {len(loans)} loans for one key each, {went} keys done, ms: " + (f"middle {loans[len(loans) // 2]:.1f}, most {loans[-1]:.1f}" if loans else "none, " + trace[-400:]), flush=True)
 mcp.stop()
 if name == "chrome": here.chrome_down(str(here.OUT / "profile"))
 else: app.close()
