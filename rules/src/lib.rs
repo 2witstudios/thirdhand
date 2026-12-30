@@ -121,8 +121,7 @@ const APART: [(&[&str], usize); 8] = [
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
     // 14 are a clipboard, on which something else can be copied at any moment. 1 is a browser whose pages are never told.
-    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does
-    // meanwhile be tried.
+    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does be tried.
     (&["crates/hands/"], 2_640),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
@@ -143,8 +142,7 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 10 for an option of a list that a page draws and keeps open: told as a row, it sent, left or deleted at Ask, and nobody was asked.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
-    // And 11 tell which page asked for such a window, by the rule that both systems share now.
-    // 1 says that no other browser is named yet.
+    // And 11 tell which page asked for such a window, by the rule that both systems share now. 1 says that no other browser is named yet.
     // 121 to tell the agent of each key that the person typed into an app that was lent the front.
     // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
@@ -157,7 +155,8 @@ const APART: [(&[&str], usize); 8] = [
     // 15 so that no name in a question is clipped, and what the screen has no room for is not asked. 5 of them are for its width.
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
-    (&["crates/windows/", "app/windows/"], 10_551),
+    // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
+    (&["crates/windows/", "app/windows/"], 10_591),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
