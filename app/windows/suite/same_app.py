@@ -107,7 +107,7 @@ try:
     # another. They have the cursor in a field, and type letters and spaces all the while. Nobody but them opens another dialog, and it comes by itself here.
     handle = lambda of: t.HWND(u.FindWindowW(None, of)); email = t.HWND(u.GetDlgItem(handle(ours), 102)); on = lambda: u.EnableWindow(handle(ours), True); off = lambda: (into_theirs(), u.EnableWindow(handle(theirs), False))
     drawn = lambda: u.SendMessageW(t.HWND(u.FindWindowExW(handle("Rename"), None, "Button", "Use this name")), 0xF4, 0xB, 0)  # the kind that its app draws goes by the mouse alone
-    for n in range(ROUNDS if NAME == "win32" else 0):
+    for n in range(min(ROUNDS, 3) if NAME == "win32" else 0):  # ten rounds were right on both systems, and the job has 18 minutes
         for row, (comes, button, front, says) in {"Save": (int, "Use this name", ours, LOOK), "Cancel": (int, "Cancel", ours, LOOK), "Save, drawn by the app": (drawn, "Use this name", ours, WHY), "a window that is off, but not its own": (off, "Use this name", theirs, NOT_PRESSED),
                 "its window is still on": (on, "Use this name", ours, NOT_PRESSED), "they went to another": (into_theirs, "Use this name", theirs, NOT_PRESSED)}.items():
             into_ours(); u.SendMessageW(email, 12, 0, ""); r = t.RECT(); u.GetWindowRect(email, ctypes.byref(r)); click(r.left + 60, r.top + 12); time.sleep(.2); u.PostMessageW(handle(ours), 0x111, 107, 0); time.sleep(.3); shows = c.look(app.id)[1]
