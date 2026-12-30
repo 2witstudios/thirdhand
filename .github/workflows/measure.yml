@@ -50,3 +50,18 @@ jobs:
           Expand-Archive $env:ZIP tried
           python .github/try-windows.py tried 0.3.3; if ($LASTEXITCODE) { exit 1 }
           python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip
+  units:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - name: The server's tests
+        run: cargo test -p server -p asking --locked
+      - if: success() || failure()
+        run: cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        if: success() || failure()
+        run: python app/windows/suite/plant.py --tests

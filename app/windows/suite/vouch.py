@@ -99,6 +99,8 @@ def the_right_one():
     assert believed(c) and asked() == 1, asked()
     assert any("only once you have allowed that in thirdhand's own window" in n for n in c.news), c.news
     assert fine(c.yes(c.call())), "a yes in the chat"
+    # That a press can be seen at all: another row goes by its not being there.
+    (FOLDER / "form").unlink(missing_ok=True); c.level = "full"; r = c.call("act", {"app": APP, "steps": [{"do": "click", "target": "Go"}]}); assert "Go" in form(), text(r)[:300]
     thirdhand("", fresh=False); assert believed(Client(*JOIN)) and asked() == 0
 def without_a_yes():
     thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); end(c.p)
