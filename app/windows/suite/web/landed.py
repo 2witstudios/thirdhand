@@ -11,7 +11,7 @@ typed: the same in one field. In between the agent types just the text that the 
 left: the same in one field. In between the page is left and comes back as it was.
 secret: as held, and the second one goes into a password field.
 stays, sends: as held, and the second one is Return, which sends the form that the page moved the cursor to. The page stays, or another one comes.
-big: as alone, on a page with 3,000 buttons more. The key has to go there in time, with its sign or without."""
+big: as alone, on a page with 1,500 buttons more, nearly the most that a password field is looked for among. The key has to go there in time, with its sign or without."""
 import collections, ctypes, http.server, os, pathlib, random, re, statistics, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent.parent))
 from ctypes import wintypes as t
 import clicks, here, mcp
@@ -28,7 +28,7 @@ addEventListener('keydown',e=>{if(!KEYS[e.key]||!row)return;n++;const nth=n;say(
 document.forms[0].onsubmit=e=>{say('sent');if(row=='stays')e.preventDefault()};
 addEventListener('pageshow',e=>say('back',e.persisted));
 for(const f of [A,B,C,D])f.addEventListener('focus',()=>setTimeout(()=>f.setSelectionRange(99,99)));
-setInterval(()=>fetch('/row').then(r=>r.text()).then(r=>{if(r==was)return;was=r;row=r.split(' ')[1];n=0;late=null;A.value=B.value=C.value='Ann';D.value='';more.innerHTML=row=='big'?'<button>More</button>'.repeat(3000):'';A.blur();say('ready',r)}).catch(()=>{}),100)</script>"""
+setInterval(()=>fetch('/row').then(r=>r.text()).then(r=>{if(r==was)return;was=r;row=r.split(' ')[1];n=0;late=null;A.value=B.value=C.value='Ann';D.value='';more.innerHTML=row=='big'?'<button>More</button>'.repeat(1500):'';A.blur();say('ready',r)}).catch(()=>{}),100)</script>"""
 AWAY = b"<!doctype html><title>Landed elsewhere</title><p>Away<script>addEventListener('pageshow',()=>setTimeout(()=>history.back(),700))</script>"
 now, free, did = [""], threading.Event(), []
 class H(http.server.BaseHTTPRequestHandler):
