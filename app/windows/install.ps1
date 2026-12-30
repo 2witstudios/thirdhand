@@ -25,9 +25,12 @@ function Install-ThirdHand {
         Write-Host 'Downloading Third Hand...'
         Invoke-WebRequest "$from/$name" -OutFile "$new\$name" -UseBasicParsing
         Invoke-WebRequest "$from/SHA256SUMS" -OutFile "$new\SHA256SUMS" -UseBasicParsing
-        $sum = (Get-FileHash "$new\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+        # By .NET alone: a Windows PowerShell that was started from a newer one doesn't find its own Get-FileHash.
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $sum = -join ($sha.ComputeHash([IO.File]::ReadAllBytes("$new\$name")) | ForEach-Object { $_.ToString('x2') })
         if ((Get-Content "$new\SHA256SUMS") -cnotcontains "$sum  $name") { throw 'The download is broken. Nothing was changed.' }
-        Expand-Archive "$new\$name" "$new\in"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory("$new\$name", "$new\in")
         foreach ($program in $programs) {
             if (-not (Test-Path "$new\in\$program" -PathType Leaf)) { throw "The download has no $program. Nothing was changed." }
         }
