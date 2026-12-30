@@ -280,27 +280,18 @@ fn serve(name: fn(&str) -> HSTRING, each: impl Fn(Pipe)) -> io::Result<()> {
         lpSecurityDescriptor: only_me.0,
         bInheritHandle: false.into(),
     };
-    let mut first = FILE_FLAG_FIRST_PIPE_INSTANCE;
-    loop {
+    let one = |first| {
         let open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | first;
         let how = PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS;
         // SAFETY: the name and the attributes outlive the call.
         let h = unsafe {
             CreateNamedPipeW(&name, open, how, PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, Some(&safe))
         };
-        if h.is_invalid() {
-            let why = io::Error::last_os_error();
-            if first.0 != 0 {
-                return Err(why);
-            }
-            // The system is out of something for the moment.
-            let (_keep, never) = std::sync::mpsc::channel::<()>();
-            let _ = never.recv_timeout(Duration::from_millis(50));
-            continue;
-        }
-        first = FILE_FLAGS_AND_ATTRIBUTES(0);
-        let _ = OURS.set(());
-        let pipe = Pipe(Arc::new(Handle(h)));
+        if h.is_invalid() { Err(io::Error::last_os_error()) } else { Ok(Pipe(Arc::new(Handle(h)))) }
+    };
+    let mut pipe = one(FILE_FLAG_FIRST_PIPE_INSTANCE)?;
+    let _ = OURS.set(());
+    loop {
         // SAFETY: the state outlives the wait, which `io` makes. Somebody who was quicker than this
         // sets no event, so it is set for them.
         let came = pipe.io(|h, state| unsafe {
@@ -312,8 +303,19 @@ fn serve(name: fn(&str) -> HSTRING, each: impl Fn(Pipe)) -> io::Result<()> {
                 other => other,
             }
         });
+        // The next one is there before this one can be gone: without any the name would be free for others, and whoever
+        // looks for it would take this for an older version.
+        let next = loop {
+            if let Ok(next) = one(FILE_FLAGS_AND_ATTRIBUTES(0)) {
+                break next;
+            }
+            // The system is out of something for the moment.
+            let (_keep, never) = std::sync::mpsc::channel::<()>();
+            let _ = never.recv_timeout(Duration::from_millis(50));
+        };
+        let gone = std::mem::replace(&mut pipe, next);
         if came.is_ok() {
-            each(pipe);
+            each(gone);
         }
     }
 }

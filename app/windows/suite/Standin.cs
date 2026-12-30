@@ -6,7 +6,7 @@
 //   Standin.exe hand THIRDHAND EXE                 joins, leaves the connection to EXE, and ends
 //   Standin.exe take NAME                         has a pipe of this name that nobody may open, as another account would
 //   Standin.exe goes-on HANDLE                     goes on with the connection that was left to it
-using System; using System.Diagnostics; using System.IO; using System.IO.Pipes; using System.Security.Principal; using System.Threading;
+using System; using System.Diagnostics; using System.IO; using System.IO.Pipes; using System.Runtime.InteropServices; using System.Security.Principal; using System.Threading;
 using Microsoft.Win32.SafeHandles;
 static class Standin {
     static void Say(string what) { Console.Error.WriteLine(what); Console.Error.Flush(); }
@@ -20,8 +20,16 @@ static class Standin {
         new Thread(() => { while (true) { next.WaitForConnection(); var was = next; next = One(name, -1); was.Dispose(); } }) { IsBackground = true }.Start();
     }
     static object[] held;
-    static NamedPipeClientStream Join(string name, HandleInheritability left) {
-        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification, left);
+    [StructLayout(LayoutKind.Sequential)] struct Safe { public int Size; public IntPtr Rule; public int Inherits; }
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string name, uint access, uint share, ref Safe safe, uint how, uint flags, IntPtr none);
+    /// One that another process can go on with: .NET binds its own to this process alone.
+    static IntPtr JoinToLeave(string name) {
+        var safe = new Safe { Inherits = 1 }; safe.Size = Marshal.SizeOf(safe);
+        var pipe = CreateFileW("\\\\.\\pipe\\" + name, 0xC0000000, 0, ref safe, 3, 0x40110000, IntPtr.Zero);
+        if (pipe == new IntPtr(-1)) throw new System.ComponentModel.Win32Exception(); return pipe;
+    }
+    static NamedPipeClientStream Join(string name) {
+        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         pipe.Connect(20000); return pipe;
     }
     static void Copy(Stream from, Stream to) {
@@ -42,9 +50,7 @@ static class Standin {
         if (args.Length > 2 && args[0] == "join") Serve(args[2], args.Length > 3 && args[3] == "once");
         if (args[0] == "starts") { Serve(args[2], false); Process.Start(new ProcessStartInfo(args[1], "mcp") { UseShellExecute = false }).WaitForExit(); return; }
         if (args.Length > 3 && args[3] == "late") while (Console.OpenStandardInput().ReadByte() != 10) { }
-        var pipe = Join(args[1], args[0] == "hand" ? HandleInheritability.Inheritable : HandleInheritability.None);
-        Say("joined");
-        if (args[0] == "join") { Pass(pipe); return; }
-        Process.Start(new ProcessStartInfo(args[2], "goes-on " + pipe.SafePipeHandle.DangerousGetHandle()) { UseShellExecute = false });
+        if (args[0] == "join") { var pipe = Join(args[1]); Say("joined"); Pass(pipe); return; }
+        Process.Start(new ProcessStartInfo(args[2], "goes-on " + JoinToLeave(args[1])) { UseShellExecute = false });
     }
 }
