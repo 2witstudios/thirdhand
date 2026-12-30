@@ -1,12 +1,22 @@
 name: Trial
-# Not to merge: the scripts that sign a release, with a certificate made here that nobody trusts. No secrets.
-on: { push: { branches: [pu/sign-rehearsal] } }
+# Not to merge: whether a job's own token fetches what a run of another public repository kept. No secrets, nothing is started.
+on: { push: { branches: [pu/fetch-trial] } }
 permissions: { contents: read }
-concurrency: { group: "pu/sign-rehearsal", cancel-in-progress: true }
 jobs:
-  sign:
-    runs-on: macos-26
-    timeout-minutes: 8
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: trial/sign.sh
+      - name: By its number, with the job's token
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api repos/2witstudios/PurePoint/actions/runs/52653261868 --jq '"\(.head_sha) \(.conclusion) \(.path) \(.head_repository.full_name)"'
+          gh api repos/2witstudios/PurePoint/actions/artifacts/18201825631 --jq '"\(.name) \(.digest) \(.workflow_run.head_sha)"'
+          gh api repos/2witstudios/PurePoint/actions/artifacts/18201825631/zip > a.zip; ls -l a.zip; sha256sum a.zip
+      - name: By the action, with the job's token
+        if: always()
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: windows-app-e2e, path: b, repository: 2witstudios/PurePoint, run-id: "52653261868", github-token: "${{ github.token }}" }
+      - if: always()
+        run: find b -type f | wc -l
