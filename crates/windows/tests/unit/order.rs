@@ -17,8 +17,9 @@ fn only_a_window_that_rose_is_laid_back() {
         ("it was the topmost", vec![91, 1], vec![91, 1], vec![]),
         ("two of the app changed places", vec![1, 91, 92], vec![1, 92, 91], vec![(92, 91)]),
         ("they did, over theirs", vec![1, 91, 92], vec![92, 91, 1], vec![(91, 1), (92, 91)]),
-        // It goes back with the dialog: `tests/over.rs`.
+        // So it is asked again after each: `tests/over.rs`.
         ("a dialog brought its owner up", vec![1, 91, 92], vec![91, 92, 1], vec![(91, 1)]),
+        ("the dialog is back, and its owner isn't yet", vec![1, 91, 92], vec![92, 1, 91], vec![(92, 91)]),
     ] {
         let before: Vec<_> = before.into_iter().map(|w| (w, app(w))).collect();
         assert_eq!(risen(9, &before, &now), laid, "{what}");

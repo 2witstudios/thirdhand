@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 pub use crate::clipboard::{Clipboard, Holds};
 use crate::guard::Permit;
+use crate::place::Place;
 use crate::record::Front;
 use crate::rules::today;
 use crate::text::shown;
@@ -78,6 +79,10 @@ pub trait Hands: Sync {
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
     fn events(&self, app: &App, until: Moment) -> Vec<Event>;
+
+    /// This page was pressed for its window for files. Tell [`Asked::awaits`](crate::view::Asked::awaits): until one has
+    /// come, however late, none is another page's.
+    fn awaits(&self, app: &App, page: &Place);
 
     /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a
     /// call, tell the record ([`FrontRecord::answered`](crate::record::FrontRecord::answered)).

@@ -31,9 +31,16 @@ fn a_box_with_three_states_is_told_as_it_is() {
             out.text
         );
     }
-    // One that is as it was before isn't.
-    let desk = updates(false);
-    desk.fake.world().twists.insert(1, Twist::Drop);
-    let out = desk.does(&[("click", "Updates", "")]);
-    assert!(out.failed && out.text.contains("It didn't change."), "{}", out.text);
+    // One that is as it was before isn't, off or on.
+    for turn in [1, 2] {
+        let desk = updates(false);
+        desk.fake.world().twists.insert(turn, Twist::Drop);
+        let clicks = || desk.does(&[("click", "Updates", "")]);
+        if turn == 2 {
+            let out = clicks();
+            assert!(out.text.contains("1. confirmed") && out.text.contains("\"Updates\" on"), "{}", out.text);
+        }
+        let out = clicks();
+        assert!(out.failed && out.text.contains("It didn't change."), "{turn}: {}", out.text);
+    }
 }

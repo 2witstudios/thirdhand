@@ -44,6 +44,8 @@ pub(crate) struct Kept<E> {
     /// The row each of these stood in when it was told, and that row's age.
     stands: HashMap<Id, (E, u64)>,
     pub(super) rows: HashMap<E, Held>,
+    /// Which files rows are of that are known by them.
+    files: HashMap<E, String>,
     /// Windows that were small when they were last read, with no rows out of view.
     pub(super) small: HashSet<E>,
     /// The control whose options were asked for. Apps go on listing them after they are closed.
@@ -68,6 +70,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             els: HashMap::new(),
             stands: HashMap::new(),
             rows: HashMap::new(),
+            files: HashMap::new(),
             small: HashSet::new(),
             unfolded: None,
             held: Vec::new(),
@@ -99,6 +102,12 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     /// Whether what a row held is still to be told: a part of it may have been found in another row since.
     pub(super) fn whole(&self, held: &Held) -> bool {
         held.controls.iter().all(|c| self.els.contains_key(&c.id))
+    }
+
+    /// Whether this row alone is of this file. Two of one file can't be told apart by it.
+    pub(super) fn only(&mut self, row: &E, file: &str) -> bool {
+        self.files.insert(row.clone(), file.to_owned());
+        self.files.values().filter(|other| *other == file).count() == 1
     }
 
     /// Whether this was told as something in a table's row.
@@ -156,6 +165,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     /// things all day.
     pub(super) fn tidy(&mut self, controls: &[Control], rows: &HashSet<E>) {
         self.rows.retain(|row, _| rows.contains(row));
+        self.files.retain(|row, _| rows.contains(row));
         if self.ids.len() > 2 * controls.len() + 1000 {
             let there: HashSet<Id> = controls.iter().map(|c| c.id).collect();
             self.ids.retain(|_, id| there.contains(id));

@@ -209,6 +209,28 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 - **"Add for Review" wasn't asked about.** Now it is, as are buttons that upload, distribute, release, approve or activate.
 - A model filled in the page and saved it, right 3 of 3: 10.4, 15.7 and 26.5 s, 5 to 8 turns. The three ran side by side.
 
+### A menu item from behind: how often the time in front is enough
+
+Run [52610958982](https://github.com/2witstudios/thirdhand/actions/runs/52610958982), 29 December 2026: "Edit > Select All" in Chrome from behind, with 0.3.0 (d00bbd39), main (8ae210c4) and the code that 0.3.1 gets (4d105577, made from d498e0f3) in turns on one machine, in blocks of five tries. macOS 26 ran out of time after 7 of 8 blocks.
+
+| | 0.3.0 | main | for 0.3.1 |
+|---|---|---|---|
+| macOS 15, quiet page: done | 39 of 40 | 40 of 40 | 39 of 40 |
+| macOS 15, busy page: done | 25 of 40 | 30 of 40 | 23 of 40 |
+| macOS 26, quiet page: done | 34 of 35 | 28 of 35 | 31 of 35 |
+| macOS 26, busy page: done | 31 of 35 | 28 of 35 | 27 of 35 |
+| all | 129 of 150 | 126 of 150 | 120 of 150 |
+| macOS 15, quiet: middle time in front of those done | 131 ms | 131 ms | **148 ms** |
+| macOS 15, busy | 147 ms | 147 ms | 137 ms |
+| macOS 26, quiet | 150 ms | 148 ms | 144 ms |
+| macOS 26, busy | 164 ms | 158 ms | 172 ms |
+
+- The bar, set before the run, was: against 0.3.0 at most one in ten fewer done, and at most 15 ms longer in the middle. **It was missed in two of eight numbers, both narrowly:** the time on a quiet page on macOS 15 (17 ms longer), and the count on a busy page on macOS 26 (4 fewer of 35). Neither can be told from chance: the 17 ms lie between 2 less and 35 more. The run wasn't repeated, as it would have changed nothing.
+- In front the code for 0.3.1 takes 7 to 8 ms more: right before the press it looks whether a window for files has come. That look stays.
+- In 450 tries no step was said to be done that the page didn't get, and none was refused that it did get.
+- **Open, for after 0.3.1:** on a busy page 23 to 30 of 40 were done on macOS 15 in every version. Of the 130 to 170 ms in front, reading and pressing take about 30 on macOS 15 and 50 on 26. The rest is mostly waiting for the front, so that is where to look, and not in the 7 ms.
+- An earlier comparison of two runs on different machines had shown 40 to 50 ms more for the same item. In turns on one machine they weren't there.
+
 ## What browsers say a page's address is
 
 Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025 and on macOS 26 ([run 52169725387](https://github.com/2witstudios/thirdhand/actions/runs/52169725387)), and Safari there. Unless it says otherwise, a browser says the same on both. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.

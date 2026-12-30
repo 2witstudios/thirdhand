@@ -14,8 +14,9 @@ use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
 };
+use crate::place::Place;
 use crate::reach::{blind, cursor};
-use crate::receipt::{Evidence, Reason, Receipt, failed};
+use crate::receipt::{Evidence, Reason, Receipt, failed, unread};
 use crate::record::{Front, Who, Window};
 use crate::unfolding::Unfolding;
 use crate::view::{Id, View};
@@ -27,12 +28,13 @@ const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
 pub(crate) const GONE: &str = "The app is no longer running.";
-const HANGS: &str = "The app doesn't answer.";
+pub(crate) const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
 const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try once more. If that fails too, the \
     window probably has too much in it to be read in that time: use one with less in it, such as a smaller web page, or \
     ask the person to do it.";
+pub(crate) const DISABLED: &str = "It stayed disabled, even with the app in front.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 
@@ -80,15 +82,6 @@ pub(crate) struct Watch<'a> {
     pub(crate) unfolding: Unfolding,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
-}
-
-/// Why there is no answer to what was read.
-fn unread(why: Trouble) -> Receipt {
-    match why {
-        Trouble::Gone => failed(GONE),
-        Trouble::Cannot(why) => failed(format!("It can't be read: {}.", why.trim_end_matches('.'))),
-        _ => failed(HANGS),
-    }
 }
 
 /// Controls whose app may not know what they show.
@@ -191,6 +184,11 @@ impl<'a> Watch<'a> {
         self.heard.0.extend(events.iter().filter_map(handled));
         // After all the others: a key can be what ended it.
         if events.iter().any(|e| e.what == What::Quit) { Err(failed(GONE)) } else { Ok(!events.is_empty()) }
+    }
+
+    /// This page is to bring a window for files.
+    pub(crate) fn awaits(&self, page: &Place) {
+        self.hands.awaits(&self.app, page);
     }
 
     /// Spends a permit. The one place in the engine where something is done to an app.
@@ -344,7 +342,7 @@ impl Lease<'_, '_> {
             match self.watch.spend(permit, &seen, end, NO_TIME) {
                 Err(Undone::Needs { permit: unused, .. }) if self.watch.now() < end => permit = unused,
                 Err(Undone::Needs { .. }) => {
-                    return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
+                    return Err(Undone::Over(failed(DISABLED)));
                 }
                 done => return done,
             }

@@ -8,6 +8,8 @@ mod form;
 mod lists;
 mod missing;
 mod named;
+// Only a little of it is used here.
+#[allow(dead_code)]
 mod seen;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};

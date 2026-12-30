@@ -25,7 +25,11 @@ struct People: View {
             TableColumn("Name") { Text("Person \($0.id)") }
             TableColumn("City") { Text("City \($0.id)") }
             TableColumn("Note") { p in
-                if p.id == 50 { SecureField("Pin", text: .constant("hunter2")) } else { Text("Note \(p.id)") }
+                switch p.id {
+                case 3: TextField("Nick", text: .constant("Ada"))
+                case 50: SecureField("Pin", text: .constant("hunter2"))
+                default: Text("Note \(p.id)")
+                }
             }
         }
     }

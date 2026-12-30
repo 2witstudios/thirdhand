@@ -66,6 +66,9 @@ impl Hands for Paced {
     fn person(&self) -> hands::Person {
         self.0.person()
     }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.awaits(app, page);
+    }
     fn give_back(&self) {
         self.0.give_back();
     }

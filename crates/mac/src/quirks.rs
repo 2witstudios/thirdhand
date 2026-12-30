@@ -92,6 +92,9 @@ pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 /// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
 /// a slow machine took more than 4 (`FINDINGS.md`). Until then its page counts as loading.
 pub(crate) const PAGES: Duration = Duration::from_secs(10);
+/// The window for files comes this long after its button was pressed at the latest: for a browser's first one macOS starts a
+/// service, on which the browser waits. 8.6 s in Chrome on a hosted Mac, and longer in Safari (run 52308531469).
+pub(crate) const FILES: Duration = Duration::from_secs(20);
 
 /// How late macOS counts what the person does with the mouse: about every half second (`FINDINGS.md`).
 pub(crate) const COUNTS_LATE: Duration = Duration::from_millis(600);
@@ -347,6 +350,13 @@ pub(crate) fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
         let library = dlopen(library.as_ptr(), LAZY);
         if library.is_null() { None } else { NonNull::new(dlsym(library, name.as_ptr())) }
     }
+}
+
+/// Whether a pop-up on a page is the browser's own list, by whether it says that it has a pop-up and whether it can be told to
+/// expand. WebKit tells nothing inside its own. Only those can be told to expand, whatever the page calls them, and every
+/// page's button says that it has one (run 52603834763). What can't be told from the browser's own counts as one.
+pub(crate) fn browsers_own(says: Option<bool>, expands: bool) -> bool {
+    expands || says != Some(true)
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ name: Mac
 # The prototype's, which the new hands replace. Hosted Macs are few and shared, so a push takes one only if the prototype changed.
 on:
   workflow_dispatch:
-  push: { paths: [Sources/**] }
+  push: { branches: ["**"], paths: [Sources/**] }
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:

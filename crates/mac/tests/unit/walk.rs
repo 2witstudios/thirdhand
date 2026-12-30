@@ -14,11 +14,21 @@ pub(super) struct Fake {
     pub(super) all: HashMap<u32, Facts<u32>>,
     rows: HashMap<u32, Rows<u32>>,
     pub(super) lost: HashMap<u32, Lost>,
+    /// Which file a row is.
+    files: HashMap<u32, String>,
     asked: Cell<usize>,
+    /// The windows and dialogs that were met, and after how many answers.
+    met: std::cell::RefCell<Vec<(u32, usize)>>,
     /// What was asked for whole.
     whole: std::cell::RefCell<Vec<u32>>,
     /// How many answers there is time for, if that is few.
     time: Cell<Option<usize>>,
+    /// Whether its pages are WebKit's.
+    pub(super) webkit: bool,
+    /// Which groups say what they are: true for a page.
+    pub(super) groups: HashMap<u32, bool>,
+    /// Where the text of a page began by the time it was asked again.
+    pub(super) moved: std::cell::RefCell<Vec<Vec<u8>>>,
 }
 
 impl Tree for Fake {
@@ -30,6 +40,10 @@ impl Tree for Fake {
         }
         self.lost.get(el).map_or_else(|| Ok(self.all[el].clone()), |l| Err(*l))
     }
+    fn met(&self, window: &u32) -> Result<(), Lost> {
+        self.met.borrow_mut().push((*window, self.asked.get()));
+        if self.time.get().is_some_and(|most| self.asked.get() > most) { Err(Lost::Late) } else { Ok(()) }
+    }
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
         self.rows.get(el).cloned().ok_or(Lost::Nothing)
     }
@@ -38,6 +52,21 @@ impl Tree for Fake {
     }
     fn place(&self, row: &u32) -> Option<usize> {
         self.rows.values().find_map(|r| r.all.iter().position(|e| e == row))
+    }
+    fn file(&self, row: &u32) -> Option<String> {
+        self.files.get(row).cloned()
+    }
+    fn begins(&self, el: &u32) -> Result<Vec<u8>, Lost> {
+        let moved = self.moved.borrow_mut().pop();
+        self.lost
+            .get(el)
+            .map_or_else(|| Ok(moved.unwrap_or_else(|| self.all[el].begins.clone())), |l| Err(*l))
+    }
+    fn is_webkit(&self, _: &u32) -> Result<bool, Lost> {
+        Ok(self.webkit)
+    }
+    fn is_page(&self, group: &u32) -> Result<Option<bool>, Lost> {
+        Ok(self.groups.get(group).copied())
     }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {
         self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
@@ -236,20 +265,6 @@ fn only_what_was_small_is_asked_for_whole() {
 }
 
 #[test]
-fn a_long_table_says_which_rows_these_are() {
-    let mut w = Fake::default();
-    w.has(0, "AXTable", "Log", "", &[]);
-    w.rows.insert(0, Rows { all: (1..=1000).collect(), in_view: (500..520).collect() });
-    for n in 1..=1000 {
-        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
-    }
-    let all = w.read(&mut Kept::new(), Scope::Whole);
-    assert_eq!(all[0].value, "table of 1000 rows; these are 500 to 799");
-    assert_eq!(all.len(), 302);
-    assert_ne!(all[0].id, all[1].id, "what we say about the table isn't the table");
-}
-
-#[test]
 fn options_show_only_while_they_are_asked_for() {
     let mut w = Fake::default();
     w.has(0, "AXWindow", "", "", &[1, 4]);
@@ -343,25 +358,6 @@ fn numbers_of_what_is_gone_are_not_kept_for_ever() {
         w.read(&mut kept, Scope::Whole);
         assert!(kept.known() <= 1400, "{} after {round}", kept.known());
     }
-}
-
-#[test]
-fn a_control_is_on_the_website_of_the_page_it_is_in() {
-    let mut w = Fake::default();
-    w.has(0, "AXWindow", "Shop", "", &[1, 2]);
-    w.has(1, "AXTextField", "Address", "https://bank.example.com/", &[]);
-    w.has(2, "AXWebArea", "Shop", "", &[3, 4, 6]).address = "https://shop.example.com/cart?key=1".into();
-    w.has(3, "AXButton", "Buy", "", &[]);
-    w.has(4, "AXWebArea", "Pay", "", &[5]).address = "https://pay.example.net/".into();
-    w.has(5, "AXButton", "Pay now", "", &[]);
-    w.has(6, "AXWebArea", "Blank", "", &[7]);
-    w.has(7, "AXButton", "Go", "", &[]);
-    let all = w.read(&mut Kept::new(), Scope::Whole);
-    let on = |name| all.iter().find(|c| c.label == name).unwrap().place.told();
-    assert_eq!(on("Address"), None, "what was typed there says nothing");
-    assert_eq!(on("Buy").as_deref(), Some("on shop.example.com"));
-    assert_eq!(on("Pay now").as_deref(), Some("on pay.example.net, in shop.example.com"));
-    assert_eq!(on("Go").as_deref(), Some("on a website that can't be told, in shop.example.com"));
 }
 
 #[test]

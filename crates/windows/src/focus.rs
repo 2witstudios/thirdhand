@@ -46,6 +46,12 @@ fn theirs_beside(window: isize) -> Option<isize> {
     (front::known().theirs == Some(app.into())).then_some(front)
 }
 
+/// Whether a dialog came without the front, and its window is still there, switched off. With the focus the dialog would get what
+/// they type.
+pub(crate) fn is_behind_its_own(dialog: isize) -> bool {
+    theirs_beside(dialog).is_some_and(|f| !desk::usable(f) && is_over(root(dialog), f))
+}
+
 /// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
 fn free(node: &Node) -> Result<Option<isize>, No> {
     let there = theirs_beside(node.host);

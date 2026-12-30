@@ -20,20 +20,22 @@ def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_eve
 
 class Person(threading.Thread):
     """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile, and when each letter went."""
-    def __init__(self, app=None): super().__init__(daemon=True); self.typed, self.on, self.front, self.app, self.saw, self.began = "", True, collections.Counter(), app, [], time.time(); self.start()
+    def __init__(self, app=None, letters="abcdefghijklmnopqrstuvwxy"): super().__init__(daemon=True); self.letters = letters; self.typed, self.on, self.front, self.app, self.saw, self.began = "", True, collections.Counter(), app, [], time.time(); self.start()
     def note(self, letter=""):
         """What is in front now, if that is new or a letter goes."""
         if self.app and ((now := whose(self.app)) != (self.saw[-1][2] if self.saw else None) or letter): self.saw.append((round((time.time() - self.began) * 1000), letter, now))
     def run(self):
         while self.on:
-            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter; self.note(letter)
+            letter = self.letters[len(self.typed) % len(self.letters)]; key = ord(letter.upper()); self.typed += letter; self.note(letter)
             u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
             for _ in range(10): self.front[title()] += 1; self.note(); time.sleep(.006)
     def stop(self): self.on = False; self.join(); time.sleep(.2); return self
 
 def find_field(app):
-    """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met."""
-    began, box = time.time(), t.RECT(); there = u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(box)); met = collections.Counter()
+    """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met. Something of the machine's own can
+    lie over their window as the app opens, once GitHub's console on Server 2025. So it is laid on top first, without the front."""
+    theirs = t.HWND(u.FindWindowW(None, "Theirs")); u.SetWindowPos(theirs, None, 0, 0, 0, 0, 0x13)
+    began, box = time.time(), t.RECT(); there = u.GetWindowRect(theirs, ctypes.byref(box)); met = collections.Counter()
     for y in range(box.top + 34, box.bottom - 8, 6):
         before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); met[under(box.left + 60, y), title()] += 1; u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
         if any(r["control"] == "Theirs" for r in app.rows()[before:]): return box.left + 60, y

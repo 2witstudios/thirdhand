@@ -171,7 +171,7 @@ impl Session {
             spares: false,
             waits: None,
             file_windows: Vec::new(),
-            asked: Asked::default(),
+            asked: Asked::new(files::COMES),
             worked: 0,
         }
     }
@@ -330,7 +330,7 @@ impl Session {
             cut,
             loading,
             pageless,
-            instead: None,
+            instead: drawn::instead(self.pid, &windows),
             controls,
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });

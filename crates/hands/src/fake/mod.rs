@@ -24,7 +24,7 @@ use world::Says;
 
 use crate::{
     Action, Answer, App, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment, Permit,
-    Person, Scope, Trouble, View, What,
+    Person, Place, Scope, Trouble, View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -131,6 +131,10 @@ impl Hands for Fake {
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.world().events(app.run, until)
+    }
+
+    fn awaits(&self, _: &App, page: &Place) {
+        self.world().awaited.push(page.clone());
     }
 
     fn person(&self) -> Person {
@@ -250,12 +254,19 @@ impl World {
             match &twist {
                 Some(Twist::Swap(label)) => drop(app.find(id).map(|w| w.control.label.clone_from(label))),
                 Some(Twist::Lead(address)) => app.lead(id, address),
+                Some(Twist::Choose(path)) => {
+                    app.choose(path);
+                    return Err(Trouble::Changed);
+                }
                 _ => {}
             }
         }
         self.sound(&permit)?;
         let nowhere = matches!(permit.action(), Action::Keys(chord, None) if chord.puts());
-        if nowhere || self.shy(&permit) && !self.noticed_front(run) {
+        let since = self.asked.first().map(|at| self.now.since(*at));
+        let button = permit.action().control().map(|c| c.id);
+        let blind = self.app(run).zip(button).is_some_and(|(app, id)| app.blind(id, since));
+        if nowhere || blind || self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
         if self.grabs(&permit) {
@@ -305,7 +316,7 @@ impl World {
         }
         let says = if manner == Manner::Quiet { Says::Changed } else { Says::Handled };
         match twist {
-            Some(Twist::Drop) => {}
+            Some(Twist::Drop | Twist::Choose(_)) => {}
             Some(Twist::Hang { happens }) => {
                 if happens {
                     self.later(lag, run, action, ticket, says);

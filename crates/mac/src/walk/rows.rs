@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use engine::hands::Scope;
 use engine::view::{Control, Role};
 
-use super::kept::Said;
+use super::kept::{Held, Said};
 use super::told::slow;
 use super::{Facts, Part, Rows, Spot, Tree, Walk};
 use crate::ax::Lost;
@@ -25,12 +25,23 @@ impl<T: Tree> Walk<'_, T> {
     /// What a row holds, which is kept too.
     pub(super) fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
-        (self.words, self.named) = (Vec::new(), false);
+        (self.words, self.silent, self.named) = (Vec::new(), Vec::new(), false);
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
         let mut words = std::mem::take(&mut self.words);
+        // Its picture may never say what it is called. Which file it is says whose row it is, if no other row is of that file.
+        let mut silent = words
+            .iter_mut()
+            .filter(|w| w.words.is_none() && !at.place.is_page() && self.silent.contains(&w.of))
+            .peekable();
+        if silent.peek().is_some()
+            && let Some(file) = self.tree.file(row)
+            && self.kept.only(row, &file)
+        {
+            silent.for_each(|w| w.words = Some((String::new(), file.clone())));
+        }
         if !self.named {
             // Nothing in it says whose row it is but what its buttons and fields are called, which may be the same in all.
             let place = self.tree.place(row).map(|n| (String::new(), n.to_string()));
@@ -57,6 +68,23 @@ impl<T: Tree> Walk<'_, T> {
         }
     }
 
+    /// What a row that was put off held in an earlier read, where that is told instead of reading it again.
+    fn as_before(&self, row: &T::El) -> Option<&Held> {
+        let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
+        was.filter(|_| self.scope == Scope::Visible)
+    }
+
+    /// Has each of the app's windows and dialogs say what sort it is, if rows that were put off are to be read.
+    pub(super) fn meet(&self) -> Result<(), Lost> {
+        let unread = |row: &T::El| self.as_before(row).is_none();
+        if !self.out.iter().any(|p| matches!(p, Part::Later(rows, _) if rows.iter().any(unread))) {
+            return Ok(());
+        }
+        let is = |c: &&Control| matches!(c.role, Role::Window | Role::Dialog) && !c.in_page();
+        let all = self.out.iter().filter_map(Part::told).filter(is);
+        all.filter_map(|c| self.kept.el(c.id)).try_for_each(|el| self.tree.met(&el))
+    }
+
     /// Reads what was put off, as far as the time goes. Says too whether that was too short.
     pub(super) fn fill(&mut self) -> Result<(Vec<Control>, bool), Lost> {
         let (mut out, mut late) = (Vec::new(), false);
@@ -70,8 +98,7 @@ impl<T: Tree> Walk<'_, T> {
             };
             let (mut old, mut missing) = (0, 0);
             for row in &rows {
-                let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
-                if let Some(was) = was.filter(|_| self.scope == Scope::Visible) {
+                if let Some(was) = self.as_before(row) {
                     out.extend_from_slice(&was.controls);
                     continue;
                 }

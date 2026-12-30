@@ -25,6 +25,8 @@ pub enum Twist {
     Swap(String),
     /// The page it is on turns into the one with this address just before it is used.
     Lead(String),
+    /// The person chooses this file in the window for files just before, and the platform sees it.
+    Choose(String),
     /// The control shows it this once, and doesn't tell its app.
     Echo,
 }

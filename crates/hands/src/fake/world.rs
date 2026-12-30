@@ -7,7 +7,7 @@ use super::app::{Does, FakeApp, Known};
 use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, Chord, Clipboard, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Chord, Clipboard, Event, FrontRecord, Id, Moment, Place, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -97,6 +97,8 @@ pub struct World {
     pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
+    /// The pages that are to bring a window for files.
+    pub awaited: Vec<Place>,
     /// When a menu was read. Some have to be opened for it.
     pub menus: Vec<Moment>,
     /// What was done, by whose leave.

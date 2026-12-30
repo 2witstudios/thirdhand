@@ -19,6 +19,10 @@ TESTS = {
     "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
     "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
+    "clipped": ("question::plan::tests::no_name_is_wider", "question/plan.rs", "DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0)", "DT_WORDBREAK"),
+    "higher-than-the-screen": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && height <= screen.bottom - screen.top", ""),
+    "wider-than-the-screen": ("question::plan::tests::a_screen_that_is_too_narrow", "question/plan.rs", "width <= screen.right - screen.left && ", ""),
+    "not-measured": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && heading.len() + words.len() < 20_000", ""),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
 }
 

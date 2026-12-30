@@ -2,6 +2,7 @@ name: Windows
 # The prototype's. Only when it or its tests have changed: hosted machines are shared.
 on:
   push:
+    branches: ["**"]
     paths: ["windows/**", "bench/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions: { contents: read }

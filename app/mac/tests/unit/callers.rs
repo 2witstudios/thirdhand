@@ -1,11 +1,10 @@
 use super::*;
 
-/// On the list for the first release: the number of the first PurePoint with #803 and an environment of the daemon's
-/// own. Whoever fills it in finds this.
+/// Also red if the version was lost, as in a merge: then nobody would be vouched for.
 #[test]
-fn no_version_of_purepoint_is_trusted_yet_and_one_will_be_a_whole_number() {
+fn a_version_of_purepoint_is_trusted_and_is_a_whole_number() {
     let whole = |v: &str| v.split('.').count() == 3 && v.split('.').all(|n| n.parse::<u32>().is_ok());
-    assert!(SINCE.is_none_or(whole));
+    assert!(SINCE.is_some_and(whole));
     assert!(whole("0.22.0") && !whole("0.22") && !whole("0.22.0-beta"));
 }
 

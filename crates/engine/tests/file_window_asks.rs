@@ -55,7 +55,7 @@ fn desk(row: &str, page: Option<Place>) -> Desk {
         ],
     );
     app.app.kind = Kind::Browser;
-    app.opens = Some(Opens { by: (FIELD, OPEN), disk: Vec::new(), page });
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk: Vec::new(), page, ..Opens::default() });
     (app.focus, app.default) = (Some(Id(1000 + FIELD)), Some(Id(1000 + OPEN)));
     let mut desk = Desk::new(vec![app]);
     desk.caller.kept.push(allows("sites", None, Where::AnySite));

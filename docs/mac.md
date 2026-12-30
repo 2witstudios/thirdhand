@@ -272,6 +272,9 @@ Read from the layouts by a program that presses nothing. That an app goes by the
     tab nor which page it shows isn't known any more. Safari's page doesn't answer while it is busy, and it is asked first, so its tab has no
     time left to. Busy for 1.5 of every 4 s it was told in 7 of 30 looks on macOS 15 and 3 of 30 on 26 (run 52470313425), and in 29 of 30 on
     each without that question. Chrome answers all the while: 29 of 30.
+  - **After such a silence** the 3 seconds count from the first read that says again which page is there. Until that read nobody knows, so a
+    window isn't waited for before it. It was once, and then the read began the 3 seconds anew: a page that Safari was silent about for 1.5 s
+    while it was new was still not told 8 s after it had come (macOS 26, run 52635853106).
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
     still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
     a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
@@ -299,6 +302,40 @@ them. A page can draw such a box without calling it one, and then nobody can tel
 - **Not said:** that a field's value couldn't be read. The contract has no way to say it, and it looks empty.
 - **Known limit:** something in a row, without a name of its own, can go by its help text or placeholder if its app couldn't
   tell which text is its label. Outside rows it has no name then.
+
+## Whose a frame is that its page hides
+
+A page can say that its frame is nothing (`<iframe role=none>`, `role=presentation`). Both browsers then give what is in it as a group
+without a name instead of as a page, so it looked like the page's own: a website with a Never was read and clicked in such a frame. Before
+the mend that was so in both browsers on macOS 15 and 26, and with it in none of about 70 ways to hide a frame (run 52543850011,
+`crates/mac/tests/mac/cases.rs`).
+
+- **Chrome says whose it is.** The group has the address of the frame's page (`AXURL`). A picture with links in it is a group with an
+  address too, one that the page chose. What tells them apart is that everything inside a page lists `AXFocusableAncestor` among its
+  attributes, and the page itself doesn't. That is from Chromium's source, and held on both systems. A Chrome that lists it no more would
+  make each of those pictures a website of its own, which the row `no-frames` shows. All with an address is asked, whatever it is called,
+  but for links and pictures.
+- **Safari doesn't say.** Each part of a page tells where its page's text begins (`AXStartTextMarker`). If that is another place than the
+  page itself tells, or none, the part is another page's, and its website can't be told, also if it is the same as the page's around it. A
+  page can change between the two answers, so both are asked anew, three times at most.
+- **A PDF inside a page can't be told in Safari**, also if it is the page's own (run 52561581917). Neither its text nor anything else in it tells a place where it begins, and nothing in it has an address. In an ordinary frame the page around the PDF does have the address of the PDF, but thirdhand doesn't go by that yet. All of it is one page that can't be told, however many parts Safari gives it: with a page for each part, the engine took the outer ones for empty and left the PDF out for everybody, at Full too (run 52578100395). By itself in a tab, a PDF's text is outside of any page. It was there after 10.6 to 11.5 seconds on macOS 15 (same run). On macOS 26 it was there after 10.8 seconds, and the second one at the first read (same run), and after 0.5 seconds in run 52588107808, where the rows before had opened other PDFs in the same Safari. Perhaps only the first one is slow; that isn't measured. The engine takes a browser's window without a page for a website that can't be told, so the rules for websites hold there. Before the mend a PDF was told as the page's own, whoever's it was, unless it stood in such a frame. Chrome shows a PDF in a page of its own that can't be told either. It still said that it was loading after about 12 seconds, though the PDF's words were there by then, and it did so before the mend too.
+- **Safari can leave a PDF in a page out altogether.** With PDFs opened one after the other in the same Safari, 89 of 100 were missing with
+  the mend and 90 of 100 without it (macOS 15 and 26, 50 each, five ways to put one into a page, run 52609331804). Most that were told were among
+  the first five. A read with macOS's own calls didn't find them either, nor did a look 15 seconds later: Safari lists something in the PDF's place,
+  and macOS says of it that it is gone (`kAXErrorInvalidUIElement`). The agent hears the rest of the page and not that something is missing.
+  With a Never for another website, space and x were refused in all 179. Why Safari does it isn't known, and whether loading the page
+  again helps isn't measured, nor what a key does if the person put the cursor into such a PDF.
+  Whether thirdhand's own reading sets it off isn't measured either: that half of the trial could never read the page. The rows call one that Safari tells and
+  the hands don't a fault, and else say that it isn't shown.
+- **Keys go by what the browser names.** While the cursor was in a frame of a website with a Never, both browsers always named the
+  button or field in the frame itself (`AXFocusedUIElement`), however the frame was hidden, so each key was refused: 192 of 192 on
+  macOS 15 and on 26 (run 52610571303, `crates/mac/tests/mac/keyed.rs`). A browser that named the page around the frame, the frame's box or
+  nothing would have its keys judged by the page around it alone. None did; the row is red if one does.
+- **What it costs** can't be seen among the rest: half of the reads of the rows took up to 17 ms with it, and up to 19 ms without.
+- **Not noticed:** Chrome answers for a whole window at once, and what it couldn't tell there is left out without a word. A frame whose
+  address was left out like that would be the page's own. By Chromium's source that answer is only ever left out where there is no address,
+  so this hasn't been seen.
+- **A row or cell without a name goes by the words in it**, but not by those of a frame: they are another website's.
 
 ## An error means that nothing was done
 
@@ -372,8 +409,18 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
   limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
   doesn't say what its list shows.
-- A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
+- A browser's own list on a page (`<select>`) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
+- **Which list is the browser's own:** Chrome has the chosen option inside it, or all of them if the page calls it a link.
+  Safari tells nothing inside, so each was taken for a page's button and pressed: it stood open over the person's work, 4 s after
+  the click and longer (macOS 15 and 26, run 52603834763). But `AXExpanded` can be set on each of Safari's own pop-up lists, also on
+  an empty one and one that the page calls a button or a link, and on none of the page's own buttons there. Those all say
+  `AXHasPopup`. A pop-up with the first sign or without the second counts as the browser's own.
+  A combobox that a page makes says `AXHasPopup` too, and in Safari its `AXExpanded` can be set as well (macOS 15 and 26, run
+  52618655545). It has another role, `AXComboBox`, so it isn't judged by these signs and is still used.
+- **Keys open it too,** from behind and in front (macOS 15 and 26, run 52607122966): with the cursor on it, space, up and down do in Chrome and
+  Safari, whatever else is held, and f4 in Chrome. They are refused there. Return, left, right, home, end and page down don't open it. A letter
+  chooses at once and the list stays shut. Behind another app Safari doesn't say where the cursor is, so no key goes there at all.
 
 ## Some controls on a page take only a real click
 
@@ -440,6 +487,8 @@ used again for another row isn't pressed".
   every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
   it is `Changed`: nothing is done, and the old number is gone for everybody.
+  A row that says which file it stands for is known by that file where a part of it says nothing, as the pictures in a window
+  for files do in list view (run 52324366217). Not on a page.
 - **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
   is of no use. The agent has to name it, or look again.
 - Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
@@ -499,6 +548,62 @@ happens; why it did isn't known.
 
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
+
+A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu what they say. A
+text that is set in the name while it is being written, as an agent's step sets one, renames the file as soon as the person presses Return: seen in
+Safari's and Chrome's windows for opening on macOS 15 and 26 (run 52485152516). Keys sent to the app as ours are renamed nothing there. An agent that
+does all of it by itself wasn't tried. So only what is known is used in the system's windows for opening and saving
+(`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
+
+- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
+  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
+- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
+
+Before a field there takes a text or the cursor, and before a click or the like outside a page, it is looked at what has the cursor: if that is a
+file's name, nothing is done, as the name could be taken half written: a person's click on another file takes it so (run 52584617311). When another
+app comes in front, macOS ends the writing by itself, and the file has the half name before anything is clicked (Safari and Chrome on 15 and 26, the
+same run). So a click from behind couldn't be tried, and that "Cancel" took a name from behind in run 52535580441 may have been this. A click still
+goes where nothing is known to have the cursor: otherwise an agent couldn't close such a window.
+
+A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited
+for. So is anything right on a window that says nothing at all, not even its role, as it could be a window too: nothing is written or clicked in that
+app until it answers. Not seen so far.
+
+Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
+isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
+of a file. A key goes to a page or a field beside it only if no such window hangs on that one's window. Such a window is looked for on sheets over
+sheets too (a browser saves a page as a PDF from over the one that prints), and around the cursor even if the app tells of none. It counts as one on
+every window that it hangs on, so also on the one below the sheet that it is over. On macOS 15 a program of the
+system's answers for a part of these windows too, and on 26 the browser alone. thirdhand doesn't find that program, by which an agent would have to
+name it. It is on the list of what is off limits all the same, and no run has shown that line doing anything (52485152516).
+
+While a window for files is open in one window, a page in another takes keys as before. A double click on a file is refused: it would open it,
+and the question could not say which file it is.
+
+## Which files a window for files would open
+
+`files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
+file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
+are looked at again right before a press or a key. What is used in it and
+where a key goes stands above.
+
+In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
+through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks
+for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
+selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
+
+Which browser window it hangs on is asked in two ways, `AXParent` and `AXWindow` of the sheet. Both named the window with the page
+that was pressed, in Safari and Chrome on 15 and 26, also with the person in another window (run 52403349427). Its own button names
+no window. What the person did in that one in the last 20 s, by `theirs.rs`, makes the page unknown (`files/whose.rs`):
+
+- A click or a key counts for the window that had the keyboard then, and for each that got it later until the one for files was seen.
+- If both don't name the same window, or it isn't the pressed page's, the page isn't known.
+- If one of them can't say, or the app was listened to for less than 20 s, the whole browser counts.
+- A window for files gets the keyboard also when we bring it behind another app (run 52424634220). Only if its app was in front then, it can
+  be what the person did, whichever window they clicked in by what the app said so far.
+- Not noticed: they click in the window with the page, the app is late to say so, and they are in another app before the window for
+  files comes. The other way round, one of ours counts as theirs while they type in another window of the browser with it in
+  front: then nobody knows which page it is for, and the upload is refused.
 
 ## What is on the clipboard
 

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::hands::{Moment, Scope, Trouble};
+use engine::record::Window;
 use engine::view::{Control, File, Id, Role, View};
 use objc2_foundation::{NSString, NSURL};
 
@@ -15,10 +16,11 @@ use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, fact
 use crate::ax::{El, Lost, Names, Value};
 use crate::drawn::Drawn;
 use crate::ears::Ears;
+use crate::files::Files;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, quirks, theirs};
+use crate::{apps, clock, front, keys, panels, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -32,11 +34,12 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
+    pub(crate) files: Files,
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
     pub(crate) drawn: Drawn,
-    kept: Kept<El>,
+    pub(crate) kept: Kept<El>,
     /// When a step last wrote something.
     wrote: Moment,
     /// When its process began.
@@ -55,12 +58,14 @@ const LOCKED: &str = "the Mac is locked, and nothing can be read or done until i
 
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
+        let ears = Ears::new(pid);
         Session {
             pid,
             app: El::app(pid),
-            ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
+            files: Files::new(pid, ears.key()),
+            ears,
             aimed: None,
             wake: Wake::default(),
             drawn: Drawn::default(),
@@ -128,6 +133,10 @@ impl Session {
         }
         clock::trace_read(|| format!("{} windows known", real.len()));
         let before = self.drawn.before(&real, until)?;
+        // An app that has the front for us is asked nothing that can be done without.
+        let front = front::now();
+        let has_it = front.app.is_some_and(|run| i32::try_from(run) == Ok(self.pid));
+        let lent = has_it && (front.app != front.theirs || front.window != Window::Theirs);
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -136,13 +145,25 @@ impl Session {
             ahead: RefCell::new(ahead),
             early: RefCell::new(early),
             texts: RefCell::default(),
+            met: (!lent).then(RefCell::default),
         };
-        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let (mut controls, cut, loading) =
+            walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let met = asking.met.map(RefCell::into_inner).unwrap_or_default();
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
+        let more = panels::withheld(&mut controls, |c| {
+            let el = self.kept.el(c.id);
+            let earlier = el.as_ref().and_then(|el| met.get(el));
+            panels::or_earlier(panels::about(el, until), earlier)
+        });
+        let more = more.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
+        view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
+        // Its reason is the first that is found, and says more.
+        view.withheld.extend(panels::but_rows(more, &view.controls));
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
@@ -167,8 +188,8 @@ impl Session {
     fn look(&mut self, el: &El, used: bool, until: Moment) -> Result<Option<Control>, No> {
         self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
-        let (ahead, early, texts) = Default::default();
-        let asking = Asking { questions, rows, sorts, until, ahead, early, texts };
+        let (ahead, early, texts, met) = Default::default();
+        let asking = Asking { questions, rows, sorts, until, ahead, early, texts, met };
         let now = if used {
             walk::there(&asking, &mut self.kept, el, || match &self.app.ask(&self.top, until)?[..] {
                 [in_use, windows, _] => Ok(roots(in_use, windows)),
@@ -193,7 +214,10 @@ impl Session {
             clock::trace("a control isn't used: its row is another by now");
             return Err(No::Changed);
         }
-        let now = now.ok_or(No::Gone)?;
+        let mut now = now.ok_or(No::Gone)?;
+        if c.role == Role::Row {
+            crate::files::as_row(&mut now, &el, until);
+        }
         if now.disabled {
             return Err(No::Disabled);
         }
@@ -205,15 +229,29 @@ impl Session {
     }
 
     /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
-    /// just its chosen option inside, and a menu only while it is open.
+    /// just its chosen option inside, and a menu only while it is open. If the page calls it a link, it has all of them.
     pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {
+        let role = el.get("AXRole", until)?.text();
+        if role == "AXPopUpButton" {
+            let says = match el.get("AXHasPopup", until) {
+                Err(Lost::Nothing) => None,
+                says => says?.flag(),
+            };
+            if quirks::browsers_own(says, el.takes("AXExpanded", until)?) {
+                return Ok(true);
+            }
+        }
+        let pops = matches!(role.as_str(), "AXPopUpButton" | "AXMenuButton" | "AXComboBox");
         let inside = match el.get("AXChildren", until) {
             Err(Lost::Nothing) => return Ok(false),
             inside => inside?.elements(),
         };
-        for c in inside {
-            if matches!(c.get("AXRole", until)?.text().as_str(), "AXMenu" | "AXMenuItem") {
-                return Ok(true);
+        for c in inside.into_iter().take(20) {
+            match c.get("AXRole", until)?.text().as_str() {
+                // A menu that a page draws has these in it, and what is around it has the menu.
+                "AXMenuItem" if pops || !role.starts_with("AXMenu") => return Ok(true),
+                "AXMenu" if pops => return Ok(true),
+                _ => {}
             }
         }
         Ok(false)
@@ -234,6 +272,15 @@ impl Session {
     /// Whose options are told from now on, and what these were while it was open.
     pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
         (self.kept.unfolded, self.kept.held) = (of, held);
+    }
+
+    pub(crate) fn is_finder(&self) -> bool {
+        self.key == "com.apple.finder"
+    }
+
+    /// What has the cursor in this app, if anything. One that can't say isn't one where nothing has it.
+    pub(crate) fn cursor(&self, until: Moment) -> Result<Option<El>, No> {
+        keys::known(self.app.get("AXFocusedUIElement", until).map(|v| v.element()))
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

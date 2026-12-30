@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
 use engine::hands::Moment;
-use engine::view::{Asked, COMES, FileWindow, Id, Role};
+use engine::view::{Asked, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
 use windows::core::HSTRING;
@@ -14,6 +15,9 @@ use windows::core::HSTRING;
 use crate::desk::{ask, class, id_in_parent, parent};
 use crate::read::Node;
 use crate::{classic, clock, ears, used};
+
+/// Such a window comes this long after its button was pressed at the latest, with some to spare.
+pub(crate) const COMES: Duration = Duration::from_secs(10);
 
 /// The field for the name in a window that opens files. One that saves them has another.
 pub(crate) const NAME: usize = 1148;
@@ -40,20 +44,20 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let opens = |(at, field, node): (isize, Id, &Node)| {
         let (_, open, _) = of(Role::Button, IDOK.0 as usize).find(|(other, ..)| *other == at)?;
         let files = classic::field(node).and_then(|(edit, _)| named(&text(edit, until)?));
-        Some((at, FileWindow { field: Some(field), open, files, page: None }))
+        Some((at, FileWindow::found(Some(field), open, files)))
     };
     let mut all: Vec<_> = of(Role::Combo, NAME).filter_map(opens).collect();
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
     let theirs = used::may_be_since(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
-    asked.seen(&seen, there, theirs, clock::now());
+    asked.seen(&seen, there, |_| theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
 }
 
 /// What the field itself holds: the box around it can say something older.
-fn text(edit: isize, until: Moment) -> Option<String> {
+pub(crate) fn text(edit: isize, until: Moment) -> Option<String> {
     let most = ask(edit, WM_GETTEXTLENGTH, 0, 0, until).filter(|n| *n < 32_768)? + 1;
     let mut held = vec![0u16; most];
     let got = ask(edit, WM_GETTEXT, most, held.as_mut_ptr() as isize, until).filter(|n| *n < most)?;

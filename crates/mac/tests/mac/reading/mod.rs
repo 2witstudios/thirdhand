@@ -65,15 +65,17 @@ pub(crate) fn list(form: &Form) {
     assert_eq!(rows.len(), 60, "{first:#?}");
     for (n, row) in (1..).zip(&rows) {
         // The words of the row with the secret stand by themselves or make its name; the secret does neither.
-        let want = if n == 50 {
-            "Person 50 · City 50".into()
-        } else {
-            format!("Person {n} · City {n} · Note {n}")
+        let want = match n {
+            3 => "Person 3 · City 3 · Ada".into(),
+            50 => "Person 50 · City 50".into(),
+            _ => format!("Person {n} · City {n} · Note {n}"),
         };
         assert_eq!(row.label, want);
     }
-    let secret: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
-    assert!(matches!(&secret[..], [c] if c.secure), "{secret:?}");
+    let fields: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
+    // Only in a window for files is a field in a list the name of an entry, and told as a row.
+    let [nick, secret] = fields[..] else { panic!("{fields:?}") };
+    assert!(!nick.secure && nick.value == "Ada" && secret.secure, "{fields:?}");
     assert!(!format!("{first:?}").contains("hunter2") && !first.cut);
     // SwiftUI makes a field out of view anew for each read, so it can't keep its number. All else does.
     let lasting = |view: &View| {
@@ -143,6 +145,54 @@ pub(crate) fn hangs_in_list(form: &Form) {
         }
     }
     assert!(cut, "it never hung while the rows were read");
+}
+
+/// The same while it has the front for us. Its windows aren't asked first what they are then, so all of the read can be lost. That has to
+/// be said: a view with nothing in it would mean that the app shows nothing.
+pub(crate) fn hangs_in_front(form: &Form) {
+    let app = listed(form);
+    assert!(quirks::bring_without_windows(form.run.into()));
+    form::wait("the form in front", || shows(form.run).then_some(()));
+    stays(form.run);
+    let whole = timed("read from behind", || drop(Mac::default().read(&app, Scope::Whole, soon()).unwrap()));
+    let limit = whole * 2 + Duration::from_millis(400);
+    let mut lost = 0;
+    for n in 1..=10 {
+        front::prepare(app.run);
+        assert!(front::lend(app.run, TICKET, soon()));
+        let ours = front::now();
+        assert_eq!((ours.app, ours.theirs), (Some(app.run), Some(form.run.into())));
+        let (mac, after) = (Mac::default(), whole * n / 10);
+        let from = clock::now();
+        let (stop, until) = (from + after, from + limit);
+        let read = std::thread::scope(|s| {
+            let read = s.spawn(|| mac.read(&app, Scope::Whole, until));
+            form::wait("the time to stop it", || (clock::now() >= stop).then_some(()));
+            signal("-STOP", form.theirs);
+            read.join().unwrap()
+        });
+        let still = shows(form.theirs);
+        signal("-CONT", form.theirs);
+        give_back(form.run);
+        assert!(still, "it lost the front meanwhile");
+        match read {
+            Err(Trouble::Hung) => {
+                lost += 1;
+                println!("       stopped after {after:?}: it is said that it hangs");
+            }
+            Ok(view) => {
+                let rows = view.controls.iter().filter(|c| c.role == Role::Row).count();
+                println!("       stopped after {after:?}: {rows} rows, cut: {}", view.cut);
+                assert!(
+                    rows == 60 || view.texts().any(|t| t.contains("too slow")),
+                    "rows are missing, and nothing says so"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());
+    }
+    assert!(lost > 0, "it never hung before all was read");
 }
 
 /// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.

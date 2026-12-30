@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::find;
+use crate::front::THERE;
 use crate::guard::Verdict;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
@@ -32,7 +33,11 @@ impl<'a> Run<'a> {
             Verb::Open => self.do_and_see(&|run| Ok(Action::Open(run.usable(target)?))),
             Verb::Type(text) => self.fill(target, text),
             Verb::Choose(option) => {
-                let of = self.usable(target)?;
+                let of = self.find(target)?;
+                if self.gives(&of, option) {
+                    return self.give(&of, option);
+                }
+                let of = self.able(of)?;
                 self.pick(&of, option)
             }
             Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
@@ -46,7 +51,22 @@ impl<'a> Run<'a> {
     /// what it looks for shows in a browser's buttons.
     fn usable(&mut self, target: &str) -> Result<Control, Receipt> {
         let c = self.find(target)?;
-        if self.told.get(c.id).is_some_and(|c| c.disabled) { Err(failed(DISABLED)) } else { Ok(c) }
+        self.able(c)
+    }
+
+    pub(crate) fn able(&self, c: Control) -> Result<Control, Receipt> {
+        // Where the person is, the front can't be lent to a button that has to see its file there. That is said only to
+        // whom the guard would let press it, or ask.
+        let app = &self.watch.app;
+        let asleep = self.opens(c.id).filter(|w| w.asleep);
+        let theirs = self.watch.person().front.theirs == Some(app.run);
+        if asleep.is_some_and(|w| theirs && self.hears(w, &c)) {
+            return Err(failed(THERE));
+        }
+        // The guard says why, and to whom.
+        let why = self.seen.withheld.iter().any(|(id, _)| *id == c.id);
+        let disabled = !why && self.told.get(c.id).is_some_and(|c| c.disabled);
+        if disabled { Err(failed(DISABLED)) } else { Ok(c) }
     }
 
     fn click(&mut self, target: &str) -> Result<Receipt, Receipt> {

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
 
+use engine::by_words;
 use engine::hands::Scope;
 use engine::place::Place;
 use engine::view::{Control, Id, Role};
@@ -12,10 +13,12 @@ use engine::view::{Control, Id, Role};
 use crate::ax::Lost;
 
 mod again;
+mod frames;
 mod kept;
 mod rows;
 mod told;
 pub(crate) use again::{again, there};
+use frames::Whose;
 pub(crate) use kept::Kept;
 use kept::Said;
 pub(crate) use kept::Wrote;
@@ -27,8 +30,6 @@ const DEEPEST: usize = 60;
 /// A window with no more things than this is asked about in one question, which keeps its app busy for up to
 /// 0.1 s: 3541 things took 0.14 and 0.22 s (`docs/mac.md`).
 const SMALL: usize = 1500;
-/// More words inside than this don't make a name.
-const WORDS: usize = 8;
 
 /// What something in a window says of itself, in the platform's words.
 #[derive(Clone, Debug, Default)]
@@ -40,6 +41,8 @@ pub(crate) struct Facts<E> {
     pub(crate) value: String,
     /// Where a page is from or a link leads, as the browser itself keeps it. Whatever else has one, it is of no use.
     pub(crate) address: String,
+    /// Where the text of the page it is in begins, if it says so.
+    pub(crate) begins: Vec<u8>,
     pub(crate) disabled: bool,
     pub(crate) selected: bool,
     /// It couldn't say what sort it is, so it may hold a secret.
@@ -55,6 +58,8 @@ pub(crate) struct Facts<E> {
 pub(crate) struct Unread {
     pub(crate) name: bool,
     pub(crate) value: bool,
+    /// It failed to say what describes it, and said all else, or that it has none.
+    pub(crate) fails: bool,
     pub(crate) address: bool,
     /// What is in it.
     pub(crate) inside: bool,
@@ -76,6 +81,16 @@ pub(crate) trait Tree {
     fn ahead(&self, el: &Self::El, window: bool);
     /// Which row of its table this is.
     fn place(&self, row: &Self::El) -> Option<usize>;
+    /// Which file of this computer's a row stands for.
+    fn file(&self, row: &Self::El) -> Option<String>;
+    /// Where the text of the page this is in begins, asked anew. Nothing if it doesn't say.
+    fn begins(&self, el: &Self::El) -> Result<Vec<u8>, Lost>;
+    /// Whether this page is one of WebKit's.
+    fn is_webkit(&self, page: &Self::El) -> Result<bool, Lost>;
+    /// Whether this is a page, though it says that it is a group. None if it can't be told.
+    fn is_page(&self, group: &Self::El) -> Result<Option<bool>, Lost>;
+    /// Asks what sort of window this is and keeps the answer: the rows out of view come next, and can take all the time.
+    fn met(&self, window: &Self::El) -> Result<(), Lost>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
@@ -100,7 +115,9 @@ pub(crate) fn read<T: Tree>(
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
+        silent: Vec::new(),
         named: false,
+        pages: Vec::new(),
     };
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
@@ -114,7 +131,7 @@ pub(crate) fn read<T: Tree>(
             walk.kept.small.insert(w.clone());
         }
     }
-    let (out, late) = walk.fill()?;
+    let (out, late) = walk.meet().and_then(|()| walk.fill())?;
     let cut = late || walk.cut;
     let (loading, rows) = (walk.loading, walk.rows);
     kept.tidy(&out, &rows);
@@ -163,6 +180,8 @@ struct Spot {
     place: Place,
     /// The address of the page it is in.
     page: Rc<str>,
+    /// Which of the walk's pages that is.
+    within: Option<usize>,
     parent: String,
     of: Option<Id>,
     /// In a page's list to choose from, which Chrome tells from others by leaving out its sort, or a group in it.
@@ -187,8 +206,12 @@ struct Walk<'a, T: Tree> {
     rows: HashSet<T::El>,
     /// What the row that is being read says so far.
     words: Vec<Said>,
+    /// The pictures in that row that failed to say what they are called.
+    silent: Vec<Id>,
     /// Whether that has more in it than what buttons and fields say.
     named: bool,
+    /// Every page met so far, and every frame.
+    pages: Vec<frames::Page<T::El>>,
 }
 
 impl<T: Tree> Walk<'_, T> {
@@ -215,7 +238,7 @@ impl<T: Tree> Walk<'_, T> {
         }
         let table = if is_table(&f) { self.rows(el, &mut f, at)? } else { None };
         self.loading |= f.loading && f.role == "AXWebArea";
-        let (c, mut inside) = self.enter(el, &f, at);
+        let (c, mut inside) = self.enter(el, &f, at)?;
         inside.row = at.row || table.is_some();
         let unfolded = at.of.is_some() && at.of == self.kept.unfolded;
         // A page's own menus are there only while they show.
@@ -228,6 +251,9 @@ impl<T: Tree> Walk<'_, T> {
         }
         let unread = f.unread.name || f.unread.value;
         self.says(&c, at, unread);
+        if unread && f.unread.fails && c.role == Role::Image {
+            self.silent.push(c.id);
+        }
         if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
@@ -273,15 +299,12 @@ impl<T: Tree> Walk<'_, T> {
     }
 
     /// What it is to an agent, and where what is in it is.
-    fn enter(&mut self, el: &T::El, f: &Facts<T::El>, at: &Spot) -> (Control, Spot) {
-        // A frame is a page in a page.
-        let (place, page) = match f.role.as_str() {
-            "AXWebArea" => (Place::page(&f.address, Some(&at.place)), Rc::from(&*f.address)),
-            _ => (at.place.clone(), Rc::clone(&at.page)),
-        };
+    fn enter(&mut self, el: &T::El, f: &Facts<T::El>, at: &Spot) -> Result<(Control, Spot), Lost> {
+        let Whose { place, page, within, begins } = self.whose(el, f, at)?;
         // Chrome calls them plain text (run 52098042108).
         let option = place.is_page() && f.role == "AXStaticText" && at.options;
-        let mut c = control(f, if option { "AXOption" } else { &f.role }, &place, at);
+        let role = if option { "AXOption" } else { &f.role };
+        let mut c = control(f, if begins { "AXWebArea" } else { role }, &place, at);
         c.id = self.kept.id(el, false);
         let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
         let inside = Spot {
@@ -297,6 +320,7 @@ impl<T: Tree> Walk<'_, T> {
             },
             place,
             page,
+            within,
             parent: f.role.clone(),
             options: f.role == "AXList" && f.subrole.is_empty() && !f.unclear
                 || f.role == "AXGroup" && at.options,
@@ -304,7 +328,7 @@ impl<T: Tree> Walk<'_, T> {
             button: at.button.or_else(|| (c.role == Role::Button).then_some(c.id)),
             row: at.row || is_table(f),
         };
-        (c, inside)
+        Ok((c, inside))
     }
 
     /// A row has no name of its own: the words inside it are one. Said once is enough, if they are few.
@@ -312,32 +336,20 @@ impl<T: Tree> Walk<'_, T> {
         // What a dialog in it says is no name for it.
         let dialog = |p: &Part<T::El>| p.told().is_some_and(|c| c.role == Role::Dialog);
         let end = self.out[at..].iter().position(dialog).map_or(self.out.len(), |n| at + n);
-        if end == at {
-            return;
-        }
-        let words: Vec<&str> = self.out[at + 1..end]
-            .iter()
-            .filter_map(Part::told)
-            .filter(|c| !c.secure)
-            .map(Control::words)
-            .filter(|w| !w.is_empty())
-            .collect();
-        let few = words.len() <= WORDS;
-        let name = words[..words.len().min(WORDS)].join(" · ");
-        if name.is_empty() {
-            return;
-        }
+        let Some(row) = self.out[at].told().filter(|_| end > at).cloned() else { return };
+        let inside = self.out[at + 1..end].iter().filter_map(Part::told);
+        let Some((name, all)) = by_words(&row, inside) else { return };
         if let Part::Told(c) = &mut self.out[at] {
             c.label = name;
         }
-        if few {
+        if all {
             let mut n = 0;
             self.out.retain(|c| {
                 n += 1;
-                // One that couldn't be read is no part of the name.
-                n <= at + 1
-                    || n > end
-                    || c.told().is_none_or(|c| c.role != Role::Text || c.words().is_empty())
+                // One that couldn't be read is no part of the name, and neither is what a frame says.
+                let counts =
+                    |c: &Control| c.role == Role::Text && c.place == row.place && !c.words().is_empty();
+                n <= at + 1 || n > end || !c.told().is_some_and(counts)
             });
         }
     }

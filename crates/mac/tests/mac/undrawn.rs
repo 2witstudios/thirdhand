@@ -10,6 +10,8 @@ mod covered;
 mod form;
 mod hardware;
 mod kept;
+// Only a little of it is used here.
+#[allow(dead_code)]
 mod raw;
 mod shop;
 
