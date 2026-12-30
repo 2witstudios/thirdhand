@@ -25,10 +25,9 @@ pub const LONGEST_FILE: usize = 400;
 /// waits for still hands. And 4 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
-/// which list. And 29 for a permit that says whose it is. 16 for a control
-/// that isn't used in front once another of its name has come. And 10 for an
-/// answer that doesn't show a window that is gone as it is now. And 77 for an
-/// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
+/// which list. And 29 for a permit that says whose it is. 16 for a control that isn't used in front once another of its
+/// name has come. And 10 for an answer that doesn't show a window that is gone as it is now. And 77 for an app that says
+/// only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
@@ -45,9 +44,8 @@ pub const LONGEST_FILE: usize = 400;
 /// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
 /// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
 /// nobody was asked about. In these are 73 for one that would be lost on the way: by a double click that ends its dialog, by a stop, by a dialog that comes back, by a page that turns it, or
-/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
-/// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
-/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
+/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a question in our own window:
+/// its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
 /// or would take the person's next key. And 72 for a window whose page is missing, which was told as if that were all
 /// there is, and for a locked Mac: nobody is asked anything meanwhile. And 147 for a page that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent
@@ -78,8 +76,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
 /// yes that lasts only where the person can give one.
 /// And 135 for where a key landed: 95 for the sign of its own field or of a password field, 40 for a cursor that is in another field after it, 5 of them for one more look.
+/// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_757;
+pub const MOST_SHIPPED: usize = 16_785;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -117,7 +116,7 @@ pub const MOST_SHIPPED: usize = 16_757;
 /// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
 const APART: [(&[&str], usize); 9] = [
     // What people run to have it on their PC. Each release has it as a file of its own, as the Mac's below.
-    (&["app/windows/install.ps1"], 77),
+    (&["app/windows/install.ps1"], 111),
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
@@ -158,7 +157,8 @@ const APART: [(&[&str], usize); 9] = [
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
     // 272 so that a key in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing. 25 limit its time in front.
-    (&["crates/windows/", "app/windows/"], 10_863),
+    // 717 so that PurePoint can ask in its chat here too: a pipe that both know, who joined it, its version, their own yes, and why not. 67 so that an older one is ended.
+    (&["crates/windows/", "app/windows/"], 11_656),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

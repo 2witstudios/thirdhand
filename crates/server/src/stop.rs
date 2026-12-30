@@ -6,7 +6,9 @@ use std::time::SystemTime;
 
 use engine::Engine;
 
-use crate::host::Host;
+use crate::host::{Host, UPDATING};
+
+const GO_ON: &str = "Let agents use this computer's apps again?";
 
 pub(crate) struct Stop {
     /// There while this copy is stopped.
@@ -59,6 +61,16 @@ impl Stop {
         *now = Now { stopped: true, times: now.times + 1, noted: written(&self.note) };
     }
 
+    /// Ends every call that runs and all that was allowed for a job, and lets agents go on. While it is stopped all of that
+    /// has ended already.
+    pub(crate) fn once(&self, engine: &Engine) {
+        let now = self.now();
+        if !now.stopped {
+            engine.stop(true);
+            engine.stop(false);
+        }
+    }
+
     /// Stops this copy if its note is there, unless that is the note of a stop it knows of.
     pub(crate) fn look(&self, engine: &Engine) {
         let mut now = self.now();
@@ -95,9 +107,29 @@ impl Stop {
 }
 
 impl Host {
+    /// Goes on, if the person says so. They may also have let agents go on in another window by then.
+    pub(crate) fn resume(&self) -> Result<&'static str, &'static str> {
+        if !self.is_stopped() {
+            return Ok("not stopped");
+        }
+        let _asks = self.work.begin().ok_or(UPDATING)?;
+        let times = self.stop.times();
+        let yes = self.confirmed(GO_ON, "You stopped it.", &|| false);
+        // Another copy may have stopped this one meanwhile.
+        self.look_at_note();
+        let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
+        if yes { self.stop.end(&self.engine, times) } else { still.map_or(Ok("not stopped"), Err) }
+    }
+
     /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
     pub fn stop(&self) -> bool {
         self.stop.everywhere(&self.engine)
+    }
+
+    /// Ends every call that runs and all that was allowed for a job. For when somebody who spoke for the person doesn't any
+    /// more: the platform says so first, and then calls this.
+    pub fn begin_anew(&self) {
+        self.stop.once(&self.engine);
     }
 
     /// Notes a stop again before this process ends, since any program can take the note away. The platform calls this too

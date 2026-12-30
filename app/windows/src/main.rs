@@ -1,6 +1,8 @@
 //! thirdhand on Windows. `thirdhand mcp` is what an agent starts; it joins the one process that stays.
 
 #[cfg(windows)]
+mod callers;
+#[cfg(windows)]
 mod settings;
 #[cfg(windows)]
 mod stays;
@@ -22,10 +24,15 @@ fn main() {
     let done = match args.as_slice() {
         [] | ["help" | "--help" | "-h"] => Ok(HELP.to_owned()),
         #[cfg(windows)]
-        ["serve"] => stays::serve(false, Box::new(server::Strangers)),
+        ["serve"] => {
+            let callers = callers::Callers::here();
+            stays::host(false, Box::new(callers.clone())).and_then(|host| stays::serve(host, Some(callers)))
+        }
         // For tests. There is none that says yes.
         #[cfg(windows)]
-        ["serve", "--refuse-all"] => stays::serve(true, Box::new(server::Strangers)),
+        ["serve", "--refuse-all"] => {
+            stays::host(true, Box::new(server::Strangers)).and_then(|host| stays::serve(host, None))
+        }
         #[cfg(windows)]
         [want] => stays::ask(want).unwrap_or_else(|| Err(HELP.to_owned())),
         _ => Err(HELP.to_owned()),

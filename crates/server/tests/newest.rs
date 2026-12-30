@@ -7,7 +7,7 @@ mod common;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use common::asking::{NOBODY, form, says};
+use common::asking::{form, says};
 use common::{Client, Desk, has, read};
 use engine::rules::{Caller, Level};
 use serde_json::{Value, json};
@@ -174,6 +174,6 @@ fn who_speaks_for_the_person_no_more_brings_no_answer() {
         speaks.store(still, Ordering::SeqCst);
         let out = answers(&mut c, &call, &asked, "once", agent("ask", &none, &none));
         assert_eq!((read(&out).0, desk.record().len()), (still, usize::from(still)), "{out}");
-        assert_eq!(!read(&out).1.contains(NOBODY), still, "{out}");
+        assert_eq!(!read(&out).1.contains("doesn't speak for the person any more"), still, "{out}");
     }
 }

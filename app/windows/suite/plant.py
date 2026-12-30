@@ -2,11 +2,12 @@
 
   plant.py --tests     each fault that a unit test has to notice: exits 1 if one stays green
   plant.py --suites    each fault that a suite on the desktop has to notice, with programs built already: exits 1 if one stays green
-  plant.py NAME...     builds a program with that fault for the suites in `web`: build/at-full-NAME.exe"""
+  plant.py NAME...     builds a program with that fault for the suites in `web`: build/at-full-NAME.exe, or vouching-NAME.exe"""
 import os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC = ROOT / "crates/windows/src"
+APP = "../../../app/windows/src/"
 # name: file, what is there, what stands there instead
 PROGRAMS = {
     "loading": ("drawn.rs", "self.busy |= self.lacks_page(top);", "self.busy |= top == -1 && self.lacks_page(top);"),
@@ -16,18 +17,28 @@ PROGRAMS = {
     "not-asked": ("cursor.rs", "            Some(n) => {\n", "            Some(n) if !n.control.in_page() => Some(n.key),\n            Some(n) => {\n"),
     # Only what the browser says of an element, and not that the frame begins with it: a website can write all of that itself.
     "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
+    # Whom thirdhand believes: who comes by the name from before, and that a connection ends once the yes is taken back.
+    "former-believed": (APP + "stays.rs", ".filter(|_| !formerly)", ""),
+    "stays-open": (APP + "callers.rs", "ends.iter().filter(its).for_each(|end| end.pipe.close());", "drop((ends.iter().filter(its), Pipe::close as fn(&Pipe)));"),
+    "not-held": (APP + "callers.rs", "if !end.client.runs() {", "if !end.client.runs() && end.client.number == 0 {"),
+    "not-taken-back": (APP + "callers.rs", "        lock(&self.0.said).0 = Leave::No;\n        host.begin_anew();", "        host.begin_anew();"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
     # A key that is still on its way passes for a later one: always, or if it was meant for another field.
     "no-block": ("landed.rs", "let here = same && lock(&KEYS).landed(pid, &self.page, &self.key, self.replaces);", "let here = same;"),
     "field-block": ("landed.rs", "(page(s, at), s.nodes.get(&at.id)?)", "(page(s, at).and(s.nodes.get(&at.id)).map(|n| n.key.clone()), s.nodes.get(&at.id)?)"),
 }
 # With this fault the suite has to turn red, and to say this.
+EXAMPLE = dict.fromkeys(("former-believed", "stays-open", "not-held", "not-taken-back"), "vouching")  # the others are of at-full
 SUITES = {
     "page-believed": ("web/elsewhere.py Chrome 6 there", "keys went to the other one"),
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
     "no-block": ("web/landed.py Chrome 6 held typed", "went elsewhere"),
     "field-block": ("web/landed.py Chrome 6 other", "went elsewhere"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
+    "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
+    "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # it was never looked at, so what it runs is asked too
+    "not-taken-back": ("vouch.py taken_back_while_a_question_is_open", "FAIL taken_back_while"),
+    "stays-open": ("vouch.py taken_back_while_a_question_is_open", "the connection stays open"),
 }
 # The same, and before it the test that has to turn red.
 TESTS = {
@@ -48,6 +59,20 @@ TESTS = {
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
     "opened-by-the-key": ("keys::tests::a_window_that_the_key", "keys.rs", "|| open.contains(&now.0))", "|| now.0 != 0)"),
     "only-what-was-there": ("keys::tests::another_app_may", "keys.rs", "(now.1 != to.1 || ", "("),
+    "any-path": ("callers::tests::a_program_that_lies", APP + "callers.rs", ".any(|program| programs::same(&runs, program))", ".any(|program| runs.file_name() == program.file_name())"),
+    "any-purepoint": ("callers::tests::another_one_than", APP + "callers.rs", "Ok(Some(who)) if who == number => Judged::Yes", "Ok(Some(who)) if who == number || who != 0 => Judged::Yes"),
+    "began-later": ("callers::tests::one_that_began_after", APP + "callers.rs", "        if later {", "        if later && number == 0 {"),
+    "any-version": ("callers::tests::one_that_is_too_old", APP + "callers.rs", "version(&runs).is_none_or(|version| version < since)", "version(&runs).is_some_and(|version| version < since)"),
+    "another-s-version": ("callers::tests::one_that_was_updated", APP + "callers.rs", "if who == number && file() != Some(runs) =>", "if who == number && file().is_none() =>"),
+    "no-release": ("programs::tests::a_file_marked", "programs.rs", " && !about.dwFileFlags.contains(VS_FF_PRERELEASE)", ""),
+    "busy-is-taken": ("pipe::tests::a_pipe_says_who", "pipe.rs", "Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),", "Err(_) => true,"),
+    "not-held-later": ("callers::tests::a_yes_ends_with", *PROGRAMS["not-held"]),
+    "held-open": ("the_one_that_stays_holds", "programs.rs", "CreateProcessW(&exe, line, None, None, false,", "CreateProcessW(&exe, line, None, None, true,"),
+    "still-ending": ("once_it_has_quit", APP + "stays.rs", "its.is_none_or(|its| its.ends(ENDS))", "its.is_none_or(|its| its.number != 0)"),
+    "name-left-alone": ("the_name_from_before", APP + "stays.rs", "let mut pause = Duration::from_millis(25);", "let mut pause = ENDS;"),
+    "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
+    "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
+    "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),
 }
 
 
@@ -68,7 +93,8 @@ def planted(file, was, now, then):
 
 
 def notices(name, test, *fault):
-    out = planted(*fault, lambda: cargo("test", "-p", "windows-hands", "--lib", test))
+    whole = ("--test", "lets_go") if name in ("held-open", "still-ending", "name-left-alone") else ("--bin", "thirdhand") if fault[0].startswith(APP) else None
+    out = planted(*fault, lambda: cargo("test", *(("-p", "thirdhand-windows", *whole) if whole else ("-p", "windows-hands", "--lib")), test))
     # A fault that doesn't compile shows nothing: the test itself has to have failed.
     red = bool(re.search(rf"^test {re.escape(test)}\w* \.\.\. FAILED$", out.stdout, re.M))
     print(f"{name}: {'noticed' if red else 'NOT NOTICED'}", flush=True)
@@ -79,9 +105,9 @@ def notices(name, test, *fault):
 
 def turns_red(name, suite, says):
     here = pathlib.Path(__file__).parent
-    apart = here / f"build-{name}"
+    apart, example = here / f"build-{name}", EXAMPLE.get(name, "at-full")
     shutil.copytree(here / "build", apart, dirs_exist_ok=True)
-    shutil.copy(here / f"build/at-full-{name}.exe", apart / "at-full.exe")
+    shutil.copy(here / f"build/{example}-{name}.exe", apart / f"{example}.exe")
     script, *args = suite.split()
     out = subprocess.run([sys.executable, here / script, *args], cwd=ROOT, env={**os.environ, "BUILT": str(apart)}, capture_output=True, text=True, encoding="utf8", errors="replace")
     red = out.returncode != 0 and says in out.stdout
@@ -91,11 +117,11 @@ def turns_red(name, suite, says):
 
 def builds(name):
     # In a folder of its own: what is built here never lies where a program for people is taken from.
-    apart = ROOT / "target/planted"
-    done = planted(*PROGRAMS[name], lambda: cargo("build", "--release", "-p", "thirdhand-windows", "--example", "at-full", "--target-dir", str(apart)))
+    apart, example = ROOT / "target/planted", EXAMPLE.get(name, "at-full")
+    done = planted(*PROGRAMS[name], lambda: cargo("build", "--release", "-p", "thirdhand-windows", "--example", example, "--target-dir", str(apart)))
     if done.returncode:
         sys.exit(done.stderr[-1500:])
-    shutil.copy(apart / "release/examples/at-full.exe", pathlib.Path(__file__).parent / f"build/at-full-{name}.exe")
+    shutil.copy(apart / f"release/examples/{example}.exe", pathlib.Path(__file__).parent / f"build/{example}-{name}.exe")
     print("built with a fault:", name, flush=True)
 
 

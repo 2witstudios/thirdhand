@@ -17,6 +17,15 @@ path = "src/main.rs"
 name = "at-full"
 path = "tests/at-full.rs"
 
+# The same for `suite/vouch.py`: whom it believes. It never ships either.
+[[example]]
+name = "vouching"
+path = "tests/vouching.rs"
+
+[[test]]
+name = "lets_go"
+path = "tests/lets_go.rs"
+
 [[test]]
 name = "mute"
 path = "tests/mute.rs"
@@ -24,6 +33,10 @@ path = "tests/mute.rs"
 [[test]]
 name = "stop_key"
 path = "tests/stop_key.rs"
+
+[[test]]
+name = "version"
+path = "tests/version.rs"
 
 [[test]]
 name = "way"

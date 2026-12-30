@@ -115,13 +115,15 @@ jobs:
     needs: version
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 35  # on ARM each start of PowerShell takes up to 25 s, and installing is tried 14 times
     permissions: { contents: read }
     # The C runtime goes into the programs: a new Windows may not have it, and nobody should have to install it first.
     env: { RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: python .github/release/since.py app/windows/src/callers.rs
       - run: rustup toolchain install
       - run: cargo build --release --locked -p thirdhand-windows -p app-store --bins
       - run: |
@@ -133,7 +135,9 @@ jobs:
         run: |
           Expand-Archive $env:ZIP tried
           python .github/try-windows.py tried $env:VERSION; if ($LASTEXITCODE) { exit 1 }
-          python app/windows/tests/install.py $env:ZIP $env:VERSION
+          # The last one that knows its pipe by another name.
+          Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
+          python app/windows/tests/install.py $env:ZIP $env:VERSION before.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
 

@@ -1,9 +1,7 @@
 //! The process that stays, and how the short-lived ones find or start it.
 
 use std::io::BufReader;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,8 +10,9 @@ use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
 use windows_hands::question::{Pressed, ask as put, confirm};
-use windows_hands::{Windows, icon, person, pipe, signed};
+use windows_hands::{Windows, icon, person, pipe, programs, signed};
 
+use crate::callers::Callers;
 use crate::settings;
 
 type Said = Result<String, String>;
@@ -120,37 +119,61 @@ fn note() -> Result<PathBuf, String> {
     Ok(home.join(".thirdhand").join("stopped"))
 }
 
-pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
+/// What agents are served by. With `refuse_all` nobody is asked.
+pub(crate) fn host(refuse_all: bool, who: Box<dyn Who>) -> Result<Arc<Host>, String> {
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    Ok(Arc::new(Host::new(engine, Box::new(Screen { refuse_all }), who, note()?)))
+}
+
+/// Serves. With `callers` those who join are known to them, and the settings show what the person said of PurePoint.
+pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     if !person::has_a_desktop() {
         return Err("this isn't the person's desktop; start `thirdhand serve` there".to_owned());
     }
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
-    let host = Arc::new(host);
-    let shows = Arc::clone(&host);
+    let (shows, theirs) = (Arc::clone(&host), callers.clone());
     // Before anybody can join. The icon has to go on hearing while they stand there.
     icon::show(move || {
-        let host = Arc::clone(&shows);
-        std::thread::spawn(move || settings::show(&host));
+        let (host, callers) = (Arc::clone(&shows), theirs.clone());
+        std::thread::spawn(move || settings::show(&host, callers.as_ref()));
     });
     let serves = Arc::clone(&host);
-    std::thread::spawn(move || {
-        let taken = pipe::listen(|pipe| {
-            person::begins();
-            let host = Arc::clone(&serves);
-            std::thread::spawn(move || {
-                let peer = Peer { process: pipe.client(), token: None };
-                if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
-                    person::end();
-                }
-            });
+    // Whoever comes by the former name is a stranger: PurePoint never does.
+    let each = move |pipe: pipe::Pipe, formerly: bool| {
+        person::begins();
+        let host = Arc::clone(&serves);
+        // Before anything else, while it is surely the one that joined.
+        let joined = callers.as_ref().filter(|_| !formerly).and_then(|callers| callers.joins(&pipe));
+        std::thread::spawn(move || {
+            let token = joined.as_ref().map(|joined| joined.token);
+            let peer = Peer { process: pipe.client(), token };
+            if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
+                person::end();
+            }
         });
-        // Another one already serves, and that one will do.
-        drop(taken);
+    };
+    let each = Arc::new(each);
+    let also = Arc::clone(&each);
+    std::thread::spawn(move || {
+        // It comes back if another one already serves, and that one will do.
+        if pipe::listen(|pipe| each(pipe, false)).is_err() && pipe::is_taken() {
+            eprintln!("thirdhand: {TAKEN}");
+        }
         person::end();
     });
     // Two that start at once would take the key from each other, and only one stays.
     pipe::OURS.wait();
+    end_former();
+    std::thread::spawn(move || {
+        let (_keep, never) = std::sync::mpsc::channel::<()>();
+        // It comes back if an older one still has the name, mostly one that is just ending. An agent waits 5 s for this one.
+        let mut pause = Duration::from_millis(25);
+        loop {
+            let _ = pipe::listen_formerly(|pipe| also(pipe, true));
+            let _ = never.recv_timeout(pause);
+            pause = (pause * 2).min(Duration::from_secs(1));
+            end_former();
+        }
+    });
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
@@ -158,23 +181,32 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
     Err("Windows ended its messages".to_owned())
 }
 
+/// Said where nobody can serve.
+const TAKEN: &str = "something else on this PC has the name of thirdhand's pipe, maybe another account, so thirdhand can't run";
+
+/// How long an older version has to end what it is doing. It answers once that is over.
+const ENDS: Duration = Duration::from_secs(20);
+
+/// Ends an older version, which an agent may have started again while it was exchanged for this one.
+fn end_former() {
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Some(pipe) = pipe::connect_formerly() {
+            let _ = link::ask(Want::Quit, &mut BufReader::new(pipe.clone()), &mut pipe.clone());
+            // It answers before it has ended, and its end closes this.
+            let _ = std::io::copy(&mut pipe.clone(), &mut std::io::sink());
+        }
+        let _ = tell.send(());
+    });
+    let _ = told.recv_timeout(ENDS);
+}
+
 /// Starts the process that stays, so that it outlives whoever asked for it.
 fn start() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // No window, a group of its own, and out of the caller's job where that is allowed: ending the job
-    // would end it too.
-    let alone = 0x0800_0000 | 0x200;
-    let start = |flags| {
-        Command::new(&exe)
-            .arg("serve")
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(flags)
-            .spawn()
-    };
-    start(alone | 0x0100_0000).or_else(|_| start(alone)).map(drop).map_err(|e| e.to_string())
+    // PurePoint goes by the whole path of the one that stays.
+    let exe = programs::resolved(&exe).unwrap_or(exe);
+    programs::begin_to_stay(&exe, " serve").map(drop).map_err(|e| e.to_string())
 }
 
 fn join() -> Result<pipe::Pipe, String> {
@@ -190,7 +222,7 @@ fn join() -> Result<pipe::Pipe, String> {
             return Ok(pipe);
         }
     }
-    Err("its background process didn't start".to_owned())
+    Err(if pipe::is_taken() { TAKEN.to_owned() } else { "its background process didn't start".to_owned() })
 }
 
 /// Does what was asked for on the command line. Nothing if there is no such thing.
@@ -203,8 +235,21 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
     }
     let want = Want::named(want)?;
     if want == Want::Quit {
-        let Some(pipe) = pipe::connect() else { return Some(Ok("it wasn't running".to_owned())) };
-        return Some(link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone()));
+        let (now, former) = (pipe::connect(), pipe::connect_formerly());
+        // The same process has both names. An older version has only the former one.
+        let same = |pipe: &pipe::Pipe| now.as_ref().is_some_and(|now| now.server() == pipe.server());
+        let former = former.filter(|pipe| !same(pipe));
+        let quit = |pipe: pipe::Pipe| {
+            let its = pipe.server().and_then(|number| programs::Client::numbered(number, u64::MAX));
+            let said = link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone())?;
+            // It answers before it has ended, and an installer takes its file away next.
+            let over = its.is_none_or(|its| its.ends(ENDS));
+            over.then_some(said).ok_or("it still runs".to_owned())
+        };
+        // Both are told, also if the first can't end. The settings ask from within the new one, which ends with that.
+        let said: Vec<_> = former.into_iter().chain(now).map(quit).collect();
+        let said = said.into_iter().collect::<Result<Vec<_>, _>>();
+        return Some(said.map(|all| all.into_iter().next().unwrap_or("it wasn't running".to_owned())));
     }
     if want == Want::Mcp {
         // Again whenever the process that stays has ended and the agent asks for something.

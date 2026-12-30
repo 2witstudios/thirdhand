@@ -8,6 +8,7 @@ use hands::fake::Fake;
 use server::{Crypto, Peer, Signs, Window};
 
 use super::*;
+use crate::callers::Wanted;
 
 /// Nobody is asked in these tests but by `put`, and whoever connects a phone picks its code.
 struct Nobody(Option<&'static str>);
@@ -95,20 +96,40 @@ fn connect(host: &Host, n: usize, name: &str) {
 
 /// Presses these buttons one after the other, and gives all that was shown.
 fn press(host: &Host, names: &[&str]) -> Vec<String> {
+    presses(host, None, names)
+}
+
+fn presses(host: &Host, callers: Option<&Callers>, names: &[&str]) -> Vec<String> {
     let (left, shown) = (RefCell::new(names.iter()), RefCell::new(Vec::new()));
     let put = |heading: &str, words: &str, buttons: &[Button<'_>], old: &dyn Fn() -> bool| {
-        assert!(!old() && question::height(heading, words, buttons) <= SMALL, "{words}");
+        let high = question::height(heading, words, buttons);
+        assert!(!old() && high <= SMALL, "{high}: {words}");
         shown.borrow_mut().push(format!("{heading}\n{words}"));
         let next = left.borrow_mut().next().copied().unwrap_or("Close");
         let found = buttons.iter().find(|(name, _)| *name == next);
         found.unwrap_or_else(|| panic!("no {next} in {buttons:?}")).1
     };
-    while turn(host, &put) {}
+    while turn(host, callers, &put) {}
     shown.into_inner()
 }
 
+/// The longest that can be said of the stop key.
+const LOST: &str = "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, maybe under the arrow there, then “Stop agents”.";
+
 /// What a screen of 1920 by 1080 at 150 %, or one of 1280 by 720, has beside the taskbar.
 const SMALL: i32 = 672;
+
+/// Those of a PC where PurePoint is installed.
+fn callers(name: &str) -> Callers {
+    let wanted = Wanted {
+        programs: vec![std::env::current_exe().unwrap()],
+        pipe: String::new(),
+        since: Some([0, 1, 0]),
+    };
+    let kept = format!("test-settings-{name}-{}", std::process::id());
+    assert!(windows_hands::kept::forget(&kept));
+    Callers::new(Some(wanted), &kept, Box::new(|_| unreachable!("nobody asks but the settings")))
+}
 
 /// Shows them while this happens, and gives what stood there before and after.
 fn meanwhile(host: &Host, first: &[&str], happens: &dyn Fn()) -> [String; 2] {
@@ -126,7 +147,7 @@ fn meanwhile(host: &Host, first: &[&str], happens: &dyn Fn()) -> [String; 2] {
         assert!(old(), "it stands there with old words");
         Pressed::Nothing
     };
-    while turn(host, &put) && shown.borrow().len() < 2 {}
+    while turn(host, None, &put) && shown.borrow().len() < 2 {}
     shown.into_inner().try_into().unwrap()
 }
 
@@ -206,7 +227,6 @@ fn it_says_what_working_from_away_takes_and_costs() {
 /// With as many phones as there can be, it all fits as well.
 #[test]
 fn a_lost_stop_key_is_said_above_the_rest() {
-    const LOST: &str = "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, maybe under the arrow there, then “Stop agents”.";
     let host = lacks("lost", Some(LOST));
     (0..16).for_each(|n| connect(&host, n, &format!("{n:02}{}", "W".repeat(38))));
     let shown = press(&host, &[]);
@@ -217,4 +237,41 @@ fn a_lost_stop_key_is_said_above_the_rest() {
 fn how_long_ago_is_said_in_a_word() {
     let said = |hours: u64| since(Duration::from_secs(hours * 3600));
     assert_eq!([said(0), said(1), said(50)], ["within the last hour", "1 h ago", "2 days ago"]);
+}
+
+#[test]
+fn purepoint_may_answer_after_a_yes_and_no_more_at_once() {
+    let (host, callers) = (host("purepoint"), callers("purepoint"));
+    let presses = |names: &[&str]| presses(&host, Some(&callers), names);
+    let shown = presses(&["Let PurePoint answer", "Don’t Allow"]);
+    assert!(shown[1].starts_with(HEADING) && shown[1].contains("“Never ask me”"), "{shown:?}");
+    assert_eq!(callers.leave(), Some(Leave::Unasked));
+    let shown = presses(&["Let PurePoint answer", "Allow"]);
+    assert!(
+        !shown[0].contains("PurePoint may answer") && shown[2].contains("PurePoint may answer for you"),
+        "{shown:?}"
+    );
+    assert_eq!(callers.leave(), Some(Leave::Yes));
+    let shown = presses(&["Take off PurePoint"]);
+    assert!(!shown[1].contains("PurePoint may answer"), "{shown:?}");
+    assert_eq!(callers.leave(), Some(Leave::No));
+}
+
+/// Also with as many phones as there can be and a lost stop key: `presses` holds the height.
+#[test]
+fn it_all_fits_with_purepoint_too() {
+    let (host, callers) = (lacks("fits", Some(LOST)), callers("fits"));
+    (0..16).for_each(|n| connect(&host, n, &format!("{n:02}{}", "W".repeat(38))));
+    presses(
+        &host,
+        Some(&callers),
+        &["Let PurePoint answer", "Allow", "Never ask me", "Never ask me", "Take off PurePoint"],
+    );
+}
+
+/// Where there is no PurePoint nothing is said of it.
+#[test]
+fn without_purepoint_it_isn_t_named() {
+    let shown = press(&host("without"), &[]);
+    assert!(!shown[0].contains("PurePoint"), "{shown:?}");
 }
