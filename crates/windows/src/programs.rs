@@ -2,6 +2,7 @@
 //! Nothing here goes by the environment, which whoever starts a program makes up.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use windows::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
 use windows::Win32::Storage::FileSystem::{
@@ -59,8 +60,13 @@ impl Client {
 
     /// Whether it still runs.
     pub fn runs(&self) -> bool {
+        !self.ends(Duration::ZERO)
+    }
+
+    /// Whether it ends by then. Its file is free after that.
+    pub fn ends(&self, within: Duration) -> bool {
         // SAFETY: the handle is ours and open.
-        unsafe { WaitForSingleObject(self.process.0, 0) == WAIT_TIMEOUT }
+        unsafe { WaitForSingleObject(self.process.0, within.as_millis() as u32) != WAIT_TIMEOUT }
     }
 
     /// The file that it runs, by the name that it has now: an update calls one that still runs something else.

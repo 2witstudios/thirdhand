@@ -40,7 +40,7 @@ def agent():
 def says(a, n):
     hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "try", "version": "0"}}
     a.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "initialize", "params": hello}).encode() + b"\n"); a.stdin.flush()
-    return json.loads(a.stdout.readline() or b"{}").get("result", {}).get("serverInfo", {}).get("version")
+    said = json.loads(a.stdout.readline() or b"{}"); return said.get("result", {}).get("serverInfo", {}).get("version") or f"{said}"
 
 
 check("nothing is there before", not has(), has())
@@ -111,7 +111,7 @@ def former(turn, at):
 def without_a_desktop():
     """As over SSH: the same account, but not where the person sits."""
     clear(home); told = there / "told.txt"; done = there / "done"; was = hashlib.sha256((home / "thirdhand.exe").read_bytes()).hexdigest()
-    does = f"[Diagnostics.Process]::GetCurrentProcess().SessionId > '{told}'; irm http://127.0.0.1:{web.server_port}/install.ps1 | iex *>> '{told}'; 'x' > '{done}'"
+    does = f"[Diagnostics.Process]::GetCurrentProcess().SessionId > '{told}'; try {{ irm http://127.0.0.1:{web.server_port}/install.ps1 | iex *>> '{told}' }} catch {{ ('threw: ' + $_) >> '{told}' }}; 'x' > '{done}'"
     code = base64.b64encode(does.encode("utf-16-le")).decode()
     task = f"Register-ScheduledTask thirdhand-try -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -EncodedCommand {code}') -Principal (New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U) | Start-ScheduledTask"
     out = subprocess.run(["powershell", "-NoProfile", "-Command", task], capture_output=True, text=True, env=ENV); until = time.time() + 180

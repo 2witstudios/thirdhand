@@ -55,7 +55,7 @@ jobs:
         timeout-minutes: 8
         run: |
           taskkill /f /im thirdhand.exe; Start-Sleep 1; Remove-Item -Recurse -Force "$env:LOCALAPPDATA/Programs/thirdhand", "$env:LOCALAPPDATA/thirdhand" -ErrorAction SilentlyContinue
-          $was = Get-Content app/windows/install.ps1; $now = $was | Where-Object { $_ -notmatch '^ +& "\$to.thirdhand.exe" status' }
+          $was = Get-Content app/windows/install.ps1; $now = $was | Where-Object { $_ -notmatch '^ +Tell "\$to.thirdhand.exe" status' }
           if ($was.Count - $now.Count -ne 1) { throw 'not planted' }
           $now | Set-Content app/windows/install.ps1
           $out = python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip late; $out
