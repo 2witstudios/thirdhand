@@ -6,7 +6,7 @@ on:
     inputs:
       system: { type: choice, options: [Mac, Windows], default: Mac }
       # Each on a Mac of its own that never had Chrome open, one after the other.
-      runs: { type: choice, options: ["[1]", "[1, 2, 3]"], default: "[1]", description: "On the Mac" }
+      runs: { type: choice, options: ["[1]", "[2, 3]", "[1, 2, 3]"], default: "[1]", description: "On the Mac" }
   push:
     branches: [main]
     paths: [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml]

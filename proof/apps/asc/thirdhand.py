@@ -5,7 +5,7 @@ Each check is one thing the job needs. The site's own log decides, not what the 
 yet is in needs.json, by name: a check that fails without a line there fails the run, and so does one that passes with
 one. A check that fails doesn't stop the walk: the next one begins with what it needs, done as the person would.
 Only what happens inside the form for a new app needs that form: if it never opened, those checks count as not reached.
-If the app doesn't answer at the first step, the agent looks once more and tries again, and that is told by itself.
+If the app doesn't answer at the first step, or its page can't be read yet, the agent looks once more and tries again, and that is told by itself.
 
 The agent is one that has to ask, and may use Chrome and this website. A person who gave it this job says yes to what it
 asks on the way, and each question is told. To what only the person may decide they say no: then nothing may
@@ -162,9 +162,9 @@ class Walk:
     # thirdhand
     def look(self): return self.agent.look(self.window)[1]
     def act(self, *steps):
-        """Where the first step hears that the app doesn't answer, nothing was done: the agent looks once more and begins anew, as a real one would, and that counts as a second try."""
+        """Where the first step hears that the app doesn't answer, or that its page can't be read, nothing was done: the agent looks once more and begins anew, as a real one would, and that counts as a second try."""
         ok, out = self.act_once(*steps)
-        if ok or not re.search(r"^1\. FAILED: .*The app doesn't answer\.", out, re.M): return ok, out
+        if ok or not re.search(r"^1\. FAILED: .*(The app doesn't answer\.|has no page that can be read)", out, re.M): return ok, out
         self.again.append(out.splitlines()[1]); self.look(); return self.act_once(*steps)
     def act_once(self, *steps):
         began = time.time(); self.calls.append(judged.Call(began, None))
