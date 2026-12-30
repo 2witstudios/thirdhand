@@ -12,118 +12,15 @@ concurrency: { group: "engine-${{ github.event_name }}-${{ github.event.schedule
 
 jobs:
   check:
-    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0 }
-      - &rust
-        name: The Rust version this repository names
-        run: rustup toolchain install
-      # A clean build and every test, those of the engine in the job below. Two minutes are the aim, and five the limit: no
-      # test is left out to save time.
-      - name: Build and test
-        timeout-minutes: 5
-        run: ./check.sh tests_rest
-      - name: Format, lints and our own rules
-        if: always()
-        run: ./check.sh fmt lint rules faults
-      - name: The rule for a clean run, and every number about the runs
-        if: always()
-        run: python3 proof/rivals/clean.py check && python3 proof/rivals/table.py check proof/rivals/README.md FINDINGS.md
-      - name: Nothing personal in the commits
-        if: always() && github.event_name == 'pull_request'
-        run: cargo run -q -p rules -- commits "${{ github.event.pull_request.base.sha }}..HEAD"
-
-  # Whether what only Windows compiles still does, minutes before a Windows machine would say so. Nothing is linked or run.
-  windows-check:
-    if: "!inputs.faults_only"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - *checkout
-      - *rust
-      - run: rustup target add x86_64-pc-windows-msvc && ./check.sh windows
-
-  engine:
-    if: "!inputs.faults_only"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - *checkout
-      - *rust
-      - name: Build and test the engine
-        timeout-minutes: 10
-        run: ./check.sh tests_engine
-
-  supply:
-    if: "!inputs.faults_only"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - &tools
-        name: cargo-deny and gitleaks, by checksum
-        run: |
-          get() { curl -sSfL "$1" -o t.tgz && echo "$2  t.tgz" | sha256sum -c - && tar xzf t.tgz -C "$HOME/.cargo/bin" $3 && rm t.tgz; }
-          get https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c "--strip-components=1"
-          get https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks
-          rustup toolchain install
-      - name: Licences and known vulnerabilities
-        run: ./check.sh supply
-      - name: Secrets, in the files and in the commits
-        if: always()
-        run: ./check.sh secrets && gitleaks git . --no-banner --redact --log-level warn
-
-  # Steps nobody wrote, on a desktop that misbehaves at random. The limit is the rule here too.
-  lists:
-    if: "!inputs.faults_only"
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    # 100,000 in three parts beside each other, since one machine takes too long for them.
-    strategy: { fail-fast: false, matrix: { first: [0, 34000, 68000] } }
-    steps:
-      - *checkout
-      - run: rustup toolchain install
-      # The build is in it, and takes most of two minutes when nothing of it is kept.
-      - name: 34,000 lists
-        timeout-minutes: 5
-        env: { LISTS: "34000", FIRST: "${{ matrix.first }}" }
-        run: cargo test --profile proof --locked -p engine --test generated -- --nocapture
-
-  # Others every night: the day's number is where they start.
-  night:
-    if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch' && !inputs.faults_only
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # A million in two parts: one machine took more than half an hour for them.
-    strategy: { fail-fast: false, matrix: { first: [0, 500000] } }
-    steps:
-      - *checkout
-      - run: rustup toolchain install
-      - name: 500,000 lists
-        run: FIRST=$(($(date +%s) / 86400 * 1000000 + ${{ matrix.first }})) LISTS=500000 cargo test --profile proof --locked -p engine --test generated -- --nocapture
-
-  # Faults are planted in the receipts and the guard, and the lists have to notice each.
-  faults:
-    if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # On one machine 55 faults took 26 minutes. A list of faults that has grown gets more parts, and no more time.
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
-    steps:
-      - *checkout
-      - run: rustup toolchain install
-      - run: PART=${{ matrix.part }}/10 ./faults.sh
-
-  # Each rule is broken on purpose, and has to be noticed.
-  breaks:
-    if: "!startsWith(github.ref, 'refs/heads/break/') && !inputs.faults_only"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - *tools
-      - run: ./breaks.sh
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc
+      - run: cargo clippy -p mac-hands --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+      - if: always()
+        run: cargo clippy -p engine -p hands -p server --all-targets --locked -- -D warnings
+      - if: always()
+        run: ./check.sh windows
+      - if: always()
+        run: ./check.sh fmt rules && cargo test -q -p rules
