@@ -1,6 +1,8 @@
-# Known limits of thirdhand 0.3.2
+# Known limits of thirdhand 0.3.2 on a Mac
 
-Where thirdhand can tell that what it sees of a page may be out of date, it does nothing there, and the agent hears why. Please read the second part above all: what is in it, thirdhand doesn't notice, so nothing is refused and nobody asks you.
+This page is for the Mac only. Windows has [a page of its own](known-limits-windows.md).
+
+Where thirdhand can tell that what it sees of a page may be out of date, it does nothing there, and the agent hears why. Please read the part "What thirdhand doesn't notice" above all: what is in it, thirdhand doesn't notice, so nothing is refused and nobody asks you.
 
 **Web pages it doesn't use**
 

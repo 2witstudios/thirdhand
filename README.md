@@ -39,7 +39,7 @@ One background process speaks MCP with all agents. On a Mac it is a small signed
 
 - **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder or the Explorer, and anything the agent marks as risky. No answer in time is a no.
 - **Off limits:** password managers, terminals, script and code editors, the system's settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and on a Mac apps outside the Applications folders that aren't already running. It goes by a list of names, so an app that isn't on it counts as any other.
-- **Stop key:** ctrl+option+escape on a Mac, ctrl+alt+escape on a PC.
+- **Stop key:** ctrl+option+escape on a Mac, ctrl+alt+escape on a PC. If another app has that one, the PC takes another ([known limits](docs/known-limits-windows.md)).
 
 It is not a sandbox. Name-based checks can miss things, and an agent that also has a shell can do harm without thirdhand, or remove its stop file. A host has to guard those.
 
