@@ -30,7 +30,9 @@ pub(crate) const GONE: &str = "The app is no longer running.";
 const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
-const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try again.";
+const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try once more. If that fails too, the \
+    window probably has too much in it to be read in that time: use one with less in it, such as a smaller web page, or \
+    ask the person to do it.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 
@@ -155,11 +157,8 @@ impl<'a> Watch<'a> {
         ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>,
     ) -> Result<T, Receipt> {
         loop {
-            if opens {
-                self.go_on()?
-            } else {
-                self.check()?
-            }
+            let may = if opens { self.go_on() } else { self.check() };
+            may?;
             match ask(self, end.min(self.now() + LONGEST_CALL)) {
                 Err(Trouble::Hung) if self.now() < end => {
                     self.pause(end.min(self.now() + NOTICE))?;
