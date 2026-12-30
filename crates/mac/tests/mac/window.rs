@@ -123,10 +123,18 @@ pub(crate) fn if_covered(said: &str, app: Option<hands::App>) {
     }
 }
 
-/// Puts the window with the page exactly over every other one of this app.
-pub(crate) fn over_the_others(run: i32) {
-    raw::laid(run, "Shop", [0.0, 0.0]);
+/// Puts the window with the page exactly over the one other of this app that it leaves.
+pub(crate) fn over_another(run: i32) {
+    raw::beside(run, "Shop", 1);
+    std::thread::park_timeout(Duration::from_secs(1));
+    raw::over(run, "Shop");
     super::panel::raise(run);
+}
+
+/// The other one is where it was before, with the keyboard in it.
+pub(crate) fn under_no_more(run: i32) {
+    aside(run);
+    raw::raises_another(run, "Shop");
 }
 
 /// Has a piece of the window with the page show, and one of each other window of this app.

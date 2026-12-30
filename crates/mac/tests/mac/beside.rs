@@ -89,6 +89,10 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
     }
 }
 
+/// For 20 s after a step without a control, such as a menu item's, or a touch of the person's in the browser, it can't be told which page
+/// asked. What the row before did, or this one itself, isn't to count (run 52647684286: unknown each time on 15 and 26 after a menu item).
+const PAST: Duration = Duration::from_secs(21);
+
 /// Opens the window for files, and once more if it can't be told which page asked. How its button is called and how it shows files.
 fn opens_known(t: &Try) -> (String, String) {
     let known =
@@ -107,13 +111,13 @@ fn opens_known(t: &Try) -> (String, String) {
     again
 }
 
-/// The page that asks is in sight, and right under its window lie the others of the same browser. A file is chosen by its rows all the same.
+/// The page that asks is in sight, and right under its window lies another one of the same browser. A file is chosen by its rows all the same.
 pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
     *t.wants.lock().unwrap() = "";
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    window::over_the_others(run);
+    window::over_another(run);
     let _ = Command::new("open").arg(&t.theirs_at).status();
-    std::thread::park_timeout(Duration::from_secs(4));
+    std::thread::park_timeout(PAST);
     let under = |t: &Try| {
         let is = |v: &View| v.pageless.iter().any(|(_, why)| *why == Some(engine::COVERED));
         t.until("the windows of it", |v| Some(is(v)))
@@ -125,11 +129,14 @@ pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
     }
     // Safari's window with its start page may not count as one that should have a page.
     if !(before && under(t)) {
-        println!("       NOT SHOWN: no other window was told as covered all the while");
+        println!(
+            "       NOT SHOWN: no other window was told as covered before the first click and after the last"
+        );
     }
     t.hands_over(&open, &format!("a window under it, {view}"), file);
     t.cancels();
-    window::aside(run);
+    // The next row needs a letter to go there.
+    window::under_no_more(run);
 }
 
 /// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
@@ -137,7 +144,7 @@ pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
 /// there: the question is about the file, and comes once. If it works from behind all the same, that is fine too.
 pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     *t.wants.lock().unwrap() = "";
-    std::thread::park_timeout(Duration::from_secs(3));
+    std::thread::park_timeout(PAST);
     let (open, view) = opens_known(t);
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     window::hangs(run, "one window");
