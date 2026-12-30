@@ -513,6 +513,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **A click with a key held for less than 100 ms** can lose the key while an agent's app is brought forward. _To be counted: none lost or wrong in 400 each at 100 and 120 ms, and any other told_
 - **Letters typed right after a message box came** can be lost. The answer to the agent is meant to say so (#168). _To be counted_
 - **A step that worked can be told as "It didn't change".** Seen with a tick in Chrome behind the lock. An agent may then do it once more
+- **A button without a name is called by the words in it**, on Windows also by those in a frame of a website that is at "never". A few words of that website can be told that way. _Known; the shared mend comes before the first release for Windows_
 - **Where a link leads isn't told.** So a rule for a website doesn't stop a link that leads there, and the question can't name the address
 - **The question about a dialog may not name its website**
 - **A Store app in full screen** may not count as yours while an agent's app is in front. It isn't measured

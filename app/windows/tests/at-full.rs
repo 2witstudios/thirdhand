@@ -36,6 +36,10 @@ impl server::Who for Everyone {
             times: None,
         };
         caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+        if let Ok(host) = std::env::var("TRIAL_NEVER") {
+            let site = Where::Site(engine::place::Site::Host(host));
+            caller.layers[0].rules.push(Rule { answer: Answer::Never, id: "never".to_owned(), ..all(site) });
+        }
         caller.name = says.to_owned();
         server::Known { caller, speaks_for_person: self.chat }
     }
