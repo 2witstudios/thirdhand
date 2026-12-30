@@ -96,7 +96,7 @@ function Install-ThirdHand {
         Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-Host "Third Hand $version is in $to."
-    if ($later) { Write-Host "It couldn't be started from here. It starts when an agent on the PC's own desktop asks for it. If an older one still runs there, `"$to\thirdhand.exe`" quit ends it." }
+    if ($later) { Write-Host "It couldn't be started from here. It starts when an agent on the PC's own desktop asks for it. If an older one still runs there, this ends it: & `"$to\thirdhand.exe`" quit" }
     Write-Host "To give it to Claude Code: claude mcp add thirdhand -- `"$to\thirdhand.exe`" mcp"
     # The last thing said, so that nobody misses it.
     if ($named) { Write-Host "If an agent's settings name $named, change that to $to\thirdhand.exe. Until then it has no Third Hand." }
