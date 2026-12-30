@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "asking"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde_json",
 ]
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "psl",
  "serde_json",
@@ -57,7 +57,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "mac-hands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "block2",
  "engine",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "asking",
  "engine",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "windows-hands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "engine",
  "windows",
