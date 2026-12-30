@@ -1,5 +1,5 @@
-//! The same program for `app/windows/suite/vouch.py`: whom it believes is decided by the shipped code, and what the person presses
-//! stands in a file. Nobody else is asked, and the
+//! The same program for `app/windows/suite/vouch.py`: whom it believes is decided by the shipped code, and what the person
+//! presses stands in a file. Nobody else is asked, and the
 //! answer is no. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
