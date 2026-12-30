@@ -1,4 +1,4 @@
-# Known limits of thirdhand 0.3.2 on a Mac
+# Known limits of thirdhand 0.3.3 on a Mac
 
 This page is for the Mac only. Windows has [a page of its own](known-limits-windows.md).
 
