@@ -67,9 +67,12 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             if name == "Kept" { stand(0.5, keeps: true) }
             Thread.sleep(forTimeInterval: after)
         }
+        var began = 0.0
         for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
             NotificationCenter.default.addObserver(forName: name, object: list.menu, queue: nil) { _ in
                 told("menu \(what), app active: \(NSApp.isActive)")
+                let now = ProcessInfo.processInfo.systemUptime
+                if what == "begins" { began = now } else { told("menu stood \(Int((now - began) * 1000)) ms") }
             }
         }
         return list

@@ -163,7 +163,7 @@ fn late(folder: &Path) {
                 letter_a();
             })
         });
-        let (out, changes) = choose_and_watch(&engine, &form, name);
+        let (out, changes, gap) = lists::choose_and_watch(&engine, &form, name);
         hand.into_iter().for_each(|hand| hand.join().unwrap());
         let told = form.told().split_off(told);
         println!("       the form says {told:?}");
@@ -176,12 +176,18 @@ fn late(folder: &Path) {
         };
         let right = if comes { chosen == [&format!("{name}=Business")] } else { chosen.is_empty() };
         let menu: Vec<_> = told.iter().filter_map(|t| t.strip_prefix("menu ")?.split(',').next()).collect();
-        let once = matches!(menu[..], [_, "begins", "ends"]);
+        // How long it stood, by the form itself, if it came up once and went.
+        let stood = match menu[..] {
+            [_, "begins", "ends", stood] => stood.split(' ').nth(1).and_then(|ms| ms.parse().ok()),
+            _ => None,
+        };
         let soon = match changes[..] {
             [came, went] => came >= Duration::from_millis(after) && went - came < Duration::from_millis(300),
             // One that is there for some 10 ms can come and go between two looks (macOS 26, run 52628031050). The form was told of it.
-            [] if once => {
-                println!("       NOT SEEN: its list. The form says that it came up once, and went");
+            [] if stood.is_some_and(|ms| gap >= Duration::from_millis(ms)) => {
+                println!(
+                    "       NOT SHOWN: its list. By the form it stood for {stood:?} ms, and there were {gap:?} between two looks"
+                );
                 unseen += 1;
                 true
             }
@@ -330,30 +336,6 @@ fn their_windows(folder: &Path) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
-fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<Duration>) {
-    let (run, from) = (form.run, clock::now());
-    let watch = std::thread::spawn(move || {
-        let mut changes: Vec<Duration> = Vec::new();
-        while clock::now().since(from) < Duration::from_secs(4) {
-            let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
-            if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
-                changes.push(clock::now().since(from));
-            }
-            std::thread::park_timeout(Duration::from_millis(2));
-        }
-        changes
-    });
-    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Business"}]));
-    println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
-    let changes = watch.join().unwrap();
-    println!(
-        "       its list came and went after {} ms",
-        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and ")
-    );
-    (out, changes)
 }
 
 /// The key as from the hardware.
