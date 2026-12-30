@@ -171,10 +171,18 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
         }
         println!("STILL {browser}, {key}: {still:?}");
     }
-    // Safari doesn't say where the cursor is, so no letter goes there (docs/known-limits.md).
-    assert!(browser == "Safari" || t.takes.len() > 9, "no key arrived in a page that keeps still");
-    assert_eq!(still.told + still.untold, 0, "a key went elsewhere on a page that keeps still");
-    let mut untold = 0;
+    // Safari doesn't say where the cursor is, so no letter goes there, and Return doesn't either (docs/known-limits.md). So its rows show nothing
+    // of what the agent hears. Once a key does arrive they have to be judged as Chrome's are, and the limits are out of date.
+    let safari = browser == "Safari";
+    let arrives = |count: &Count| {
+        assert!(count.right + count.elsewhere() == 0, "keys arrive in Safari now: judge its rows")
+    };
+    assert!(safari || t.takes.len() > 9, "no key arrived in a page that keeps still");
+    assert_eq!(still.elsewhere(), 0, "a key went elsewhere on a page that keeps still");
+    if safari {
+        arrives(&still);
+    }
+    let (mut untold, mut second) = (0, Count::default());
     let (aimed, evenly) = (rounds("THIRDHAND_AIMED", 24), rounds("THIRDHAND_EVENLY", 0));
     for (key, to) in [("z", "Second"), ("z", "Secret"), ("return", "Third")] {
         for behind in [false, true] {
@@ -195,15 +203,29 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
                 );
             }
             println!("AIMED {browser}, {key} and the cursor goes to {to}, behind {behind}: {count:?}");
-            // Chrome can still name the field where the cursor was when the letter shows in the other one, where the agent sees it: 28 of 415,
-            // and one more look at once didn't help (run 52793994660). For a password field and a form none is let pass.
-            match to {
-                "Second" => assert!(count.untold * 4 <= count.told + count.untold, "too many went untold"),
-                _ => untold += count.untold,
+            if to == "Second" {
+                (second.told, second.untold) = (second.told + count.told, second.untold + count.untold);
+            } else {
+                untold += count.untold;
             }
             assert!(count.moved * 2 > aimed, "the cursor hardly moved, so this shows nothing");
+            // Of 48 at least 37 did (runs 52788969211 and 52793994660).
+            if safari {
+                arrives(&count);
+            } else {
+                assert!(
+                    count.elsewhere() * 2 >= aimed,
+                    "too few keys landed in the other field, so this shows nothing"
+                );
+            }
         }
     }
+    // Chrome can still name the field where the cursor was when the letter shows in the other one, where the agent sees it: 28 of 415, and one
+    // more look at once didn't help (run 52793994660). For a password field and a form none is let pass.
+    assert!(
+        second.untold * 4 <= second.elsewhere(),
+        "too many letters went elsewhere and the agent wasn't told"
+    );
     if evenly > 0 {
         let mut count = Count::default();
         for n in 0..evenly {
@@ -215,6 +237,13 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
         untold += count.untold;
     }
     assert_eq!(untold, 0, "keys went elsewhere and the agent wasn't told");
+}
+
+impl Count {
+    /// Keys that did what they do in the other field.
+    fn elsewhere(&self) -> usize {
+        self.told + self.untold
+    }
 }
 
 impl Trial {
