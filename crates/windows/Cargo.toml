@@ -81,3 +81,6 @@ panic = "deny"
 todo = "deny"
 dbg_macro = "deny"
 disallowed_methods = "deny"
+
+[[test]]
+name = "lost_key"

@@ -1,0 +1,24 @@
+name: Measure
+on: { push: { branches: [pu/measure-lost-release] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  key:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      # This branch: main with the trial in it. Its code in crates/windows/src and crates/engine is main's.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { path: main, persist-credentials: false }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { path: head, ref: e04f31df532fb0207e6ad365915122e0b15f4366, persist-credentials: false }
+      - name: The same test in both, and both built
+        run: |
+          Copy-Item main/crates/windows/tests/lost_key.rs head/crates/windows/tests/
+          Add-Content head/crates/windows/Cargo.toml "`n[[test]]`nname = `"lost_key`""
+          foreach ($one in 'main', 'head') { Push-Location $one; git log -1 --format="$one is %h %s"; rustup toolchain install; cargo test -p windows-hands --locked --test lost_key --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
+      - run: ./main/.github/clear-desktop.ps1
+      - run: python main/app/windows/suite/lost_key.py main head 60 145
+        timeout-minutes: 160
