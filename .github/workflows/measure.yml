@@ -1,0 +1,22 @@
+name: Measure
+run-name: "Text and press in one call, while the person types into the dialog"
+on: { push: { branches: [pu/choice-saveonecall] } }
+permissions: { contents: read, actions: read }
+jobs:
+  rows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    env: { PYTHONUTF8: 1, PROOF: "." }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52629558892, github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - run: proof/apps/windows/build.ps1 winforms
+      - run: ./.github/clear-desktop.ps1
+      - run: python app/windows/suite/onecall.py winforms 10
