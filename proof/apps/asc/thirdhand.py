@@ -188,7 +188,6 @@ def page_text(shown):
     """The words of a look, one after another: what an agent can give to `app-store declared`."""
     return " ".join(w for l in shown.splitlines() for w in re.findall(r'"((?:[^"\\]|\\.)*)"', l))
 
-
 # The checks, in the job's order. Each answers with (passed, what was seen).
 def opens_the_new_app_form(w): ok, out = w.act(("click", "Add"), ("click", "New App"), ("wait", "Primary Language")); return ok and w.soon("dialog", "New App"), out
 def reads_every_mistake_at_once(w):
@@ -308,7 +307,7 @@ def reads_the_draft_back_whole(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); time.sleep(.3)
     shown = w.look(); return all(l in shown for l in REPLY.splitlines() if l), shown
 def attaches_a_file(w):
-    """The file has to arrive, and its folder has the same names afterwards. On Windows the system's window may come forward."""
+    """The file has to arrive, and its folder has the same names afterwards. In one step, as the tool tells every agent to; only where that is refused, through the system's window for files, which may come forward on Windows."""
     # The Mac's window doesn't show the folder for temporary files.
     place = w.folder if WINDOWS else pathlib.Path(tempfile.mkdtemp(prefix="made-up-", dir=pathlib.Path.home()))
     file = place / "proof.txt"; file.write_text("made up"); names = lambda: sorted(p.name for p in [*place.parent.glob("written*"), *place.parent.glob(place.name), *place.iterdir()]); before = names(); n = len(w.rows())
@@ -317,7 +316,6 @@ def attaches_a_file(w):
         """Does it, and keeps what is new in the window after it."""
         ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, " ".join(out.splitlines()[:3])[:400], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
     try:
-        # In one step, as the tool tells every agent to. Only where that is refused, through the window for files.
         if does(("choose", w.ref("button", "Attach File: No file chosen"), str(file))): ok = w.soon("done", "attachment", n); return ok and names() == before, (trace, before, names())
         ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
         if WINDOWS:
