@@ -2,7 +2,7 @@
 all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
 import itertools, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time
 from here import TRACE, Watch, front_app
-from clicks import at, click, t, u
+from clicks import at, bring, click, t, u
 from mcp import ANSWER
 HERE = pathlib.Path(__file__).parent.parent
 def folder():
@@ -23,12 +23,21 @@ def files(c, w, a, check):
         if not ok: raise RuntimeError(f"no file window came: {out}")
         fine = before.endswith(f" {them.pid}") and set(seen.longest) == {before} and at(*spot) == theirs
         return fine, (before, seen.moves, at(*spot) == theirs)
+    def back():
+        """The person in their own app again. Chrome stays in front after a file window, and a window that lies behind it isn't let over it: a new one is."""
+        nonlocal them, theirs; them.kill(); them, theirs = person(); return theirs_in_front(theirs, spot)
     try:
         lay = []
         for name, said, want in (("a file by its full path", one, ["proof.txt 3"]), ("one in another folder, with the same name", deep, ["proof.txt 7"]), ("one with spaces and letters of other scripts", two, ["zwei Wörter 文.txt 5"]),
                                  ("one with a short folder name", str(short / "proof.txt"), ["proof.txt 3"]), ("two at once", f'"{one}" "{two}"', ["proof.txt 3", "zwei Wörter 文.txt 5"]), ("two of two folders", f'"{one}" "{deep}"', ["proof.txt 3", "proof.txt 7"])):
             lay.append(opened()); ok, out, ms = c.act(a, ("type", "File name:", said), ("click", "Open")); right = got(want) and ok; check(f"{name} ({ms} ms)", right, (w.state["files"], out, lay[-1]))
             if not right: c.act(a, ("click", "Cancel"))
+        # A click of the person in the browser may have asked for the window that comes within 10 s of it. Then nobody can tell which website
+        # did, and nothing is chosen. They are back in their own app at once, so that only the click can be the reason.
+        before = w.state["files"]; came, there = bring(w.pid), back(); _, out, _ = c.act(a, ("choose", "Screenshots: No file chosen", one)); time.sleep(.5)
+        check("right after a click of the person in the browser, one step chooses nothing and says why", came and there and "can't be told which website asked" in out and w.state["files"] == before, (came, there, w.state["files"], before, out)); c.act(a, ("click", "Cancel"))
+        # The same with the person in their own app for longer than that.
+        there = back(); time.sleep(11); now = c.look(a)[1]; check("the file window is gone, and the person is in their own app for the files in one step", "File name:" not in now and there and front_app().endswith(f" {them.pid}"), (there, front_app(), now[:1000]))
         for name, path, want in (("a file in one step", one, ["proof.txt 3"]), ("another in one step", two, ["zwei Wörter 文.txt 5"])):
             ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path)); check(f"{name} ({ms} ms)", got(want) and ok, (w.state["files"], out))
         before = w.state["files"]; ok, out, _ = c.act(a, ("choose", "Screenshots: No file chosen", str(long / "none.txt"))); check("one step for a file that isn't there sends nothing", not ok and w.state["files"] == before, (w.state["files"], out)); c.act(a, ("click", "Cancel"))
