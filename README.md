@@ -54,9 +54,9 @@ It is not a sandbox. Name-based checks can miss things, and an agent that also h
 
 ## Tests
 
-A push that changes what they test runs the suites on GitHub's hosted machines, with macOS 15 and 26 and Windows: `bench/test.py` (apps), `bench/typing.py` (someone types while an agent works), `bench/web/test.py` (a page in Chrome) and, on Windows, `bench/quick.py`. A failed one leaves its log, thirdhand's own record and pictures of the hosted screen with the run.
+A push that changes what they test runs the suites on GitHub's hosted machines, in real apps and browsers: `crates/mac/tests` on macOS 15 and 26, and `crates/windows/tests` and `app/windows/suite` on Windows Server 2025 and Windows 11 on ARM. In some of them a simulated person types while an agent works. A failed one leaves its log with the run. One from `app/windows/suite` can also leave a picture of the hosted screen and what the test apps wrote down.
 
-They open windows, take the front and end TextEdit and Calculator, so on any other machine they refuse to start unless given `--nobody-here`. No question to the person can be answered yes in them. `bench/goal.py` and `bench/web/goal.py` time Claude on whole jobs.
+They open windows, take the front and end apps, so run them only on a machine that nobody is using. Not all of them check that for you.
 
 `./check.sh` runs what CI checks on the new code in `crates/`. Before a push that touches the server, the engine or the hands, run `./check.sh windows`: it finds what no longer compiles for Windows, from any computer, once `rustup target add x86_64-pc-windows-msvc` is done.
 
