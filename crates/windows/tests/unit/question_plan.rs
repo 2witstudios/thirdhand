@@ -77,6 +77,15 @@ fn a_question_that_the_screen_has_no_room_for_is_not_asked() {
 }
 
 #[test]
+fn a_screen_that_is_too_narrow_or_too_low_is_no_place_for_it() {
+    // The window at 200 %, on the screen of a small remote session.
+    let small = RECT { left: 100, top: 50, right: 900, bottom: 650 };
+    assert!(!holds(&small, 920, 400) && !holds(&small, 460, 601));
+    assert!(holds(&small, 800, 600));
+    assert!(!holds(&RECT::default(), 460, 200), "Windows didn't say how large it is");
+}
+
+#[test]
 fn all_buttons_are_inside_and_apart() {
     let a = stood(&CODE);
     let (wide, high) = (a.place.right - a.place.left, a.place.bottom - a.place.top);

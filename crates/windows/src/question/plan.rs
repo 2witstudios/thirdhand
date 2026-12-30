@@ -66,6 +66,11 @@ fn font(dpi: i32, heading: bool) -> HFONT {
     }
 }
 
+/// Whether a window of this size is all inside: at 200 % a small screen is too narrow for it, too.
+fn holds(screen: &RECT, width: i32, height: i32) -> bool {
+    width <= screen.right - screen.left && height <= screen.bottom - screen.top
+}
+
 /// Everything about the window but the window.
 pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> Asking {
     // SAFETY: takes nothing.
@@ -119,7 +124,7 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
         words: words.to_owned(),
         place: RECT { left, top, right: left + width, bottom: top + height },
         // Windows measures a text that is far longer as nothing.
-        whole: height <= screen.bottom - screen.top && heading.len() + words.len() < 20_000,
+        whole: holds(&screen, width, height) && heading.len() + words.len() < 20_000,
         buttons: placed,
         fonts,
         margin,
