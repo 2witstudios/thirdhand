@@ -50,6 +50,8 @@ static class Shared
         var own = SynchronizationContext.Current!; var asked = new EventWaitHandle(false, EventResetMode.AutoReset, "ProofBusy");
         new Thread(() => { while (asked.WaitOne()) own.Post(_ => { Log.Write("busy"); Thread.Sleep(600); Log.Write("busy no more"); }, null); }) { IsBackground = true }.Start();
     }
+    /// Opened with PROOF_CLAIMS=1, an app has a field that says it has the cursor, whoever has it.
+    public static readonly bool Claims = Environment.GetEnvironmentVariable("PROOF_CLAIMS") == "1";
     /// Opened with PROOF_ASKS=1, an app has a box that asks something in a message box of the system's while it is ticked.
     public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
     public static void Ask(nint owner)

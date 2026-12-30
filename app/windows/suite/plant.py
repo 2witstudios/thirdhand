@@ -1,17 +1,28 @@
 """Takes out one of the hands' own checks at a time, and puts the source back.
 
   plant.py --tests     each fault that a unit test has to notice: exits 1 if one stays green
+  plant.py --suites    each fault that a suite on the desktop has to notice, with programs built already: exits 1 if one stays green
   plant.py NAME...     builds a program with that fault for the suites in `web`: build/at-full-NAME.exe"""
-import pathlib, re, shutil, subprocess, sys
+import os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC = ROOT / "crates/windows/src"
 # name: file, what is there, what stands there instead
 PROGRAMS = {
     "loading": ("drawn.rs", "self.busy |= self.lacks_page(top);", "self.busy |= top == -1 && self.lacks_page(top);"),
+    # A control that says it has the cursor is believed: the page's, any, or the browser's own by the look before.
+    "page-believed": ("cursor.rs", ".filter(|k| system()", ".filter(|k| n.control.in_page() || system()"),
+    "believed": ("cursor.rs", ".filter(|k| system() == Some(k.clone()))", ".filter(|_| system().is_some() || true)"),
+    "not-asked": ("cursor.rs", "            Some(n) => {\n", "            Some(n) if !n.control.in_page() => Some(n.key),\n            Some(n) => {\n"),
     # Only what the browser says of an element, and not that the frame begins with it: a website can write all of that itself.
     "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
+}
+# With this fault the suite has to turn red, and to say this.
+SUITES = {
+    "page-believed": ("web/elsewhere.py Chrome 6 there", "keys went to the other one"),
+    "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
+    "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
 }
 # The same, and before it the test that has to turn red.
 TESTS = {
@@ -53,6 +64,18 @@ def notices(name, test, *fault):
     return red
 
 
+def turns_red(name, suite, says):
+    here = pathlib.Path(__file__).parent
+    apart = here / f"build-{name}"
+    shutil.copytree(here / "build", apart, dirs_exist_ok=True)
+    shutil.copy(here / f"build/at-full-{name}.exe", apart / "at-full.exe")
+    script, *args = suite.split()
+    out = subprocess.run([sys.executable, here / script, *args], cwd=ROOT, env={**os.environ, "BUILT": str(apart)}, capture_output=True, text=True, encoding="utf8", errors="replace")
+    red = out.returncode != 0 and says in out.stdout
+    print(f"{name}: {'noticed' if red else 'NOT NOTICED'} by {suite}\n{(out.stdout + out.stderr)[-3000:]}", flush=True)
+    return red
+
+
 def builds(name):
     # In a folder of its own: what is built here never lies where a program for people is taken from.
     apart = ROOT / "target/planted"
@@ -65,5 +88,7 @@ def builds(name):
 
 if sys.argv[1:] == ["--tests"]:
     sys.exit(not all([notices(name, *fault) for name, fault in TESTS.items()]))
+if sys.argv[1:] == ["--suites"]:
+    sys.exit(not all([turns_red(name, *fault) for name, fault in SUITES.items()]))
 for wanted in sys.argv[1:]:
     builds(wanted)

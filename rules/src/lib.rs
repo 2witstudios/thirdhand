@@ -155,7 +155,9 @@ const APART: [(&[&str], usize); 8] = [
     // frame, and one that can be written in as a whole is a page all the same.
     // 5 so that an agent in Firefox hears what to use instead, and one in a mail program with the same windows doesn't.
     // 15 so that no name in a question is clipped, and what the screen has no room for is not asked. 5 of them are for its width.
-    (&["crates/windows/", "app/windows/"], 10_511),
+    // 6 so that a control which says of itself that it has the cursor is believed only if Windows names the same one: two can say it at
+    // once. 2 of them write down whom a key was judged for, or a test could tell nothing of it.
+    (&["crates/windows/", "app/windows/"], 10_518),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
