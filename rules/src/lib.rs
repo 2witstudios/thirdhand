@@ -155,9 +155,8 @@ const APART: [(&[&str], usize); 8] = [
     // frame, and one that can be written in as a whole is a page all the same.
     // 5 so that an agent in Firefox hears what to use instead, and one in a mail program with the same windows doesn't.
     // 15 so that no name in a question is clipped, and what the screen has no room for is not asked. 5 of them are for its width.
-    // 32 to tell the agent of a key also if theirs came in front only after it was sent, and before the app took it.
-    // 6 so that a window of the app's that wants to come forward is there before the last look, and not only after the key.
-    (&["crates/windows/", "app/windows/"], 10_549),
+    // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
+    (&["crates/windows/", "app/windows/"], 10_551),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

@@ -129,17 +129,19 @@ pub(crate) fn press(
         let open: Vec<_> = open.filter(|w| desk::shown(*w)).collect();
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
-        let still = s.still(judged, chord.puts(), until);
-        // While it answered all that, a window of its own that wants to come forward had to wait, and would now come with the key. So that
-        // has its turn first. After it only Windows is asked: for the cursor here, and for the window in `send`.
-        if !desk::answers(front, until) {
-            return Err(No::Hung);
-        }
-        if !still || s.focus(windows) != judged {
+        if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
+        // While it answered all that, a window of its own that wants to come forward had to wait, and would now come with the key. So that
+        // has its turn first. After it no app is asked: Windows names the cursor here, and the window in `send`.
+        if !desk::answers(front, until) {
+            return Err(No::Hung);
+        }
+        if s.focus(windows) != judged {
+            return Err(No::Changed);
+        }
         clock::trace("a key goes");
         return send(s.pid, &keys, front, &open, until);
     }
