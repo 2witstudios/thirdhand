@@ -390,7 +390,6 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
 
 /// Such a page, with the parts that a yes to it is for as well.
 const UNTOLD: &str = "a page whose website can't be told, and every part of it that can't be told either (these may be its own or from elsewhere)";
-
 /// Characters of it that every window shows whole, with what is said of a longer yes behind it. Two names always fit.
 const MOST: usize = 600;
 

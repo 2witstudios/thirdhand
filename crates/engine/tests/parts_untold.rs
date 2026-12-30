@@ -57,8 +57,11 @@ fn a_cursor_that_cant_be_seen_is_asked_about_at_each_step() {
         assert_eq!(heard.asked(), [&part, &somewhere], "{key}: {}", heard.out.text);
     }
     assert_eq!(desk.record(), ["Italic", "Italic"]);
-    // And one yes is for one key.
+    // And one yes is for one key, so none that lasts is spoken of.
+    desk.caller.job = Some("a".into());
     let heard = act(&desk, Said::Once, &[click, ("press", "cmd+b", ""), ("press", "cmd+b", "")]);
+    let blind = |q: &&Question| q.what == somewhere;
+    assert!(heard.asked.iter().filter(blind).all(|q| q.told(true, true) == somewhere), "{:?}", heard.asked);
     let asked = heard.asked();
     assert_eq!(asked.iter().filter(|q| **q == somewhere).count(), 2, "{asked:?}\n{}", heard.out.text);
     assert!(!asked.iter().any(|q| q.starts_with(common::ONCE_MORE)), "{asked:?}");
@@ -103,4 +106,11 @@ fn a_file_in_a_file_is_asked_about_by_itself() {
     assert_eq!((seen.asked(), seen.asked[0].told(false, false).as_str()), (vec![own], own));
     let text = &seen.out.text;
     assert!(text.contains("the page") && !text.contains("another in it"), "{text}");
+    let part = look(&desk, Said::Once, Some("a page that is no website's"));
+    assert_eq!(
+        part.asked[1].what,
+        "open and use every part of a page that is no website's that is no website's"
+    );
+    assert!(part.asked[1].told(true, false).ends_with(more), "{}", part.asked[1].told(true, false));
+    assert!(part.out.text.contains("another in it"), "{}", part.out.text);
 }

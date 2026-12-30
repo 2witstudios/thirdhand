@@ -285,6 +285,30 @@ fn a_part_in_more_pages_than_a_question_can_name_is_refused() {
     assert!(seen.out.failed && seen.out.text.contains("so nobody was asked"), "{}", seen.out.text);
 }
 
+/// A window cuts what is longer than 1000 characters.
+#[test]
+fn the_longest_question_about_a_part_is_shown_whole() {
+    let long = |x: &str| format!("{0}.{0}.{0}.{1}.example.com", x.repeat(60), x.repeat(58));
+    let (outer, middle, inner) = (format!("{}.example.com", "a".repeat(60)), long("b"), long("c"));
+    assert_eq!(inner.len(), 253);
+    let [a, b, c] = [&outer, &middle, &inner].map(|host| format!("https://{host}/"));
+    let widgets = vec![
+        w(Role::Window, "Shop"),
+        text("the page", &[&a]),
+        text("a part", &[&b, &a]),
+        button("Bold", &[&c, &b, &a]),
+    ];
+    let desk = browser(widgets);
+    let _ = look(&desk, Said::Once, None);
+    let _ = look(&desk, Said::Once, Some(&middle));
+    let seen = look(&desk, Said::Once, Some(&inner));
+    let last = seen.asked.last().unwrap();
+    assert_eq!(last.what, format!("open and use {inner} in {middle} in {outer}"));
+    let whole = last.told(true, true);
+    assert!(whole.ends_with(&format!("A longer yes is for {inner} everywhere")), "{whole}");
+    assert!((900..1000).contains(&whole.chars().count()), "{}", whole.chars().count());
+}
+
 /// The same website in two pages is two parts, and a yes for once is to one of them.
 #[test]
 fn a_yes_for_once_to_a_part_isnt_one_to_its_website_elsewhere() {

@@ -19,7 +19,6 @@ use crate::watch::Seen;
 
 /// Characters for the names of websites that aren't shown.
 const NAMED: usize = 1_000;
-
 const IN_A_PART: &str = "If it may be in a part of the page that isn't shown, look with that part's name as the `filter` first. A look at the window names such parts after \"Not shown\".";
 
 /// A window without what the agent may not hear of it.

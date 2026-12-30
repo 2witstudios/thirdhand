@@ -62,11 +62,11 @@ impl Question {
         let offered = longer && self.for_job.is_some() || always && self.always.is_some();
         let page = self.opens.as_ref().filter(|_| offered && self.now.is_none()).map(|(need, _)| &need.page);
         let button = longer && self.for_job.as_ref().is_some_and(|r| r.control.is_some());
-        let lasts = match page.and_then(|page| page.last()) {
-            Some(Site::Local) => format!("{LONGER}every page that is no website's"),
-            Some(site) => format!("{LONGER}{site} everywhere"),
-            None if button => format!(". A yes {yes} is one to this button also with other things filled in"),
-            None if always && folder && self.always.is_some() => ALWAYS.to_owned(),
+        let lasts = match page.map(Vec::as_slice) {
+            Some([.., Site::Local]) => format!("{LONGER}every page that is no website's"),
+            Some([.., site]) => format!("{LONGER}{site} everywhere"),
+            _ if button => format!(". A yes {yes} is one to this button also with other things filled in"),
+            _ if always && folder && self.always.is_some() => ALWAYS.to_owned(),
             _ => String::new(),
         };
         let (before, after) = self.what.split_at(self.what.len().saturating_sub(after));
