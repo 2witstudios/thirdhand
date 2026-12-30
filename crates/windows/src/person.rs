@@ -45,7 +45,7 @@ fn lost(ours: Option<usize>) -> Option<&'static str> {
             "Ctrl+Alt+Escape doesn't work, because another app has it. Press Ctrl+Alt+Shift+Escape to stop agents.",
         ),
         None => Some(
-            "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, then “Stop agents”.",
+            "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, maybe under the arrow there, then “Stop agents”.",
         ),
     }
 }

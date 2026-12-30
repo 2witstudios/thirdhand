@@ -206,7 +206,7 @@ fn it_says_what_working_from_away_takes_and_costs() {
 /// With as many phones as there can be, it all fits as well.
 #[test]
 fn a_lost_stop_key_is_said_above_the_rest() {
-    const LOST: &str = "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, then “Stop agents”.";
+    const LOST: &str = "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, maybe under the arrow there, then “Stop agents”.";
     let host = lacks("lost", Some(LOST));
     (0..16).for_each(|n| connect(&host, n, &format!("{n:02}{}", "W".repeat(38))));
     let shown = press(&host, &[]);
