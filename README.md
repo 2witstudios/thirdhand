@@ -20,10 +20,11 @@ For the newest version later: `/Applications/thirdhand.app/Contents/MacOS/thirdh
 
 The programs for Windows aren't signed yet. The script compares the download with the release's checksum, which shows a broken one and not who made it. If you download the zip in a browser instead and start it with a double click, Windows says "Windows protected your PC", and "More info" there leads to "Run anyway". Where Smart App Control is on, Windows blocks thirdhand, and it lets nobody make an exception for one program: wait for a signed version, and leave that protection on. The script's last line says how to give thirdhand to Claude Code. For the newest version later, run the script again.
 
-To remove it, take it out of Claude Code and end it before its folder goes:
+To remove it, close the agents that use it, as Windows holds the file as long as one does. Then:
 
     claude mcp remove thirdhand
     & "$env:LOCALAPPDATA\Programs\thirdhand\thirdhand.exe" quit
+    Start-Sleep 1
     Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\thirdhand"
 
 Its log stays in `.thirdhand` in your user folder.
