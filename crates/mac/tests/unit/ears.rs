@@ -32,3 +32,14 @@ fn of_many_changes_the_first_and_the_last_are_kept() {
     assert_eq!(heard.events.len(), 3);
     assert!(heard.events[0].at < heard.events[1].at);
 }
+
+/// It is told with what the app says next, and to nobody else.
+#[test]
+fn what_we_know_of_an_app_is_told_once_and_only_of_that_app() {
+    let me = std::process::id().cast_signed();
+    let (ears, others) = (Ears::new(me), Ears::new(me));
+    ears.tell(What::LeaveUnheard);
+    let told = |ears: &Ears| take(ears.key(), clock::now()).iter().map(|e| e.what).collect::<Vec<_>>();
+    assert_eq!(told(&ears), [What::LeaveUnheard]);
+    assert!(told(&ears).is_empty() && told(&others).is_empty());
+}
