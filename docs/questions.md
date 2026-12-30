@@ -690,7 +690,7 @@ thirdhand opens the process as soon as it has joined, and holds it as long as th
 - A no holds until thirdhand ends. No answer isn't a no: the questions then come in thirdhand's window, and it isn't asked again for that connection.
 - It is kept for this account and the PurePoint that is installed in that place (`HKEY_CURRENT_USER\Software\thirdhand`), so it outlives a restart and an update of either program.
 - **It can be taken back in thirdhand's settings, and that counts at once**, in this order:
-  1. From that moment nothing of PurePoint's counts as the person's: no level, no rule, no answer.
+  1. From that moment nothing of PurePoint's counts as the person's: no level, no rule that allows, no answer. Its rules can still make it stricter, as any program's can.
   2. Every call that runs ends before its next step, whoever's it is. The agent hears what was done and what wasn't: "Stopped by the person while this ran. They let agents go on since, but not with this." Agents aren't stopped by it.
   3. An answer to a question that was open in the chat doesn't count, and nothing is done for it. thirdhand takes no question back by itself: the card's answer is simply refused.
   4. All that was allowed for a job is gone.
