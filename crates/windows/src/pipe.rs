@@ -153,8 +153,29 @@ fn named(user: &str, this: &Path, installed: Option<&Path>) -> String {
     format!(r"\\.\pipe\thirdhand-{user}-{place}")
 }
 
+/// What thirdhand up to 0.3.2 called it. An agent that began with one of those goes on asking for that name.
+fn former(user: &str) -> HSTRING {
+    HSTRING::from(formerly(user, &std::env::current_exe().unwrap_or_default()))
+}
+
+fn formerly(user: &str, this: &Path) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut place = DefaultHasher::new();
+    this.to_string_lossy().to_lowercase().hash(&mut place);
+    format!(r"\\.\pipe\thirdhand-{user}-{:016x}", place.finish())
+}
+
 /// Joins the process that stays, if there is one.
 pub fn connect() -> Option<Pipe> {
+    joins(name)
+}
+
+/// The same by the former name. That may be an older version, or the same process.
+pub fn connect_formerly() -> Option<Pipe> {
+    joins(former)
+}
+
+fn joins(name: fn(&str) -> HSTRING) -> Option<Pipe> {
     let me = me().ok()?;
     let pipe = join(&name(&me), GENERIC_READ.0 | GENERIC_WRITE.0, 20).ok()??;
     // Someone else could have taken the name first.
@@ -211,6 +232,15 @@ pub static OURS: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 /// Gives each connection to `each`, on this thread. Comes back at once if another process already does.
 pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
+    serve(name, each)
+}
+
+/// The same for those who ask for the former name.
+pub fn listen_formerly(each: impl Fn(Pipe)) -> io::Result<()> {
+    serve(former, each)
+}
+
+fn serve(name: fn(&str) -> HSTRING, each: impl Fn(Pipe)) -> io::Result<()> {
     let me = me()?;
     let name = name(&me);
     let mut only_me = PSECURITY_DESCRIPTOR::default();

@@ -1,18 +1,24 @@
-"""install.py <zip> <version>: what a release has for this PC is put there by install.ps1 as people run it, exchanged for a newer one
-while an agent uses it, and left as it is if a download is broken. It installs, so it runs on hosted machines alone."""
-import functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, zipfile
+"""install.py <zip> <version> [<zip of 0.3.2>]: what a release has for this PC is put there by install.ps1 as people run it, exchanged for
+a newer one while an agent uses it, and left as it is if a download is broken. With the third, that one is ended and replaced, however
+often agents start it again. It installs, so it runs on hosted machines alone."""
+import ctypes, functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 if os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("It installs Third Hand, so only on a hosted machine.")
 given, version = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2]
 own = pathlib.Path(__file__).parent; home = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/thirdhand"
 there = pathlib.Path(tempfile.mkdtemp()); BAD = []
-quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
-web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(quiet, directory=str(there)))
+class Releases(http.server.SimpleHTTPRequestHandler):
+    """As GitHub: `latest` leads to the release's page, and its files lie below its tag."""
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/latest": self.send_response(302); self.send_header("Location", f"/tag/v{version}"); self.end_headers(); return
+        self.path = self.path.replace(f"/download/v{version}/", "/"); super().do_GET()
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Releases, directory=str(there)))
 threading.Thread(target=web.serve_forever, daemon=True).start()
 # The script as it is released, but for where it downloads from.
-script = (own.parent / "install.ps1").read_text(encoding="utf8"); real = "https://github.com/2witstudios/thirdhand/releases/latest/download'"
+script = (own.parent / "install.ps1").read_text(encoding="utf8"); real = "'https://github.com/2witstudios/thirdhand/releases'"
 assert script.count(real) == 1
-(there / "install.ps1").write_text(script.replace(real, f"http://127.0.0.1:{web.server_port}'"), encoding="utf8")
+(there / "install.ps1").write_text(script.replace(real, f"'http://127.0.0.1:{web.server_port}'"), encoding="utf8")
 
 
 def check(what, ok, more=""):
@@ -39,6 +45,7 @@ check("nothing is there before", not has(), has())
 shutil.copy(given, there / given.name); sums("0" * 64)
 out = install("powershell"); check("a broken download changes nothing, and says so", "broken" in out.stdout + out.stderr and not has(), has())
 sums(); out = install("powershell"); first = has()
+check("it says which version", f"Third Hand {version} is in" in out.stdout, out.stdout)
 check("it is installed", set(first) == {"thirdhand.exe", "app-store.exe", "LICENSE"} and f"{home}" in out.stdout, first)
 told = subprocess.run([home / "app-store.exe"], capture_output=True, text=True, timeout=20); check("app-store.exe starts", "app-store" in told.stdout + told.stderr)
 one = agent(); check("an agent is answered, by this version", says(one, 1) == version)
@@ -67,4 +74,42 @@ print("      runs:", runs.strip(), flush=True)
 one.stdin.close(); one.wait(20); subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=20)
 install("powershell"); check("and nothing old is left once no agent runs it", set(has()) == {"thirdhand.exe", "app-store.exe", "LICENSE"}, has())
 subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=20)
+
+
+def images():
+    """The file of each thirdhand that runs, by the name that it has now."""
+    k, u, found = ctypes.WinDLL("kernel32"), ctypes.c_ulong, []; k.OpenProcess.restype = ctypes.c_void_p
+    ids = (u * 8192)(); n = u(); ctypes.WinDLL("psapi").EnumProcesses(ids, ctypes.sizeof(ids), ctypes.byref(n))
+    for pid in ids[: n.value // 4]:
+        if not (h := k.OpenProcess(0x1000, 0, pid)): continue
+        name = ctypes.create_unicode_buffer(1024); size = u(1024)
+        if k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, name, ctypes.byref(size)) and "thirdhand" in pathlib.Path(name.value).name.lower(): found.append((pid, pathlib.Path(name.value)))
+        k.CloseHandle(ctypes.c_void_p(h))
+    return found
+def serves(pid): return " serve" in subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"], capture_output=True, text=True, env=ENV).stdout
+def former(turn, at):
+    """0.3.2 lies there, and an agent asks it something all the time, so it is started again as soon as it was ended."""
+    until = time.time() + 30
+    while images() and time.time() < until:
+        for exe in {file for _, file in images()}: subprocess.run([exe, "quit"], capture_output=True, timeout=30)
+        time.sleep(.3)
+    shutil.rmtree(at, ignore_errors=True); at.mkdir(parents=True)
+    with zipfile.ZipFile(sys.argv[3]) as z: z.extract("thirdhand.exe", at)
+    was = hashlib.sha256((at / "thirdhand.exe").read_bytes()).hexdigest()
+    a = subprocess.Popen([at / "thirdhand.exe", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE); over, said = threading.Event(), []
+    def asks():
+        while not over.is_set(): said.append(says(a, len(said) + 1)); time.sleep(.01)
+    t = threading.Thread(target=asks); t.start(); time.sleep(1); out = install("powershell"); time.sleep(1); over.set(); t.join(30)
+    old = [pid for pid, file in images() if pid != a.pid and hashlib.sha256(file.read_bytes()).hexdigest() == was and serves(pid)]
+    check(f"round {turn}: it was at work before, and has ended", "0.3.2" in said and not old and not out.stderr.strip(), (said[:3], old, out.stderr[-300:]))
+    return a, said
+if len(sys.argv) > 3:
+    assert version != "0.3.2", "then nobody could tell them apart"
+    for turn in range(5):
+        a, said = former(turn, home); check("and the same agent goes on with the new one", said[-1] == version, said[-5:]); a.kill(); a.wait()
+    first = home.parent.parent / "thirdhand"
+    for turn in range(3):
+        a, said = former(f"first tries, {turn}", first); a.kill(); a.wait()
+        check("it can't be started again there", not (first / "thirdhand.exe").exists(), list(first.glob("*")))
+        subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=30)
 print("BAD:", BAD, flush=True); sys.stdout.flush(); os._exit(bool(BAD))

@@ -133,7 +133,9 @@ jobs:
         run: |
           Expand-Archive $env:ZIP tried
           python .github/try-windows.py tried $env:VERSION; if ($LASTEXITCODE) { exit 1 }
-          python app/windows/tests/install.py $env:ZIP $env:VERSION
+          # The last one that knows its pipe by another name.
+          Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
+          python app/windows/tests/install.py $env:ZIP $env:VERSION before.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
 

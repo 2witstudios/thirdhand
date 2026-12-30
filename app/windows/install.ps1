@@ -10,7 +10,7 @@ function Install-ThirdHand {
     $ProgressPreference = 'SilentlyContinue'
     # An unchanged Windows lets no script file run, not even those behind Get-FileHash and Expand-Archive. So .NET does both.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $from = 'https://github.com/2witstudios/thirdhand/releases/latest/download'
+    $releases = 'https://github.com/2witstudios/thirdhand/releases'
     $to = "$env:LOCALAPPDATA\Programs\thirdhand"
     $programs = 'thirdhand.exe', 'app-store.exe'
 
@@ -24,7 +24,12 @@ function Install-ThirdHand {
     $new = Join-Path ([IO.Path]::GetTempPath()) "thirdhand-$([guid]::NewGuid())"
     New-Item -ItemType Directory $new | Out-Null
     try {
-        Write-Host 'Downloading Third Hand...'
+        # Which release is the latest, asked once: the program and its checksum have to be of the same one.
+        $ask = [Net.WebRequest]::Create("$releases/latest"); $ask.AllowAutoRedirect = $false; $ask.Timeout = 30000
+        $said = $ask.GetResponse(); $leads = "$($said.Headers['Location'])"; $said.Close()
+        if ($leads -notmatch '/tag/v(\d+\.\d+\.\d+)$') { throw 'GitHub does not say which Third Hand is the latest. Nothing was changed.' }
+        $version = $Matches[1]; $from = "$releases/download/v$version"
+        Write-Host "Downloading Third Hand $version..."
         Invoke-WebRequest "$from/$name" -OutFile "$new\$name" -UseBasicParsing
         Invoke-WebRequest "$from/SHA256SUMS" -OutFile "$new\SHA256SUMS" -UseBasicParsing
         $bytes = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("$new\$name"))
@@ -63,14 +68,23 @@ function Install-ThirdHand {
         }
         Copy-Item "$new\in\LICENSE" $to -Force
         foreach ($one in $aside) { Remove-Item "$to\$($one[1])" -Force -ErrorAction SilentlyContinue }
-        # An agent can have started the old one again just before. It also shows whether Windows lets the new one run.
+        # An agent can have started the old one again just before, and this ends it. It also shows whether Windows lets the new one run.
         try { & "$to\thirdhand.exe" quit | Out-Null } catch {
             throw "Third Hand is in $to, but Windows doesn't let it start: $_ Smart App Control blocks programs that nobody signed."
+        }
+        if ($LASTEXITCODE) { throw "Third Hand $version is in $to, but the one from before still runs. Sign out of Windows once to end it." }
+        # The first tries of Third Hand lay elsewhere. Nothing starts one again once it has another name.
+        $first = "$env:LOCALAPPDATA\thirdhand\thirdhand.exe"
+        if (Test-Path $first -PathType Leaf) {
+            Rename-Item $first "thirdhand.exe.$([guid]::NewGuid()).old"
+            Copy-Item "$to\thirdhand.exe" $first
+            try { & $first quit | Out-Null } finally { Remove-Item $first -Force -ErrorAction SilentlyContinue }
+            Write-Host "The older one in $(Split-Path $first) was set aside. If an agent's settings name it, put $to\thirdhand.exe there."
         }
     } finally {
         Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Write-Host "Third Hand is in $to."
+    Write-Host "Third Hand $version is in $to."
     Write-Host "To give it to Claude Code: claude mcp add thirdhand -- `"$to\thirdhand.exe`" mcp"
 }
 

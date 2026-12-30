@@ -117,7 +117,7 @@ pub const MOST_SHIPPED: usize = 16_650;
 /// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
 const APART: [(&[&str], usize); 9] = [
     // What people run to have it on their PC. Each release has it as a file of its own, as the Mac's below.
-    (&["app/windows/install.ps1"], 77),
+    (&["app/windows/install.ps1"], 91),
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
@@ -157,8 +157,8 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    // 578 so that PurePoint can ask in its chat here too: a pipe that both know, who joined it, and the person's own yes.
-    (&["crates/windows/", "app/windows/"], 11_169),
+    // 578 so that PurePoint can ask in its chat here too: a pipe that both know, who joined it, and their own yes. 55 so that an older one is ended.
+    (&["crates/windows/", "app/windows/"], 11_224),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

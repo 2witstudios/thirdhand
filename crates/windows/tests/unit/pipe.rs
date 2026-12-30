@@ -27,3 +27,11 @@ fn a_pipe_says_who_serves_it_and_none_is_not_unclear() {
     // It took that call for a client, and has no room for another.
     assert_eq!(serves(&name), Err(Unclear));
 }
+
+/// 0.3.2 has these names for these paths. Rust doesn't promise that they stay so.
+#[test]
+fn the_former_name_is_the_one_of_0_3_2() {
+    let named = |this: &str| formerly("S-1-5-21-1", Path::new(this));
+    assert_eq!(named(r"C:\Work\thirdhand.exe"), named(r"c:\work\THIRDHAND.EXE"));
+    assert_eq!(named(r"C:\work\thirdhand.exe"), r"\\.\pipe\thirdhand-S-1-5-21-1-96594ec9ccbc633b");
+}
