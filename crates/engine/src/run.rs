@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::clipboard::{look, pasted};
-use crate::done_on::{sites, went};
+use crate::done_on::{on_cursor, sites, went};
 use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -25,6 +25,7 @@ use crate::{halt::Going, handing};
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
 pub(crate) const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+const LEFT: &str = "The cursor moved meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.
@@ -238,7 +239,12 @@ impl<'a> Run<'a> {
         let now = sites(&self.watch.app, &action, &self.seen);
         let first = self.on.get_or_insert_with(|| now.clone());
         if now.iter().any(|site| !first.contains(site)) {
-            return Err(failed(if self.cursor.get().is_none() { MOVED } else { ELSEWHERE }));
+            return Err(failed(match self.cursor.get() {
+                // It was judged for something of the app's own, so no page can have gone.
+                _ if first.is_empty() && on_cursor(&action) => LEFT,
+                None => MOVED,
+                Some(_) => ELSEWHERE,
+            }));
         }
         Ok(action)
     }
@@ -319,19 +325,23 @@ impl<'a> Run<'a> {
             let words = format!("It was done, but not seen: {}", why.words);
             Receipt::Sent(Reason::new(words).done().stopping())
         };
+        // A form that is sent takes its field along, so this is asked at every look.
+        let mut beside = None;
         loop {
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 return unseen(why);
             }
+            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told));
             let changed = !self.told.same(&before);
+            let changed_by_it = changed && beside.is_none();
             let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
-            if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed && lost.is_none()) {
+            if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed_by_it && lost.is_none()) {
                 return receipt;
             }
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let hopes = receipt::may_come(acted, &self.seen, heard);
             if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
-                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost);
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost).because(beside);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

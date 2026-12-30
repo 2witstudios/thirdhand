@@ -1,6 +1,6 @@
 """Someone types in the app in front while an agent fills in a form behind it. Neither may get the other's text.
 Opens a window that takes the front and the keyboard: only for a machine nobody is using, so it runs in CI or with --nobody-here."""
-import ctypes, itertools, json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, itertools, json, os, pathlib, re, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import here
 import mcp
 from here import APP, OUT
@@ -53,6 +53,11 @@ def page():
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
+    def keys():
+        """Every key needs the browser in front for a moment, which is lent between their letters."""
+        ok, out, ms = c.act(a, ("type", "Version", ""), ("click", "Version"), *[("press", k) for k in "12345"]); time.sleep(.3); held = re.search(r'"Version" = "([^"]*)"', c.look(a)[1])
+        return bool(held) and held[1] == "12345" and "may have got it" not in out, f"{held and held[1]} {out}", ms
+    check("typing with pauses while keys are pressed in a page behind", 5, keys, .08, 1.6, 1, 8, keys=True)
     import clicks; from clicks import bring
     def consoles():
         all = set()

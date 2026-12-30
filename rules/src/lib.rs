@@ -63,8 +63,7 @@ pub const LONGEST_FILE: usize = 400;
 /// with what was asked right before and after. And 12 for the rows of a list that a system tells as options: in such a dialog
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
-/// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time.
+/// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier answer hears that nobody was asked this time.
 /// And 423 for choosing that file.
 /// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
 /// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
@@ -72,17 +71,15 @@ pub const LONGEST_FILE: usize = 400;
 /// window came, and one question is enough to look through a person's folders.
 /// And 17 so that a row is never called by what another website's frame in it says, one way for all systems.
 /// And 36 so that a page may call itself something else while the person reads the question, and a tab is told without its memory on every
-/// system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't read whole, and a name that says whom something
-/// is for or what a sum is for.
+/// system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't read whole, and a name that says whom something is for or what a sum is for.
 /// And 9 so that an agent hears which browser to use instead of one whose pages are never told, and isn't sent to a new tab there.
 /// And 20 so that a yes for once to a frame of another website shows that frame, and its question says how much it is for.
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
-/// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered.
-/// And 7 so that a question speaks of a yes that lasts only where the person can give one.
-/// And 95 for where a key landed: the field it was judged for shows just what the key gives, or a password field in that window
-/// grew, and a key still on its way in a page that is held up never passes for a later one.
+/// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
+/// yes that lasts only where the person can give one.
+/// And 120 for where a key landed: 95 for the sign of its own field or of a password field, 25 for a cursor that is in another field after it.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_717;
+pub const MOST_SHIPPED: usize = 16_742;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -160,9 +157,8 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    // 200 so that a letter in a page is told to have landed, or that it may have gone into a password field: the field is read before the key
-    // and after it, up to a length, and a page that takes a key late passes for nothing.
-    (&["crates/windows/", "app/windows/"], 10_791),
+    // 247 so that a letter in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing.
+    (&["crates/windows/", "app/windows/"], 10_838),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

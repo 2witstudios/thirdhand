@@ -284,6 +284,46 @@ fn a_cursor_off_the_page_is_said_to_be_that() {
     }
 }
 
+/// The page stays where it is, and the cursor goes from its field to the browser's own or back, at any moment of the step.
+#[test]
+fn a_cursor_that_leaves_the_page_or_comes_back_is_no_other_website() {
+    let (own, field) = (Id(1002), Id(1004));
+    for (from, to) in [(own, field), (field, own)] {
+        for key in ["x", "return", "ctrl+a"] {
+            let mut told = 0;
+            for nth in 0..40 {
+                let page = "https://example.com/";
+                let widgets = vec![
+                    w(Role::Window, "Shop"),
+                    w(Role::Field, "Address and search bar"),
+                    w(Role::Page, "Shop").at(page),
+                    w(Role::Field, "Name").at(page),
+                ];
+                let mut app = FakeApp::new(1, "App", widgets);
+                (app.app.kind, app.focus) = (Kind::Browser, Some(from));
+                let mut desk = Desk::new(vec![app]);
+                desk.caller = common::known(Caller::at(Level::Full));
+                desk.person.yes.store(true, Ordering::SeqCst);
+                desk.fake.world().front = Some(1);
+                let calls = std::cell::Cell::new(0);
+                let moves = || {
+                    calls.set(calls.get() + 1);
+                    (calls.get() > nth).then(|| desk.fake.world().apps[0].focus = Some(to));
+                    false
+                };
+                let steps = serde_json::json!([{"do": "press", "target": key}]);
+                let out = desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "App", &steps);
+                assert!(!out.text.contains("another website"), "{from:?} {key} {nth}: {}", out.text);
+                let moved = out.text.contains("The cursor moved meanwhile, so this wasn't done.");
+                assert!(!moved || out.failed && landed(&desk).is_empty(), "{key} {nth}: {}", out.text);
+                told += usize::from(moved);
+            }
+            // The other rounds went on with the cursor where it was then, or were over before it moved.
+            assert!(told > 0 || (from, key) != (own, "return"), "it was never said");
+        }
+    }
+}
+
 /// A key and a menu item are no control's name: one called like them that shows only in front changes nothing.
 #[test]
 fn a_control_called_like_the_key_changes_nothing() {

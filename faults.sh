@@ -120,7 +120,7 @@ cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
-cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
+cursor-taken-for-the-page@cursor ~ run.rs ~ Some(_) => ELSEWHERE, ~ Some(_) => MOVED,
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
@@ -472,7 +472,7 @@ undrawn-page-gets-a-file@file_window_beside ~ done_on.rs ~ window.page.iter().an
 undrawn-other-file-windows-page@lib ~ handing.rs ~ w.page.is_some() && dialog.iter().any(|o| o.id == w.open); ~ w.page.is_some();
 undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()
 undrawn-receipt-after-it-went@undrawn ~ run.rs ~ .because(lost) ~
-undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed && lost.is_none() ~ changed
+undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed_by_it && lost.is_none() ~ changed_by_it
 undrawn-any-window-ends-a-choice@undrawn ~ held.rs ~ now.lacks(window) ~ now.undrawn().is_some()
 undrawn-quitting-counts-one@minimised ~ done_on.rs ~ view.undrawn().is_some() && everywhere(action, view) ~ false && everywhere(action, view)
 undrawn-dialog-about-quitting@minimised ~ lacks.rs ~ && !alone && !every ~ && !alone
@@ -513,6 +513,12 @@ ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option &
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)) ~ (0..99).any(|n| heard.said(What::Landed(Ticket(n))))
 password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
+moved-cursor-called-a-website@cursor ~ run.rs ~ _ if first.is_empty() && on_cursor(&action) => LEFT, ~ _ if false && on_cursor(&action) => LEFT,
+other-field-not-told@landing ~ receipt.rs ~ (field && (sends || key.puts())).then ~ (field && !field && (sends || key.puts())).then
+new-page-taken-for-a-move@landing ~ receipt.rs ~ (seen.get(seen.focus?)?, seen.get(at.id)?) ~ (seen.get(seen.focus?)?, ())
+withheld-field-named@landing ~ receipt.rs ~ told.get(now.id).filter(|c| !c.label ~ seen.get(now.id).filter(|c| !c.label
+confirmed-beside-it@landing ~ run.rs ~ changed && beside.is_none() ~ changed
+sent-form-forgotten@landing ~ run.rs ~ beside = beside.or_else(|| ~ beside = None.or_else(||
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
 late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
 late-deletion-passes@landing ~ landing.rs ~ let shorter = replaced > 1 || ~ let shorter = replaced > 99 ||

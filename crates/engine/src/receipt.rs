@@ -321,6 +321,21 @@ pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> 
     Evidence::find(acted, seen, heard, changed).map(Receipt::Confirmed)
 }
 
+/// What is said if a key's page has the cursor in another field than the one it was meant for: it can have put it there before it took the key.
+/// On a page, and where that field still is: a new page puts the cursor anywhere. The name is told only if the agent may see it.
+pub(crate) fn beside(acted: &Acted, seen: &View, told: &View) -> Option<String> {
+    let Action::Keys(key, Some(at)) = &acted.action else { return None };
+    let (now, _) = (seen.get(seen.focus?)?, seen.get(at.id)?);
+    let field = now.id != at.id && (now.role.writes() || now.secure) && (now.in_page() || at.in_page());
+    let sends = key.is("return");
+    let name = told.get(now.id).filter(|c| !c.label.is_empty()).map(|c| format!(", \"{}\"", c.label));
+    let form = if sends { ", and can have sent its form" } else { "" };
+    (field && (sends || key.puts())).then(|| {
+        let name = name.unwrap_or_default();
+        format!("The cursor is in another field now{name}. The key may have gone there{form}.")
+    })
+}
+
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
     let took = heard.said(What::Handled(acted.ticket)) || acted.answer == Answer::Handled;

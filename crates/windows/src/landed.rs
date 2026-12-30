@@ -12,7 +12,7 @@ use windows::Win32::UI::Accessibility::*;
 
 use crate::read::Key;
 use crate::session::Session;
-use crate::{ears, lock, quirks, uia};
+use crate::{clock, ears, lock, quirks, uia};
 
 /// A longer text isn't read on: the front is lent meanwhile. In the units that Windows counts texts in.
 const LONGEST: i32 = 20_000;
@@ -180,8 +180,8 @@ impl Before {
                 said.is_some()
             });
             match said {
-                Some(Shows::InPassword) => ears::tell(pid, What::InPassword(ticket)),
-                Some(Shows::Here) => ears::tell(pid, What::Landed(ticket)),
+                Some(Shows::InPassword) => ears::tell(pid, What::InPassword(ticket), clock::now()),
+                Some(Shows::Here) => ears::tell(pid, What::Landed(ticket), clock::now()),
                 Some(Shows::Unsure) | None => {}
             }
         }));

@@ -200,3 +200,66 @@ fn the_receipt_says_what_was_seen_of_the_key() {
         assert!(!text.contains("2. confirmed"), "{text}");
     }
 }
+
+/// The answer to this key in the first field of a page, if the cursor is there right after it, and the first field gone so many ms later.
+fn beside(key: &str, cursor: u64, gone: Option<u64>) -> String {
+    let page = "https://example.com/";
+    let widgets = vec![
+        w(Role::Window, "Shop"),
+        w(Role::Page, "Shop").at(page),
+        w(Role::Field, "First").at(page),
+        w(Role::Field, "Card number").at(page),
+        w(Role::Field, "Password").at(page).secret(),
+        w(Role::Button, "Help").at(page),
+        w(Role::Field, "Address and search bar"),
+        w(Role::Field, "Balance"),
+    ];
+    let mut app = FakeApp::new(1, "Shop", widgets);
+    (app.app.kind, app.focus) = (hands::Kind::Browser, Some(hands::Id(1003)));
+    let around = app.widgets[1].control.place.clone();
+    app.widgets[7].control.place = hands::Place::page("https://example.net/", Some(&around));
+    let mut desk = Desk::new(vec![app]);
+    desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Ask));
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+    desk.fake.world().front = Some(1);
+    let moves = || {
+        let mut world = desk.fake.world();
+        if !world.journal.is_empty() {
+            world.apps[0].focus = Some(hands::Id(cursor));
+            match gone {
+                Some(0) => world.apps[0].widgets[2] = w(Role::Field, "First").at(page).hidden(),
+                Some(ms) => world.by_itself(1, Duration::from_millis(ms), Does::Show(3, false)),
+                None => {}
+            }
+        }
+        false
+    };
+    let steps = serde_json::json!([{"do": "press", "target": key}]);
+    desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "Shop", &steps).text
+}
+
+#[test]
+fn a_cursor_in_another_field_after_the_key_is_told() {
+    const FORM: &str = "and can have sent its form.";
+    for (key, cursor, name) in
+        [("return", 1004, "Card number"), ("x", 1004, "Card number"), ("return", 1005, "Password")]
+    {
+        let text = beside(key, cursor, None);
+        let says = format!("The cursor is in another field now, \"{name}\". The key may have gone there");
+        assert!(text.contains("1. SENT") && text.contains(&says), "{key}: {text}");
+        assert_eq!(text.contains(FORM), key == "return", "{key}: {text}");
+    }
+    let own = beside("return", 1007, None);
+    assert!(own.contains(FORM), "{own}");
+    // In a frame of another website that the agent hasn't been let into: that there is one, and not its name.
+    let frame = beside("return", 1008, None);
+    assert!(frame.contains("another field now. The key") && !frame.contains("Balance"), "{frame}");
+    // Its own field, a button, and a key that neither types nor sends.
+    for (key, cursor) in [("return", 1003), ("return", 1006), ("tab", 1004), ("right", 1004)] {
+        assert!(!beside(key, cursor, None).contains("another field now"), "{key} {cursor}");
+    }
+    let sent = beside("return", 1004, Some(1));
+    assert!(sent.contains(FORM), "seen before the form was gone: {sent}");
+    let new = beside("return", 1004, Some(0));
+    assert!(!new.contains("another field now"), "a new page puts the cursor anywhere: {new}");
+}
