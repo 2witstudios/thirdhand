@@ -1,18 +1,18 @@
 name: Measure
-run-name: "A key as their window comes between: then, main and #240 by turns on the same machines"
-on: { push: { branches: [pu/choice-savekeygap] } }
+run-name: "A key as their window comes between: then and main by turns, and when the key is heard on the same machines"
+on: { push: { branches: [pu/choice-savekeyheard] } }
 permissions: { contents: read }
 jobs:
   turns:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], n: [1, 2, 3], exclude: [{ os: windows-11-arm, n: 3 }], include: [{ os: windows-2025, n: 4 }] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], n: [1, 2, 3, 4, 5, 6, 7, 8], exclude: [{ os: windows-11-arm, n: 5 }, { os: windows-11-arm, n: 6 }, { os: windows-11-arm, n: 7 }, { os: windows-11-arm, n: 8 }] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
       - run: |
           rustup toolchain install
-          foreach ($arm in @('then', 'cf287fb9'), @('main', '84abcd44'), @('head', '52392db8')) {
+          foreach ($arm in @('then', 'cf287fb9'), @('main', '84abcd44')) {
             git worktree add "../$($arm[0])" $arm[1]; python gap.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
             Push-Location "../$($arm[0])"; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
           }
@@ -20,9 +20,9 @@ jobs:
       - name: By turns
         env: { PYTHONUTF8: 1 }
         run: |
-          $arms = 'then', 'main', 'head'
-          foreach ($n in 0..8) { foreach ($k in 0..2) {
-            $of = $arms[($n + $k) % 3]; Push-Location "../$of"
+          $arms = 'then', 'main'
+          foreach ($n in 0..8) { foreach ($k in 0..1) {
+            $of = $arms[($n + $k) % 2]; Push-Location "../$of"
             cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
             Pop-Location; Get-Content ../said.txt | python sum.py $n $of
           } }
