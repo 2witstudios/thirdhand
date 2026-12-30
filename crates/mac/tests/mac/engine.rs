@@ -8,6 +8,7 @@ mod form;
 mod lists;
 mod missing;
 mod named;
+mod saved;
 // Only a little of it is used here.
 #[allow(dead_code)]
 mod seen;
@@ -58,9 +59,10 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 15] = [
+        let tests: [(&str, Test); 16] = [
             ("the form", works),
             ("a control has the name it says it has, or none", named::by_the_text_it_names),
+            (SAVED, saved::what_stood_there_before),
             ("a list that comes late is waited for, and shut", late),
             ("a list that comes after a click elsewhere is shut", lists::after_a_click),
             ("a list that is slow to shut, and no Escape in the form", lists::slow_to_shut),
@@ -75,11 +77,14 @@ pub(crate) fn main() {
             ("a Chrome just started", starts),
             ("a Chrome whose page is gone for good", missing::for_good),
         ];
-        let failed = tests.into_iter().filter(|(name, test)| {
-            let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
-            println!("{} {name}", if ok { "ok    " } else { "FAILED" });
-            !ok
-        });
+        // Run once more without the line that tells of such a field: then this row alone.
+        let planted = std::env::var("THIRDHAND_PLANTED").is_ok();
+        let failed =
+            tests.into_iter().filter(|(name, _)| !planted || *name == SAVED).filter(|(name, test)| {
+                let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
+                println!("{} {name}", if ok { "ok    " } else { "FAILED" });
+                !ok
+            });
         let failed = failed.count();
         let _ = std::fs::remove_dir_all(&folder);
         std::process::exit(i32::from(failed > 0));
@@ -92,6 +97,7 @@ fn text(out: &Outcome) -> String {
 }
 
 type Test = fn(&Path);
+const SAVED: &str = "a text that its app may not have is told as that";
 
 /// What a step has to end in.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -361,7 +367,8 @@ fn press(code: u16, for_ms: u64) {
 /// The first look has the page, or says that there is more to come. Never the bare window as if that were all.
 fn starts(folder: &Path) {
     let page = folder.join("page.html");
-    std::fs::write(&page, "<!doctype html><title>Shop</title><button>Buy</button>").unwrap();
+    std::fs::write(&page, "<!doctype html><title>Shop</title><button>Buy</button><input title=Note>")
+        .unwrap();
     let mut open = Command::new("open");
     open.args(["-g", "-a", "Google Chrome", "-n", "--args", "--no-first-run", "--no-default-browser-check"]);
     let profile = format!("--user-data-dir={}", folder.join("profile").display());
@@ -382,7 +389,12 @@ fn starts(folder: &Path) {
         whole = page && !partial;
         std::thread::park_timeout(Duration::from_millis(100));
     }
+    // A page's field gets the text, and nothing is said of leaving it: what pages do then wasn't measured.
+    let steps = json!([{"do": "type", "target": "Note", "text": "Ada"}]);
+    let out = whole.then(|| engine.act(&call(), "Google Chrome", &steps));
+    out.iter().for_each(|out| println!("{}", text(out)));
     // The next test looks for a Chrome of its own.
     let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
-    assert!(whole, "the page never came");
+    let out = out.expect("the page never came");
+    assert!(!out.failed && saved::said(&out) == 0, "{}", out.text);
 }

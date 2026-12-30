@@ -5,7 +5,7 @@ use std::sync::mpsc::channel;
 
 use engine::chord::Chord;
 use engine::guard::Permit;
-use engine::hands::{Action, Answer, Moment, Trouble};
+use engine::hands::{Action, Answer, Moment, Trouble, What};
 use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
@@ -239,6 +239,10 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     }
     let done = el.set("AXValue", &CFString::from_str(text), until);
     s.wrote(Some(Wrote { field: c.id, text: text.to_owned() }));
+    // Many a field of AppKit's hands its text over only once it is left, and this one isn't. Pages weren't measured.
+    if !c.in_page() {
+        s.ears.tell(What::LeaveUnheard);
+    }
     Ok(if done.is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
