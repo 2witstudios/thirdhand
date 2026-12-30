@@ -530,6 +530,7 @@ part-found-by-guessing@parts ~ engine.rs ~ Refs::of(refs, table).part(name, &tol
 part-named-to-another@parts ~ find.rs ~ self.parts.get(&self.agent)?.iter() ~ self.parts.values().flatten()
 part-never-named@parts ~ find.rs ~ p.sites().first().is_some_and(|site| stood(site)) ~ !notice.is_empty()
 part-asked-for-if-it-is-there@parts ~ find.rs ~ told_in(target, &self.told).unzip() ~ told_in(target, &self.told).filter(|(p, _)| self.seen.controls.iter().any(|c| Some(&c.place) == p.as_ref())).unzip()
+told-on-a-page-that-is-gone@parts_untold ~ find.rs ~ its(k)).filter(here); ~ its(k));
 lookalike-in-a-part@parts ~ find.rs ~ its.is_none() && meant(&c) ~ its.is_none()
 lookalike-around-a-part@parts ~ find.rs ~ Ok(c) if its.is_none() && meant(&c) ~ Ok(c) if meant(&c)
 lookalike-of-two-that-were-told@parts ~ find.rs ~ Ok(_) if part == Some(None) => return Err(failed(HIDDEN)), ~ Ok(c) if part == Some(None) => return Ok(c),

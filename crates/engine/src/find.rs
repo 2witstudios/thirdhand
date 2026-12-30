@@ -195,15 +195,16 @@ impl Refs {
         self.parts.get(&self.agent)?.iter().find(|p| p.is_called(name) && told.hides(p)).cloned()
     }
 
-    /// The part of a page, now hidden, in which this agent was told of a control by this ref or label. No place, if
-    /// it was told of others by that name elsewhere. All that it can be.
+    /// The part of a page, now hidden, in which this agent was told of a control by this ref or label, and all that it can be. No place, if
+    /// it was told of others by that name elsewhere: not on a page that is gone, but whether something hidden is still there isn't said.
     fn told_in(&self, target: &str, told: &Told) -> Option<(Option<Place>, Vec<Id>)> {
         let its = |k: &Known| match (k.heard.get(&self.agent), number(target)) {
             (Some(_), Some(number)) => k.number == number,
             (Some(name), None) => k.looks.0.acts() && plain(name) == plain(target),
             _ => false,
         };
-        let all = || self.known.iter().filter(|(_, k)| its(k));
+        let here = |(id, k): &(&Id, &Known)| told.hides(&k.looks.3) || told.get(**id).is_some();
+        let all = || self.known.iter().filter(|(_, k)| its(k)).filter(here);
         let place = all().map(|(_, k)| &k.looks.3).find(|p| p.pages().len() > 1 && told.hides(p))?;
         let one = all().all(|(_, k)| k.looks.3 == *place);
         Some((one.then(|| place.clone()), all().map(|(id, _)| *id).collect()))
@@ -293,7 +294,7 @@ impl Run<'_> {
     pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
         let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
         let (mut began, mut calm) = (self.watch.now(), self.watch.now());
-        // What it can be, once the person was asked about the part of a page that it was told to be in.
+        // What it can be, once the person was asked about the part that it was told to be in: nothing that only looks like it.
         let mut asked: Option<Vec<Id>> = None;
         loop {
             self.look(Scope::Visible)?;
@@ -305,7 +306,6 @@ impl Run<'_> {
             let (part, its) = self.refs.borrow().told_in(target, &self.told).unzip();
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
-            // They were asked about that one, and not about what looks like it.
             let meant = |c: &Control| asked.as_ref().is_none_or(|all| all.contains(&c.id));
             match found {
                 Ok(c) if its.is_none() && meant(&c) => return Ok(c),
