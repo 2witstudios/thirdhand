@@ -100,7 +100,7 @@ fn a_file_in_a_file_is_asked_about_by_itself() {
         text("the page", &["file:///one.html"]),
         text("another in it", &["file:///two.html", "file:///one.html"]),
     ]);
-    let own = "open and use a page that is no website's";
+    let own = "open and use any page that is no website's";
     let first = look(&desk, Said::Once, None);
     assert_eq!((first.asked(), first.asked[0].told(true, true).as_str()), (vec![own], own));
     // The yes for a job is a rule, and none can say which file.
@@ -145,7 +145,7 @@ fn a_yes_for_once_goes_along_to_the_next_page_of_the_same_kind() {
         button("Italic", &["file:///two.html"]).on(1),
     ]);
     let heard = act(&desk, Said::Once, &steps[1..]);
-    assert_eq!(heard.asked(), ["open and use a page that is no website's"], "{}", heard.out.text);
+    assert_eq!(heard.asked(), ["open and use any page that is no website's"], "{}", heard.out.text);
     assert_eq!(desk.record(), ["Italic"], "{}", heard.out.text);
 }
 
@@ -193,7 +193,7 @@ fn a_yes_for_once_to_a_file_is_for_the_one_in_the_other_window() {
         w(Role::Window, "Two"),
         button("Italic", &["file:///two.html"]),
     ]);
-    let file = "open and use a page that is no website's";
+    let file = "open and use any page that is no website's";
     let heard = act(&desk, Said::Once, &[("click", "Bold", ""), ("click", "Italic", "")]);
     assert_eq!((heard.asked(), desk.record()), (vec![file], vec!["Bold".into(), "Italic".into()]));
 
