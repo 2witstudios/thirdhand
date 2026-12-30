@@ -35,3 +35,25 @@ fn the_former_name_is_the_one_of_0_3_2() {
     assert_eq!(named(r"C:\Work\thirdhand.exe"), named(r"c:\work\THIRDHAND.EXE"));
     assert_eq!(named(r"C:\work\thirdhand.exe"), r"\\.\pipe\thirdhand-S-1-5-21-1-96594ec9ccbc633b");
 }
+
+/// Whoever finds none would take this for an older version, and the name could be somebody else's by then.
+#[test]
+fn the_name_is_never_free_while_it_serves() {
+    let named = |_: &str| HSTRING::from(format!(r"\\.\pipe\thirdhand-test-gap-{}", std::process::id()));
+    let (tell, told) = std::sync::mpsc::channel();
+    let first = std::sync::Once::new();
+    std::thread::spawn(move || {
+        serve(named, |pipe| {
+            drop(pipe);
+            first.call_once(|| {
+                let _ = tell.send(serves(&named("").to_string()));
+            });
+        })
+    });
+    let name = named("").to_string();
+    while serves(&name) == Ok(None) {
+        std::thread::yield_now();
+    }
+    let within = told.recv_timeout(Duration::from_secs(5));
+    assert_eq!(within, Ok(Ok(Some(std::process::id()))));
+}

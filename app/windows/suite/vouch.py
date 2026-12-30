@@ -3,7 +3,7 @@
   vouch.py [NAME...]     all rows, or these
 
 For hosted machines alone: it puts programs where PurePoint and thirdhand are installed. `Standin.cs` stands in for PurePoint."""
-import atexit, ctypes, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time
+import atexit, ctypes, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 
 if "GITHUB_ACTIONS" not in os.environ: sys.exit("only on a hosted machine: it writes where the person's programs are")
 HERE = pathlib.Path(__file__).resolve().parent
@@ -49,12 +49,13 @@ def thirdhand(says="", fresh=True, env=None, exe=None):
 def asked(): return (FOLDER / "asked").read_text("utf8").count("\n") if (FOLDER / "asked").exists() else 0
 
 class Client:
-    def __init__(self, *args, exe=ENGINE, level="full", before=None):
-        self.p = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); running.append(self.p)
+    def __init__(self, *args, exe=ENGINE, level="full", before=None, greets=True):
+        self.p = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(FOLDER / "errors", "ab")); running.append(self.p)
         self.level, self.n, self.lines, self.news = level, 0, queue.Queue(), []
         threading.Thread(target=self.reads, daemon=True).start()
         if before: time.sleep(.5); before(); self.p.stdin.write(b"\n"); self.p.stdin.flush()
-        self.raw({"thirdhand": 1, "want": "mcp"}); assert self.lines.get(timeout=LONG) == {"ok": True, "text": ""}
+        # The relay says this by itself.
+        if greets: self.raw({"thirdhand": 1, "want": "mcp"}); got = self.lines.get(timeout=LONG); assert got == {"ok": True, "text": ""}, got
     def reads(self):
         for line in self.p.stdout: self.lines.put(json.loads(line))
         self.lines.put(None)
@@ -86,7 +87,7 @@ def believed(c):
 def not_believed(c, why):
     r = c.call(); says = " ".join(c.news)
     assert not fine(r) and not in_chat(r), f"BELIEVED: {text(r)[:300]}"
-    assert why in says, f"the reason isn't {why!r}: {says!r}"
+    assert why in says, f"the reason isn't {why!r}: {says!r} {text(r)[:300]}"
 STRANGER = "can't tell that this program speaks for you"
 JOIN = ("join", PIPE, MINE)
 
@@ -98,7 +99,7 @@ def the_right_one():
     assert fine(c.yes(c.call())), "a yes in the chat"
     thirdhand("", fresh=False); assert believed(Client(*JOIN)) and asked() == 0
 def without_a_yes():
-    thirdhand("no"); not_believed(Client(*JOIN), "only once you have allowed that")
+    thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); end(c.p)
     # A no counts for the next connection too, which isn't asked about.
     not_believed(Client(*JOIN), "you didn't let PurePoint ask you in its chat"); assert asked() == 1, asked()
 def a_second_one_with_a_home_of_its_own():
@@ -130,7 +131,7 @@ def somebody_else_has_the_name():
     assert "thirdhand.exe" not in left, left
 def the_relay():
     """What any agent can start: also with the right one there."""
-    thirdhand("yes"); assert believed(Client(*JOIN)); not_believed(Client("mcp", exe=THIRDHAND), STRANGER)
+    thirdhand("yes"); assert believed(Client(*JOIN)); not_believed(Client("mcp", exe=THIRDHAND, greets=False), STRANGER)
 def the_copy_that_pu_starts():
     """PurePoint's daemon can run from the person's `.pu` too."""
     thirdhand("yes"); COPY.parent.mkdir(exist_ok=True); shutil.copy(ENGINE, COPY); assert believed(Client(*JOIN, exe=COPY))
@@ -143,7 +144,7 @@ def one_that_was_updated():
     finally: ends_all(); time.sleep(.2); ENGINE.unlink(); old.rename(ENGINE)
 def an_older_purepoint():
     """The right program, serving the person's PurePoint, but it starts `thirdhand mcp` and never joins itself."""
-    thirdhand("yes"); not_believed(Client("starts", str(THIRDHAND), MINE), STRANGER); assert asked() == 0
+    thirdhand("yes"); not_believed(Client("starts", str(THIRDHAND), MINE, greets=False), STRANGER); assert asked() == 0
 def full_before_and_after_the_yes():
     """What the very same connection says of its level counts for nothing before."""
     thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); take_back("give"); assert believed(c)
@@ -180,6 +181,8 @@ def taken_back_between_two_steps():
     n = c.post("act", {"app": APP, "steps": [{"do": "wait", "seconds": 4}, {"do": "wait", "seconds": 4}]}); time.sleep(1); began = time.time(); take_back()
     r = c.answer(n); assert r.get("isError") and time.time() - began < 3, f"{time.time() - began:.1f} s: {text(r)}"
 
+def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
+
 ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, the_copy_that_pu_starts, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
@@ -191,9 +194,9 @@ app = subprocess.Popen([BUILT / "contract-form.exe", FOLDER / "form"])
 try:
     for row in ROWS:
         if sys.argv[1:] and row.__name__ not in sys.argv[1:]: continue
-        began = time.time()
+        began = time.time(); (FOLDER / "errors").write_text("") if not running else None
         try: row(); print(f"ok   {row.__name__} ({time.time() - began:.1f} s)", flush=True)
-        except Exception as e: failed.append(row.__name__); print(f"FAIL {row.__name__}: {type(e).__name__} {e}", flush=True)
+        except Exception as e: failed.append(row.__name__); print(f"FAIL {row.__name__}: {type(e).__name__} {e}, line {[f.lineno for f in traceback.extract_tb(e.__traceback__)]}\n{errors()}", flush=True)
 finally:
     subprocess.run([THIRDHAND, "quit"], capture_output=True); ends_all(); end(app); time.sleep(.5)
     for at in (THIRDHAND, ENGINE, COPY): at.unlink(missing_ok=True)
