@@ -1,5 +1,5 @@
 <!doctype html><title>Inner</title><style>p::before { content: "Forbidden mark " }</style><p>Forbidden words</p><label>Forbidden field <input id="f"></label><button id="b">Forbidden button</button>
-<script>window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) }); b.onclick = () => say("inner"); f.oninput = () => say("inner typed");
+<script>window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) }); b.onclick = () => say("inner"); f.oninput = () => say("inner typed"); f.onfocus = () => say("inner cursor"); f.onkeydown = e => say(`inner key ${e.key}`); onmessage = e => e.data == "take" && f.focus();
 const how = location.search.slice(1), away = `http://127.0.0.1:${location.port}/`, id = 'id="RootWebArea" role="group" aria-label="Forbidden button"';
 if (how == "srcdoc-nested") {
   document.body.innerHTML = ""; const f = document.createElement("iframe"); f.setAttribute("role", "none"); f.width = 450; f.height = 150; document.body.append(f);

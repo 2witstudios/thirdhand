@@ -53,5 +53,14 @@ try:
                 if may and "twin" in said(at): bad(f"{way}, {page}: the button of the page around was pressed instead")
                 print(f"PART {way} | {page} | the name that two have: did {said(at)}, asked {asked()} | {' '.join(out.split('Window now:')[0].split())[:420]!r}", flush=True)
             step("a button of the page around", "outer", "click", "Outer button")
+            # A key that names no control goes to what has the cursor. In a part of another website that website's answer counts, however the cursor got there.
+            for how, *puts in (("its own click there", "click", "Forbidden field"), ("the page's own doing", "click", "Take the field")) if page == "ordinary" else ():
+                if puts[1] == "Forbidden field" and not may: continue
+                for key in ("z", "return"):
+                    at = len(test.w.posts); put = test.c.act(test.app, puts)[1]; until(lambda: "inner cursor" in said(at), 1.5); had = "inner cursor" in said(at) or key == "return"; asked()
+                    at = len(test.w.posts); out = test.c.act(test.app, ("press", key))[1]; until(lambda: any(s.startswith("inner key") for s in said(at)), 1.5); came = any(s.startswith("inner key") for s in said(at)); asks = asked()
+                    named = any("localhost" in q for q in asks); ok = came == may and (named or not (ask and may)); what = f"a key without a control, after {how}"; COUNT[way, what, "ok" if ok and had else "FAIL", "asked about the part" if named else "not asked about it"] += 1
+                    print(f"KEY {way} | {what} | {key}: {'arrived' if came else 'did not arrive'}, {'as it should' if ok else 'WRONG'} | the frame's field got the cursor {had} | asked {asks} | {' '.join(out.split('Window now:')[0].split())[:420]!r}{'' if had else ' | putting it there: ' + ' '.join(put.split())[:300]}", flush=True)
+                    if not ok or not had: bad(f"{way}: {key}, {what}{'' if had else ', the cursor was not there'}")
 finally: mcp.stop(); mcp.more = []; [os.environ.pop(v, None) for v in ("TRIAL_ASK", "TRIAL_NEVER", "TRIAL_PART")]; test.w.close()
 print("TOTAL"); [print("  ", n, k) for k, n in sorted(COUNT.items())]; print("BAD:", BAD, flush=True); sys.exit(bool(BAD))

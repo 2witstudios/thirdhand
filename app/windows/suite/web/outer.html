@@ -4,7 +4,8 @@
 const how = location.search.slice(1), other = `http://localhost:${location.port}/inner`;
 window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) });  // so that a page written into a frame can call it
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
-if (how == "ordinary") frame("");
+// Its button puts the cursor into the field of the frame, without the person and without a step there.
+if (how == "ordinary") { frame(""); document.body.insertAdjacentHTML("beforeend", "<button onclick='const f = document.querySelector(`iframe`); f.focus(); f.contentWindow.postMessage(`take`, `*`)'>Take the field</button>"); }
 if (how == "document") document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-label='Dialog'><div role='document'><p>Forbidden words</p><button onclick='say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='say(`inner typed`)'></label></div></div>");
 // The page writes into an empty frame of its own: nothing says whose that is.
 if (how == "blank") { frame("", "about:blank"); setTimeout(() => { document.querySelector("iframe").contentDocument.body.innerHTML = "<p>Forbidden words</p><button onclick='parent.say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label>"; }, 500); }
