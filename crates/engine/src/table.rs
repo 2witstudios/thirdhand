@@ -271,7 +271,8 @@ impl Table {
             let kept = kept.first().map(|r| by(From::Kept, r));
             let covers = |r: &&Rule| covers(r, button) && !(gives && r.control.is_none());
             let said = || self.yeses().iter().find(covers).map(|r| by(From::Here, r));
-            let open = || self.opened.contains(&(need.clone(), deed.once)).then(|| By::here(PERSON));
+            let once = deed.once.filter(|_| need.page == [Site::Untold]);
+            let open = || self.opened.contains(&(need.clone(), once)).then(|| By::here(PERSON));
             if let Some(yes) = kept.or_else(said).or_else(open) {
                 return Some((Answer::Allow, vec![yes]));
             }

@@ -363,7 +363,7 @@ Each control is in the app's own window or on a website. The website is the exac
 - **A page that is no website's** is called that: a file, or a page that an app brings along (`app://…`). No other address counts as one.
 - **A page that can't be told and shows nothing is left out.** Browsers keep an empty one beside each page, or put one without an address around it. As soon as it shows something, or has the cursor, it counts, and so it does in a window that couldn't be read whole.
 
-**A yes for once to a part is for the parts of that website in pages of the website around it**, as long as the call lasts, and not for its website anywhere else: in a page of any other website it is asked about by itself, also in the same call. A yes to a window's own page is one to its website, as long as the call lasts. If that has no name, it is for any such page of the window's own, as long as the call lasts, but not for a link that leads to one.
+**A yes for once to a part is for the parts of that website in pages of the website around it**, as long as the call lasts, and not for its website anywhere else: in a page of any other website it is asked about by itself, also in the same call. A yes to a window's own page is one to its website, as long as the call lasts. If that has no name, it is for every page of that sort that a window of the app shows as its own, as long as the call lasts, but not for a link that leads to one.
 
 **Each is asked about by itself, the outermost first.** A yes for once ends with its call, so in the next one the page around is closed again and there are two questions. After a no to the first, the second isn't asked:
 

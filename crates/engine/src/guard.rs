@@ -340,6 +340,7 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
         _ => return Ok(ruling.by),
     };
+    let once = deed.once.filter(|_| need.page == [Site::Untold]);
     let does = if need.what.is_some() { "read" } else { "open and use" };
     let named = |pages: &[Site]| pages.iter().rev().map(Site::to_string).collect::<Vec<_>>().join(" in ");
     let what = match &need.page[..] {
@@ -351,7 +352,7 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
                 if *site == Site::Local { "that is no website's" } else { "whose website can't be told" };
             format!("{does} every part of {} {own}", named(of))
         }
-        [Site::Untold] if deed.once.is_none() => format!("{does} {UNTOLD}"),
+        [Site::Untold] if once.is_none() => format!("{does} {UNTOLD}"),
         page => format!("{does} {}", named(page)),
     };
     if what.chars().count() > MOST {
@@ -361,7 +362,7 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
     let now = matches!(need.page[..], [] | [Site::Host(_)]).then(|| yes_to(&need, None));
     let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, &deed, false, false, None);
     let ask = question(table, app, Risk::New, what, offer, Exactly::place(app, &need.spot));
-    Err(Verdict::Ask(Box::new(Question { now, opens: Some((need, deed.once)), ..ask })))
+    Err(Verdict::Ask(Box::new(Question { now, opens: Some((need, once)), ..ask })))
 }
 
 /// What to ask the person, with what can be said of any step.

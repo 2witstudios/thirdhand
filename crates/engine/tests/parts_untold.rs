@@ -177,3 +177,28 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
         }
     }
 }
+
+/// Which file it is no question says, and so the yes is for those in the app's other windows as well.
+#[test]
+fn a_yes_for_once_to_a_file_is_for_the_one_in_the_other_window() {
+    let mut desk = browser(vec![
+        w(Role::Window, "One"),
+        button("Bold", &["file:///one.html"]),
+        w(Role::Window, "Two"),
+        button("Italic", &["file:///two.html"]),
+    ]);
+    let file = "open and use a page that is no website's";
+    let heard = act(&desk, Said::Once, &[("click", "Bold", ""), ("click", "Italic", "")]);
+    assert_eq!((heard.asked(), desk.record()), (vec![file], vec!["Bold".into(), "Italic".into()]));
+
+    // A cursor that can't be seen is asked about at each key, and the file beside it isn't.
+    let app = desk.fake.world().apps.remove(0);
+    let mut app = app.item("Format > Zorp", "cmd+b", vec![Does::Record("Zorp".into())], false);
+    app.focus = Some(Id(77));
+    desk = common::Desk::new(vec![app]);
+    desk.caller = common::here();
+    let heard = act(&desk, Said::Once, &[("press", "cmd+b", ""), ("press", "cmd+b", "")]);
+    let count = |what: &str| heard.asked().iter().filter(|q| **q == what).count();
+    let somewhere = format!("open and use {UNTOLD}");
+    assert_eq!((count(file), count(&somewhere)), (1, 2), "{:?}\n{}", heard.asked(), heard.out.text);
+}

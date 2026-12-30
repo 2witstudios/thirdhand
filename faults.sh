@@ -523,6 +523,7 @@ memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_pa
 part-opens-its-website@parts ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_)])
 part-untold-opens-all@parts_untold ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_) | Site::Untold])
 cursor-unseen-in-an-open-part@parts_untold ~ guard.rs ~ let once = unseen(action, view).then_some(table.step); ~ let once = unseen(action, view).then_some(table.step).filter(|_| false);
+cursor-unseen-shuts-the-page-beside@parts_untold ~ table.rs ~ deed.once.filter(|_| need.page == [Site::Untold]) ~ deed.once
 cursor-unseen-open-for-good@parts_untold ~ guard.rs ~ unseen(action, view).then_some(table.step) ~ unseen(action, view).then_some(0)
 part-before-its-page@parts ~ guard.rs ~ sort_by_key(Vec::len); ~ sort_by_key(|page| 9 - page.len());
 part-found-by-guessing@parts ~ engine.rs ~ Refs::of(refs, table).part(name, &told) ~ seen.controls.iter().map(|c| c.place.clone()).find(|p| p.is_called(name) && told.hides(p))
