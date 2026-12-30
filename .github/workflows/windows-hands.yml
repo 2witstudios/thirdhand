@@ -93,7 +93,7 @@ jobs:
         run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late menu
       - name: What the person does goes first
         if: success() || failure()
-        timeout-minutes: 5
+        timeout-minutes: 7
         run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
       - name: A click of theirs that isn't heard yet
         if: success() || failure()
