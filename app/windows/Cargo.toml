@@ -22,6 +22,10 @@ name = "mute"
 path = "tests/mute.rs"
 
 [[test]]
+name = "stop_key"
+path = "tests/stop_key.rs"
+
+[[test]]
 name = "way"
 path = "tests/way.rs"
 

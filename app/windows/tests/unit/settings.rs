@@ -10,7 +10,7 @@ use server::{Crypto, Peer, Signs, Window};
 use super::*;
 
 /// Nobody is asked in these tests but by `put`, and whoever connects a phone picks its code.
-struct Nobody;
+struct Nobody(Option<&'static str>);
 
 impl Window for Nobody {
     fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
@@ -21,6 +21,9 @@ impl Window for Nobody {
     }
     fn signs(&self) -> Option<&dyn Signs> {
         Some(self)
+    }
+    fn stop_key(&self, _: bool) -> Option<&'static str> {
+        self.0
     }
 }
 
@@ -57,9 +60,14 @@ impl Signs for Nobody {
 }
 
 fn host(name: &str) -> Host {
+    lacks(name, None)
+}
+
+/// One where the person has to know this of the stop key.
+fn lacks(name: &str, lost: Option<&'static str>) -> Host {
     let note = std::env::temp_dir().join(format!("thirdhand-settings-{}-{name}", std::process::id()));
     let engine = Engine::new(Arc::new(Fake::new(Vec::new())), Limits::default());
-    Host::new(engine, Box::new(Nobody), Box::new(server::Strangers), note.join("stopped"))
+    Host::new(engine, Box::new(Nobody(lost)), Box::new(server::Strangers), note.join("stopped"))
 }
 
 /// Connects the phone of this name, whose key is the `n`th of 26.
@@ -186,9 +194,23 @@ fn connecting_begins_here_and_says_what_comes_next() {
 #[test]
 fn it_says_what_working_from_away_takes_and_costs() {
     let shown = press(&host("away"), &[]);
-    for says in ["unlocked and awake", "display has to be on", "Whoever is at your PC can use it then."] {
+    for says in [
+        "While this PC is locked nothing is done.",
+        "display has to be on",
+        "Whoever is at your PC can use it then.",
+    ] {
         assert!(shown[0].contains(says), "{shown:?}");
     }
+}
+
+/// With as many phones as there can be, it all fits as well.
+#[test]
+fn a_lost_stop_key_is_said_above_the_rest() {
+    const LOST: &str = "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, then “Stop agents”.";
+    let host = lacks("lost", Some(LOST));
+    (0..16).for_each(|n| connect(&host, n, &format!("{n:02}{}", "W".repeat(38))));
+    let shown = press(&host, &[]);
+    assert!(shown[0].contains(&format!("Agents can use this PC’s apps.\n{LOST}\n")), "{shown:?}");
 }
 
 #[test]

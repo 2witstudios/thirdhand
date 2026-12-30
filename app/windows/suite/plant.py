@@ -23,6 +23,7 @@ TESTS = {
     "higher-than-the-screen": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && height <= screen.bottom - screen.top", ""),
     "wider-than-the-screen": ("question::plan::tests::a_screen_that_is_too_narrow", "question/plan.rs", "width <= screen.right - screen.left && ", ""),
     "not-measured": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && heading.len() + words.len() < 20_000", ""),
+    "another-key-unsaid": ("person::tests::the_key_that_was_taken", "person.rs", "free(*held | MOD_NOREPEAT, *key))", "free(*held | MOD_NOREPEAT, *key)).map(|_| 0)"),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
 }
 
