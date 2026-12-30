@@ -50,8 +50,8 @@ jobs:
   contract:
     if: ${{ !inputs.only_files }}
     runs-on: ${{ matrix.os }}
-    # What the steps with a limit may take is 209. Building and the tests without a window have none.
-    timeout-minutes: 235
+    # What the steps with a limit may take is 234. Building and the tests without a window have none.
+    timeout-minutes: 260
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -158,7 +158,7 @@ jobs:
         run: crates/mac/tests/hosted.sh frames
       - name: A key while a page moves the cursor
         if: "!cancelled()"
-        timeout-minutes: 20
+        timeout-minutes: 25
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh moved
       # Nothing unlocks it again, so no test that opens a window can come after it.

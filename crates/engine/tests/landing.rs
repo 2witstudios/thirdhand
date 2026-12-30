@@ -302,35 +302,3 @@ fn a_page_that_comes_by_the_address_may_have_the_cursor() {
         assert_eq!(text.contains("another field after it"), told, "there before: {was_there}: {text}");
     }
 }
-
-/// A look can have what a key wrote in another field, and the cursor as it was a moment before.
-#[test]
-fn a_cursor_that_is_read_too_soon_is_looked_for_once_more() {
-    let page = "https://example.com/";
-    let widgets = vec![
-        w(Role::Window, "Shop"),
-        w(Role::Page, "Shop").at(page),
-        w(Role::Field, "First").at(page),
-        w(Role::Field, "Second").at(page),
-    ];
-    let mut app = FakeApp::new(1, "Shop", widgets);
-    (app.app.kind, app.focus, app.manner) = (hands::Kind::Browser, Some(hands::Id(1003)), Manner::Quiet);
-    let mut desk = Desk::new(vec![app]);
-    desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
-    desk.fake.world().front = Some(1);
-    let since = std::cell::Cell::new(0);
-    let moves = || {
-        let mut world = desk.fake.world();
-        if !world.journal.is_empty() {
-            since.set(since.get() + 1);
-            world.apps[0].widgets[3].control.value = "x".into();
-            if since.get() > 1 {
-                world.apps[0].focus = Some(hands::Id(1004));
-            }
-        }
-        false
-    };
-    let steps = serde_json::json!([{"do": "press", "target": "x"}]);
-    let text = desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "Shop", &steps).text;
-    assert!(text.contains("The cursor is in another field after it, \"Second\"."), "{} {text}", since.get());
-}

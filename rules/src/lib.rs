@@ -75,10 +75,10 @@ pub const LONGEST_FILE: usize = 400;
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
 /// yes that lasts only where the person can give one.
-/// And 135 for where a key landed: 95 for the sign of its own field or of a password field, 40 for a cursor that is in another field after it, 5 of them for one more look.
+/// And 130 for where a key landed: 95 for the sign of its own field or of a password field, 35 for a cursor that is in another field after it.
 /// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_785;
+pub const MOST_SHIPPED: usize = 16_780;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

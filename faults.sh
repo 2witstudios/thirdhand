@@ -521,7 +521,6 @@ withheld-field-named@landing ~ receipt.rs ~ told.get(now.id) ~ seen.get(now.id)
 gone-field-not-told@landing ~ receipt.rs ~ (key.is("return") && at.in_page() && ~ (key.is("never") && at.in_page() &&
 gone-field-of-any-return@landing ~ receipt.rs ~ && at.in_page() && seen.get(at.id).is_none() ~ && at.in_page()
 confirmed-beside-it@landing ~ run.rs ~ changed && beside.is_none() ~ changed
-cursor-read-too-soon@landing ~ run.rs ~ beside.is_none() && !twice && ~ beside.is_none() && twice &&
 sent-form-forgotten@landing ~ run.rs ~ beside = beside.or_else(|| ~ beside = None::<String>.or_else(||
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
 late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
