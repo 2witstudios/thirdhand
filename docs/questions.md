@@ -665,7 +665,13 @@ PurePoint's programs and thirdhand's aren't signed by anybody there, so no signa
 3. Whoever joins opens it with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`, so that whatever serves it can't act in their name.
 4. **PurePoint checks who serves it before the first byte.** The pipe's owner is this account. `GetNamedPipeServerProcessId` gives a number, and PurePoint opens that process and holds it. `QueryFullProcessImageNameW` on it gives exactly the path above, as a whole and whatever the case. The process still runs, and the pipe gives the same number again. If anything is unclear nothing is sent. So nobody gets anything by taking the name first.
 5. Then come the same lines as on the Mac: `{"thirdhand":1,"want":"mcp"}`, the answer, and MCP.
-6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it, and joins again.
+6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it, and joins again. `status` starts the process that stays if there is none, and its exit code 0 means that the pipe is there. That takes 5 seconds at most, and 20 more if an older thirdhand has to end first.
+
+**`quit`, an update, and the names from before.** Up to 0.3.2 every copy called its pipe `\\.\pipe\thirdhand-<SID>-<16 hex digits of a hash of its path>`. The installed program serves that name of its own path besides the new one, for agents that began before an update, and the same checks hold for whoever comes that way. PurePoint never asks for it.
+
+- `thirdhand quit` ends the process that serves the new name, and an older one that has only the old name. Steps under way end first. Then both names are gone.
+- As it starts, thirdhand takes the new name, ends an older one that still has the old name, and then takes that too.
+- While it is updated there is no pipe for a moment. A connection that was open closes, and what was being done is told as unknown. A process that still ends runs a file with another name by then (`thirdhand.exe.<id>.old`), so PurePoint's check fails. It tries again for 10 seconds, and then the call fails.
 
 **No version is asked for.** The first PurePoint that joins like this has to be also the first that takes whatever only the person can say from its app alone, or from a phone or machine that the person confirmed. Before that, any program that it couldn't trace to an agent passed for the person there. Older ones never join. They start `thirdhand mcp`, and are asked about in thirdhand's window.
 
@@ -683,9 +689,27 @@ thirdhand opens the process as soon as it has joined, and holds it as long as th
 - Only a real click in that window gives it. "Never ask me" doesn't, a phone doesn't, nothing in a chat does, and on a locked PC nobody is asked.
 - A no holds until thirdhand ends. No answer isn't a no: the questions then come in thirdhand's window, and it isn't asked again for that connection.
 - It is kept for this account and the PurePoint that is installed in that place (`HKEY_CURRENT_USER\Software\thirdhand`), so it outlives a restart and an update of either program.
-- **It can be taken back in thirdhand's settings, and that counts at once.** Whatever runs ends, an answer that comes to an open question doesn't count, and all that was allowed for a job is gone. Then it is taken out of the registry. If Windows doesn't let that happen, the settings say that it would count again after a restart.
+- **It can be taken back in thirdhand's settings, and that counts at once**, in this order:
+  1. From that moment nothing of PurePoint's counts as the person's: no level, no rule, no answer.
+  2. Every call that runs ends before its next step, whoever's it is. The agent hears what was done and what wasn't: "Stopped by the person while this ran. They let agents go on since, but not with this." Agents aren't stopped by it.
+  3. An answer to a question that was open in the chat doesn't count, and nothing is done for it. thirdhand takes no question back by itself: the card's answer is simply refused.
+  4. All that was allowed for a job is gone.
+  5. The yes is taken out of the registry. If Windows doesn't let that happen, the settings say that it would count again after a restart.
 
-From then on it is as on the Mac: the questions come in the chat with every answer it has there, and PurePoint's level and rules hold. For everybody else nothing changes.
+  The connection stays open. The next call is a stranger's, and the reason is the one for a no.
+
+**What the client hears when it isn't vouched for.** Its questions then come in thirdhand's window, and the news of that (part 1) ends with one of these. Only the first is said to a program that isn't PurePoint.
+
+| When | The reason |
+|---|---|
+| it is no `pu-engine.exe` at one of the two places, or came through `thirdhand mcp` | thirdhand can't tell that this program speaks for you |
+| it was renamed by an update | PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in its chat |
+| another process serves the person's PurePoint | this PurePoint isn't the one of your own account's folder |
+| nobody serves it just now, its pipe is busy, or Windows doesn't say | Windows doesn't say just now whether this is your own PurePoint |
+| the person hasn't said yes: while they are asked, and if they didn't answer | PurePoint may ask you in its chat only once you have allowed that in thirdhand's own window |
+| they said no, or took it back | you didn't let PurePoint ask you in its chat. thirdhand's settings can change that |
+
+After a yes it is as on the Mac: the questions come in the chat with every answer it has there, and PurePoint's level and rules hold. For everybody else nothing changes.
 
 **The limit** is that of part 6. A program with the person's own rights could write that yes into the registry, or put its own program in the place of PurePoint's. It could then also do the thing itself. An agent that only uses its tools gets no yes that way.
 
