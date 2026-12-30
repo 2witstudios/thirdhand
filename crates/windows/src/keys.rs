@@ -135,6 +135,11 @@ pub(crate) fn press(
         }
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
+        // While it answered all that, a window of its own that wants to come forward had to wait, and would now come with the key. So that
+        // has its turn first.
+        if !desk::answers(front, until) {
+            return Err(No::Hung);
+        }
         return send(s.pid, &keys, front, &open, until);
     }
     // A message can't say that Control or Shift is held.
