@@ -105,7 +105,7 @@ jobs:
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
         if: "!cancelled()"
-        run: crates/mac/tests/allow.sh stage contract engine web question names undrawn frames locked
+        run: crates/mac/tests/allow.sh stage contract engine web question names undrawn frames moved locked
       - name: The stage
         if: "!cancelled()"
         timeout-minutes: 12
@@ -156,6 +156,11 @@ jobs:
         timeout-minutes: 60
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh frames
+      - name: A key while a page moves the cursor
+        if: "!cancelled()"
+        timeout-minutes: 20
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh moved
       # Nothing unlocks it again, so no test that opens a window can come after it.
       - name: A locked Mac is named as such
         if: "!cancelled()"
