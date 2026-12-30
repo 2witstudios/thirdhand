@@ -27,9 +27,14 @@ fn a_yes_to_the_parts_that_cant_be_told_is_for_those_of_that_page() {
     assert_eq!(seen.asked(), [OWN, &shops]);
     let text = &seen.out.text;
     assert!(text.contains("one of the shop") && !text.contains("one of the ferries"), "{text}");
-    // In the same call the other page's is still shut.
+    // What is in a page that can't be told may act on any page of its window. In the other's own such parts nobody is let.
     let steps = act(&desk, Said::Once, &[("click", "Italic", ""), ("click", "Italic", "")]);
-    assert_eq!((steps.asked(), desk.record().len()), (vec![OWN, &shops], 2), "{}", steps.out.text);
+    assert_eq!(
+        (steps.asked(), desk.record().len()),
+        (vec![OWN, &shops, "open and use ferries.example.net"], 2),
+        "{}",
+        steps.out.text
+    );
     desk.caller.kept.push(allows("ferries", None, site(FERRIES)));
     let _ = look(&desk, Said::Once, Some(UNTOLD));
     let steps = act(&desk, Said::Once, &[("click", "Italic", ""), ("click", "Underline", "")]);

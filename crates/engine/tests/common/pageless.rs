@@ -13,7 +13,11 @@ use crate::common::{Desk, allows};
 
 pub const SHOP: &str = "https://shop.example/";
 pub const ASKS: &str = "What is the code on the back?";
-pub const UNTOLD: &str = "a website that can't be told";
+
+/// Whether this speaks of a page that can't be told, or of a cursor in one.
+pub fn untold(text: &str) -> bool {
+    ["a website that can't be told", "a page whose website can't be told"].iter().any(|s| text.contains(s))
+}
 pub type Step = (&'static str, &'static str, &'static str);
 pub const RETURN: Step = ("press", "return", "");
 

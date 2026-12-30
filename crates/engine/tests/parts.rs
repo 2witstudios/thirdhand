@@ -130,7 +130,9 @@ fn a_name_that_wasnt_told_is_as_good_as_a_guessed_one() {
     let at = |n: usize| format!("https://part-{n:02}.with.a.long.name.example.org/");
     let desk = shop((0..40).map(|n| text("inner", &[&at(n), SHOP])).collect());
     let first = look(&desk, Said::Once, None).out.text;
-    let named = |n: usize| first.contains(&format!("part-{n:02}."));
+    // The line of a page has its name as well, and is no answer to what can be asked for.
+    let (_, notice) = first.split_once("Not shown").unwrap();
+    let named = |n: usize| notice.contains(&format!("part-{n:02}."));
     assert!(named(0) && !named(39), "{first}");
     for (n, there) in [(0, true), (39, false)] {
         let name = format!("part-{n:02}.with.a.long.name.example.org");
@@ -221,7 +223,7 @@ fn what_only_looks_like_it_isnt_used() {
 /// One by the same name on the page around, which is open, is another one.
 #[test]
 fn a_button_of_that_name_on_the_page_around_isnt_used_instead() {
-    for knows_both in [false, true] {
+    for (knows_both, said) in [(false, Said::No), (false, Said::Once), (true, Said::No), (true, Said::Once)] {
         let mut desk = shop(Vec::new());
         told(&desk, "pay.example.net");
         desk.caller.kept.push(allows("shop", None, site(SHOP)));
@@ -229,17 +231,15 @@ fn a_button_of_that_name_on_the_page_around_isnt_used_instead() {
         other.control.id = Id(1600);
         desk.fake.world().apps[0].widgets.push(other);
         let line = knows_both.then(|| look(&desk, Said::No, None).out.text);
-        for said in [Said::No, Said::Once] {
-            let heard = act(&desk, said, &[("click", "Bold", "")]);
-            assert_eq!(heard.asked(), if knows_both { vec![] } else { vec![PART] }, "{}", heard.out.text);
-            assert!(heard.out.failed && desk.record().is_empty(), "{}", heard.out.text);
-            let why = if knows_both {
-                "in a part of the page that isn't shown now"
-            } else {
-                "controls have that label"
-            };
-            assert!(heard.out.text.contains(why) || said == Said::No && !knows_both, "{}", heard.out.text);
-        }
+        let heard = act(&desk, said, &[("click", "Bold", "")]);
+        assert_eq!(heard.asked(), if knows_both { vec![] } else { vec![PART] }, "{}", heard.out.text);
+        assert!(heard.out.failed && desk.record().is_empty(), "{}", heard.out.text);
+        let why = match (knows_both, said) {
+            (true, _) => "in a part of the page that isn't shown now",
+            (false, Said::Once) => "2 controls have that label",
+            _ => "The person",
+        };
+        assert!(heard.out.text.contains(why), "{}", heard.out.text);
         // Its ref says which one is meant.
         if let Some(text) = line {
             let line = text.lines().find(|l| l.contains("\"Bold\"")).unwrap();

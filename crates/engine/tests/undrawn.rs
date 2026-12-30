@@ -44,7 +44,7 @@ fn a_look_says_why_and_asks_nobody() {
         for filter in [None, Some("back"), Some("balance")] {
             let desk = undrawn(level);
             let out = desk.engine.look(&desk.call(), Some("App"), None, filter).text;
-            assert!(out.contains(SAYS) && !out.contains(UNTOLD), "{filter:?}: {out}");
+            assert!(out.contains(SAYS) && !untold(&out), "{filter:?}: {out}");
             assert!(desk.asked().is_empty(), "{:?}", desk.asked());
         }
     }
@@ -200,7 +200,7 @@ fn a_page_in_another_window_is_asked_about_as_ever() {
         let text = desk.look("App");
         assert!(text.contains(SAYS) && text.contains("Balance") != never, "{host}: {text}");
         assert_eq!(text.contains("not allowed: bank.example"), never, "{text}");
-        let name = if host.is_empty() { UNTOLD } else { "news.example" };
+        let name = if host.is_empty() { "a page whose website can't be told" } else { "news.example" };
         let asked = desk.asked();
         assert!(
             if never { asked.is_empty() } else { asked.len() == 1 && asked[0].contains(name) },

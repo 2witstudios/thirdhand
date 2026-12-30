@@ -51,7 +51,7 @@ fn another_windows_page_says_nothing_of_it() {
         }
         let asks = desk(Level::Ask, all).without_never();
         asks.does(&[CLICKS]);
-        assert!(asks.asked().iter().any(|q| q.contains(UNTOLD)), "{:?}", asks.asked());
+        assert!(asks.asked().iter().any(|q| untold(q)), "{:?}", asks.asked());
     }
 }
 
@@ -73,7 +73,7 @@ fn a_page_that_comes_is_waited_for_and_one_that_never_does_is_asked_about() {
         }
         desk.person.yes.store(true, Ordering::SeqCst);
         let out = desk.does(&[("click", "Downloads", "")]);
-        let told = desk.asked().iter().any(|q| q.contains(UNTOLD));
+        let told = desk.asked().iter().any(|q| untold(q));
         assert_eq!((told, desk.record().len()), (!comes, 1), "{ms} {loads}: {}", out.text);
     }
 }
@@ -168,7 +168,7 @@ fn what_is_typed_into_a_pages_question_is_for_a_website_that_cannot_be_told() {
             None,
         )
     };
-    assert!(matches!(judge(ASKS), Verdict::Ask(q) if q.what.contains(UNTOLD)));
+    assert!(matches!(judge(ASKS), Verdict::Ask(q) if untold(&q.what)));
 }
 
 /// Somebody who takes a second to say yes, and what they were asked.
@@ -196,6 +196,6 @@ fn a_page_that_comes_while_the_person_answers_is_judged_then() {
         let out = desk.engine.act(&call, "App", &json!([{"do": "click", "target": "Downloads"}]));
         let asked = person.1.lock().unwrap();
         assert_eq!((asked.len(), desk.record().len()), (asks, 1), "{host}: {asked:?} {}", out.text);
-        assert!(asked[0].contains(UNTOLD) && asked[1].contains(host), "{asked:?}");
+        assert!(untold(&asked[0]) && asked[1].contains(host), "{asked:?}");
     }
 }

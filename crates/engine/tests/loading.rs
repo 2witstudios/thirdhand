@@ -246,7 +246,7 @@ fn an_empty_page_stays_where_a_page_is_missing() {
         app.cut = cut;
         let desk = Desk::new(vec![app]);
         let text = look(&desk, None);
-        (text.contains("a website that can't be told"), desk.person.asked.lock().unwrap().len())
+        (text.contains("a page whose website can't be told"), desk.person.asked.lock().unwrap().len())
     };
     let (whole, cut) = (told(None, false), told(None, true));
     assert!(whole == (false, 0) && cut == (true, 1), "{whole:?} {cut:?}");
