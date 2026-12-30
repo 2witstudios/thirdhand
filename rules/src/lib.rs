@@ -312,11 +312,12 @@ fn ships(path: &str) -> bool {
 
 /// A tag has no paths, so it starts every workflow that names paths alone.
 fn started(f: &File) -> Option<String> {
-    let mut lines = f.text.lines().skip_while(|l| !l.starts_with("  push:"));
+    let said = f.text.lines().filter(|l| !l.trim_start().starts_with('#'));
+    let mut lines = said.skip_while(|l| !l.starts_with("  push:"));
     let push = lines.next()?.to_owned() + &lines.take_while(|l| l.starts_with("   ")).collect::<String>();
     let names = |what: &str| push.contains(what);
     let any =
-        f.path.starts_with(".github/workflows/") && names("paths:") && !names("branches:") && !names("tags:");
+        f.path.starts_with(".github/workflows/") && names("paths") && !names("branches:") && !names("tags:");
     any.then(|| format!("{}: every tag would start it, as it names paths and no branches", f.path))
 }
 
