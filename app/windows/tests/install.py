@@ -1,7 +1,7 @@
 """install.py <zip> <version> [<zip of 0.3.2>]: what a release has for this PC is put there by install.ps1 as people run it, exchanged for
 a newer one while an agent uses it, and left as it is if a download is broken. With the third, that one is ended and replaced, however
 often agents start it again. With "late" behind that it ends after the first of these. It installs, so it runs on hosted machines alone."""
-import ctypes, functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import base64, ctypes, functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 if os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("It installs Third Hand, so only on a hosted machine.")
 given, version = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2]
@@ -106,6 +106,18 @@ def former(turn, at):
     old = [pid for pid, file in images() if pid != a.pid and hashlib.sha256(file.read_bytes()).hexdigest() == was and serves(pid)]
     check(f"round {turn}: it was at work before, and has ended", "0.3.2" in said and not old and not out.stderr.strip(), (said[:3], old, out.stderr[-300:]))
     return a, said, out.stdout.strip().split("\n")[-1]
+def without_a_desktop():
+    """As over SSH: the same account, but not where the person sits."""
+    clear(home); told = there / "told.txt"; done = there / "done"; was = hashlib.sha256((home / "thirdhand.exe").read_bytes()).hexdigest()
+    does = f"[Diagnostics.Process]::GetCurrentProcess().SessionId > '{told}'; irm http://127.0.0.1:{web.server_port}/install.ps1 | iex *>> '{told}'; 'x' > '{done}'"
+    code = base64.b64encode(does.encode("utf-16-le")).decode()
+    task = f"Register-ScheduledTask thirdhand-try -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -EncodedCommand {code}') -Principal (New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U) | Start-ScheduledTask"
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", task], capture_output=True, text=True, env=ENV); until = time.time() + 180
+    while not done.exists() and time.time() < until: time.sleep(.2)
+    said = told.read_text("utf-16") if told.exists() else ""; print("     ", " ".join((said + out.stderr).split())[:900], flush=True)
+    # Written to a file, its lines are broken where a window would end.
+    check("without a desktop it is installed, and the last lines say that it couldn't start", said.split()[:1] == ["0"] and all("".join(part.split()) in "".join(said.split()) for part in (f"Third Hand {version} is in", "It couldn't be started from here", f'& "{home}\\thirdhand.exe" quit', "claude mcp add")), out.stderr)
+    check("and it is the new one", hashlib.sha256((home / "thirdhand.exe").read_bytes()).hexdigest() != was)
 def late(at):
     """0.3.2 was started just before its file was exchanged, and gets to its pipe only once the installer is done."""
     clear(at); p = subprocess.Popen([at / "thirdhand.exe", "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=4)
@@ -116,7 +128,7 @@ def late(at):
     a = agent(); check("and the new one is there", says(a, 1) == version); a.kill(); a.wait()
 if len(sys.argv) > 3:
     assert version != "0.3.2", "then nobody could tell them apart"
-    late(home)
+    late(home); without_a_desktop()
     if sys.argv[4:] == ["late"]: print("BAD:", BAD, flush=True); os._exit(bool(BAD))
     for turn in range(5):
         a, said, last = former(turn, home); check("no agent has to change anything", "settings" not in last, last); check("and the same agent goes on with the new one", said[-1] == version, said[-5:]); a.kill(); a.wait()

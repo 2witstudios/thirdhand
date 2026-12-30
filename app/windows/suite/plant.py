@@ -31,7 +31,7 @@ SUITES = {
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
     "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
-    "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # what it runs can't be told either, so nobody is believed
+    "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # it was never looked at, so what it runs is asked too
     "not-taken-back": ("vouch.py taken_back_while_a_question_is_open", "FAIL taken_back_while"),
     "stays-open": ("vouch.py taken_back_while_a_question_is_open", "the connection stays open"),
 }
@@ -56,6 +56,7 @@ TESTS = {
     "another-s-version": ("callers::tests::one_that_was_updated", APP + "callers.rs", "if who == number && file() != Some(runs) =>", "if who == number && file().is_none() =>"),
     "no-release": ("programs::tests::a_file_marked", "programs.rs", " && !about.dwFileFlags.contains(VS_FF_PRERELEASE)", ""),
     "busy-is-taken": ("pipe::tests::a_pipe_says_who", "pipe.rs", "Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),", "Err(_) => true,"),
+    "not-held-later": ("callers::tests::a_yes_ends_with", *PROGRAMS["not-held"]),
     "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
     "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
     "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),

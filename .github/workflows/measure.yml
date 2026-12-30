@@ -32,7 +32,7 @@ jobs:
           python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"
   install:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
     env: { PYTHONUTF8: 1, RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
     steps:
@@ -44,7 +44,7 @@ jobs:
           New-Item -ItemType Directory thirdhand | Out-Null
           Copy-Item target/release/thirdhand.exe, target/release/app-store.exe, LICENSE thirdhand
           Compress-Archive thirdhand/* $env:ZIP
-      - timeout-minutes: 18
+      - timeout-minutes: 22
         run: |
           Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
           Expand-Archive $env:ZIP tried
