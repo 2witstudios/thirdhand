@@ -21,7 +21,7 @@ jobs:
         env: { PYTHONUTF8: 1 }
         run: |
           $arms = 'then', 'main'
-          foreach ($n in 0..8) { foreach ($k in 0..1) {
+          foreach ($n in 0..3) { foreach ($k in 0..1) {
             $of = $arms[($n + $k) % 2]; Push-Location "../$of"
             cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
             Pop-Location; Get-Content ../said.txt | python sum.py $n $of
