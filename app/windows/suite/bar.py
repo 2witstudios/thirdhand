@@ -157,10 +157,18 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); came_by = time.time() + 15
     # It takes the front once it is there. The first one on a machine can take longer than 2.5 s, and if nobody ends it, it stands in the way of all that follows.
     while u.GetForegroundWindow() == window and time.time() < came_by: time.sleep(.05)
-    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}, it is {here.front_app()}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
-    print(f"       a file window: {came}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
-    if not two[0]: print(f"       Escape didn't go, so Cancel: {lines(c.act(a, ('click', 'Cancel'))[1])}, in front {here.front_app()}", flush=True); time.sleep(.5)
-    check(f"{name}: the file window is closed again, so the browser can be used", u.IsWindowEnabled(t.HWND(window)), facts(p.value))
+    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}, it is {here.front_app()}", flush=True)
+    # Edge's isn't in the look at times, long after it has the front (4 of 47 logs). A key is refused then, which is only said here, so that it isn't
+    # hidden by waiting. How long it takes to be told, and the browser's window to be on again, is printed, and each has an end that is red.
+    is_told = lambda out: 'dialog "Open"' in out; began = time.time(); came, there = facts(p.value), c.look(a)[1]; at_once = is_told(there); tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape"))
+    print(f"       a file window: {came}, told at once {at_once}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
+    if not two[0]:
+        print(f"       ESCAPE REFUSED, and the file window {'was told' if at_once else 'was NOT TOLD'}", flush=True)
+        while not is_told(there) and time.time() < began + 20: there = c.look(a)[1]
+        check(f"{name}: the file window is told", is_told(there), there); print(f"       told after {time.time() - began:.1f} s: Cancel: {lines(c.act(a, ('click', 'Cancel'))[1])}, in front {here.front_app()}", flush=True)
+    ended = time.time()
+    while not u.IsWindowEnabled(t.HWND(window)) and time.time() < ended + 15: time.sleep(.05)
+    check(f"{name}: the file window is closed again, so the browser can be used", u.IsWindowEnabled(t.HWND(window)), facts(p.value)); print(f"       the browser's window is on after {time.time() - ended:.1f} s", flush=True); time.sleep(.7)
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
     for n in range(3):
