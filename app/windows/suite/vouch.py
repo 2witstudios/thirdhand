@@ -29,13 +29,14 @@ def ends_all():
     while running: end(running.pop())
 atexit.register(ends_all)
 
-def thirdhand(says="", fresh=True, env=None, exe=None):
+def thirdhand(says="", fresh=True, env=None, exe=None, never=False):
     """Starts it anew, with what the person says when they are asked."""
     subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30)
     ends_all()
     if fresh: subprocess.run(["reg", "delete", r"HKCU\Software\thirdhand", "/v", "test-vouching", "/f"], capture_output=True)
-    for name in ("asked", "take-back", "give"): (FOLDER / name).unlink(missing_ok=True)
+    for name in ("asked", "take-back", "give", "never"): (FOLDER / name).unlink(missing_ok=True)
     (FOLDER / "says").write_text(says)
+    if never: (FOLDER / "never").touch()
     for _ in range(100):
         # The one before may still be ending, and then this one gives way to it.
         p = subprocess.Popen([exe or THIRDHAND, "serve", FOLDER], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -109,8 +110,11 @@ def a_second_one_with_a_home_of_its_own():
 def a_second_one_and_no_first():
     thirdhand("yes"); not_believed(Client("join", PIPE, daemon(OTHER)), "doesn't run from your own account's folder"); assert asked() == 0
 def a_program_that_lies_elsewhere():
-    thirdhand("yes"); copy = FOLDER / "pu-engine.exe"; shutil.copy(ENGINE, copy)
-    not_believed(Client(*JOIN, exe=copy), STRANGER); assert asked() == 0
+    """Though it serves the person's PurePoint. With the right name it hears that it is the folder."""
+    thirdhand("yes")
+    for name, why in ("other.exe", STRANGER), ("pu-engine.exe", "isn't in the folder that its installer suggests"):
+        copy = FOLDER / name; shutil.copy(ENGINE, copy); c = Client(*JOIN, exe=copy); not_believed(c, why); end(c.p)
+    assert asked() == 0
 def the_same_file_by_other_names():
     """In capitals, by its short name, and by way of a folder that leads there. thirdhand itself is started so too."""
     def ways(file):
@@ -143,8 +147,9 @@ def the_copy_that_pu_starts():
     not_believed(Client("join", PIPE, daemon(OTHER), exe=COPY), "isn't the one of your own account's folder")
 def says_it_is(version, marked, at):
     """A copy with another version in its VS_FIXEDFILEINFO, and with the mark of what isn't a release."""
-    whole = bytearray((BUILT / "standin.exe").read_bytes()); its = whole.index(struct.pack("<I", 0xFEEF04BD)); a, b, c = version
+    whole = bytearray((BUILT / "standin.exe").read_bytes()); its = whole.index(struct.pack("<I", 0xFEEF04BD)); a, b, c = version or (99, 0, 0)
     assert struct.unpack_from("<HHHH", whole, its + 8) == (23, 0, 0, 0); struct.pack_into("<HHHH", whole, its + 8, b, a, 0, c); struct.pack_into("<II", whole, its + 24, 0x3F, 2 if marked else 0)
+    if version is None: struct.pack_into("<H", whole, its - 38, 0)
     at.write_bytes(whole)
 def refused_for_its_version(version, marked=False):
     """In either place it is the version of the program that joined."""
@@ -153,6 +158,7 @@ def refused_for_its_version(version, marked=False):
     try: says_it_is(version, marked, ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
     finally: ends_all(); time.sleep(.2); ENGINE.unlink(); ENGINE.with_name("new.exe").rename(ENGINE)
 def one_just_too_old(): refused_for_its_version((0, 22, 65535))
+def one_that_says_no_version(): refused_for_its_version(None)
 def a_new_one_that_is_no_release():
     refused_for_its_version((99, 0, 0), marked=True)
     # The same without the mark is believed, so it is the mark that counts.
@@ -169,6 +175,10 @@ def an_older_purepoint():
 def full_before_and_after_the_yes():
     """What the very same connection says of its level counts for nothing before."""
     thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); take_back("give"); assert believed(c)
+def never_ask_me_gives_no_yes():
+    """It is on in thirdhand's own settings. The person is asked all the same, and a no stays one: nothing comes in the chat."""
+    thirdhand("no", never=True); c = Client(*JOIN, level="ask"); r = c.call(); assert asked() == 1 and not in_chat(r) and fine(r), (asked(), text(r)[:300])
+    thirdhand("yes", never=True); assert believed(Client(*JOIN)) and asked() == 1, asked()
 def a_connection_that_was_left_to_another():
     """The right program joins, leaves the connection to one of an agent's, and ends."""
     thirdhand("yes"); assert believed(Client(*JOIN)); copy = FOLDER / "theirs.exe"; shutil.copy(ENGINE, copy)
@@ -204,7 +214,7 @@ def taken_back_between_two_steps():
 
 def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
 
-ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_just_too_old, a_new_one_that_is_no_release, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_just_too_old, one_that_says_no_version, a_new_one_that_is_no_release, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, never_ask_me_gives_no_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
     if at.exists(): sys.exit(f"there is a {at.name} already")

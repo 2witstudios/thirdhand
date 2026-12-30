@@ -31,6 +31,10 @@ name = "stop_key"
 path = "tests/stop_key.rs"
 
 [[test]]
+name = "version"
+path = "tests/version.rs"
+
+[[test]]
 name = "way"
 path = "tests/way.rs"
 

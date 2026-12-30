@@ -23,7 +23,7 @@ fn the_purepoint_that_serves_the_person_is_believed() {
     }
 }
 
-/// Nor is its file read, or PurePoint's pipe opened, for each of them.
+/// Nor is its file read. PurePoint's pipe is opened only for one with its name.
 #[test]
 fn a_program_that_lies_elsewhere_is_a_stranger() {
     for file in [
@@ -34,10 +34,21 @@ fn a_program_that_lies_elsewhere_is_a_stranger() {
     ] {
         let judged =
             wanted().weigh(NUMBER, false, &|| Some(file.into()), &|_| unreachable!("{file}"), &|| {
-                unreachable!("{file}")
+                if file.ends_with("pu-engine.exe") { Ok(Some(8)) } else { unreachable!("{file}") }
             });
         assert_eq!(judged, Judged::Stranger, "{file}");
     }
+}
+
+/// It isn't believed for that. But whoever chose the folder hears why nothing comes in the chat.
+#[test]
+fn the_person_s_own_in_another_folder_hears_that() {
+    let elsewhere = Some(r"E:\Programs\PurePoint\PU-Engine.exe");
+    assert_eq!(judge(elsewhere, Ok(Some(NUMBER))), Judged::No(FOLDER));
+    for serves in [Ok(Some(8)), Ok(None), Err(Unclear)] {
+        assert_eq!(judge(elsewhere, serves), Judged::Stranger);
+    }
+    assert_eq!(judge(Some(r"E:\other.exe"), Ok(Some(NUMBER))), Judged::Stranger);
 }
 
 #[test]

@@ -20,15 +20,19 @@ PROGRAMS = {
     # Whom thirdhand believes: who comes by the name from before, and that a connection ends once the yes is taken back.
     "former-believed": (APP + "stays.rs", ".filter(|_| !formerly)", ""),
     "stays-open": (APP + "callers.rs", "ends.iter().filter(its).for_each(|end| end.pipe.close());", "drop((ends.iter().filter(its), Pipe::close as fn(&Pipe)));"),
+    "not-held": (APP + "callers.rs", "if !end.client.runs() {", "if !end.client.runs() && end.client.number == 0 {"),
+    "not-taken-back": (APP + "callers.rs", "        lock(&self.0.said).0 = Leave::No;\n        host.begin_anew();", "        host.begin_anew();"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
 }
 # With this fault the suite has to turn red, and to say this.
-EXAMPLE = {"former-believed": "vouching", "stays-open": "vouching"}  # the others are of at-full
+EXAMPLE = dict.fromkeys(("former-believed", "stays-open", "not-held", "not-taken-back"), "vouching")  # the others are of at-full
 SUITES = {
     "page-believed": ("web/elsewhere.py Chrome 6 there", "keys went to the other one"),
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
     "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
+    "not-held": ("vouch.py a_connection_that_was_left_to_another", "BELIEVED"),
+    "not-taken-back": ("vouch.py taken_back_while_a_question_is_open", "FAIL taken_back_while"),
     "stays-open": ("vouch.py taken_back_while_a_question_is_open", "the connection stays open"),
 }
 # The same, and before it the test that has to turn red.
@@ -50,7 +54,7 @@ TESTS = {
     "began-later": ("callers::tests::one_that_began_after", APP + "callers.rs", "        if later {", "        if later && number == 0 {"),
     "any-version": ("callers::tests::one_that_is_too_old", APP + "callers.rs", "version(&runs).is_none_or(|version| version < since)", "version(&runs).is_some_and(|version| version < since)"),
     "another-s-version": ("callers::tests::one_that_was_updated", APP + "callers.rs", "if who == number && file() != Some(runs) =>", "if who == number && file().is_none() =>"),
-    "no-release": ("programs::tests::a_file_marked", "programs.rs", "(!marked).then_some(", "(!marked || marked).then_some("),
+    "no-release": ("programs::tests::a_file_marked", "programs.rs", " && !about.dwFileFlags.contains(VS_FF_PRERELEASE)", ""),
     "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
     "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
     "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),

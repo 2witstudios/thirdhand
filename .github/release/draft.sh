@@ -24,6 +24,8 @@ cp "$zip" "$w/files/thirdhand-mac.zip"
 for script in app/mac/install.sh app/windows/install.ps1; do
   gh api -H "Accept: application/vnd.github.raw" "repos/$R/contents/$script?ref=$commit" > "$w/files/${script##*/}"
 done
+gh api -H "Accept: application/vnd.github.raw" "repos/$R/contents/app/windows/src/callers.rs?ref=$commit" > "$w/callers.rs"
+python3 "$here/since.py" "$w/callers.rs"
 "$here/files.sh" "$w/files" "$sum"
 gh release create "$tag" "$w"/files/* -R "$R" --draft --verify-tag --title "Third Hand ${tag#v}" --notes-file "$notes"
 # As it lies there now.

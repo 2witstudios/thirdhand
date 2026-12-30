@@ -80,7 +80,13 @@ impl Wanted {
                 format!("{}.old-", program.display()).to_lowercase()
             });
             let is_old = self.programs.iter().any(|program| file.starts_with(&old(program)));
-            return if is_old { Judged::No(OLD) } else { Judged::Stranger };
+            if is_old {
+                return Judged::No(OLD);
+            }
+            // Its installer lets people choose another folder. That is no reason to believe it, but they hear why.
+            let named = runs.file_name().is_some_and(|name| name.eq_ignore_ascii_case("pu-engine.exe"));
+            let is_theirs = named && serves() == Ok(Some(number));
+            return if is_theirs { Judged::No(FOLDER) } else { Judged::Stranger };
         }
         if later {
             return Judged::No(CLOCK);
@@ -101,6 +107,8 @@ impl Wanted {
 }
 
 const OLD: &str = "PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in \
+    its chat";
+const FOLDER: &str = "this PurePoint isn't in the folder that its installer suggests. Install it there, then it can ask you in \
     its chat";
 const NONE: &str = "no version of PurePoint for Windows is trusted with your answers yet";
 const ELSEWHERE: &str = "this PurePoint isn't the one of your own account's folder";

@@ -24,7 +24,7 @@ jobs:
         run: python app/windows/suite/vouch.py
       - if: (success() || failure()) && matrix.os == 'windows-2025'
         run: |
-          python app/windows/suite/plant.py former-believed stays-open; if ($LASTEXITCODE) { exit 1 }
+          python app/windows/suite/plant.py former-believed stays-open not-held not-taken-back; if ($LASTEXITCODE) { exit 1 }
           python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"
   install:
     runs-on: ${{ matrix.os }}
@@ -43,4 +43,6 @@ jobs:
       - timeout-minutes: 10
         run: |
           Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
+          Expand-Archive $env:ZIP tried
+          python .github/try-windows.py tried 0.3.3; if ($LASTEXITCODE) { exit 1 }
           python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip
