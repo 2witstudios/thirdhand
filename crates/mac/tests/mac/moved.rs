@@ -209,7 +209,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
                 untold += count.untold;
             }
             assert!(count.moved * 2 > aimed, "the cursor hardly moved, so this shows nothing");
-            // Of 48 at least 37 did (runs 52788969211 and 52793994660).
+            // Of 48 at least 37 did, and of 24 at least 19 (runs 52788969211, 52793994660 and 52812630353).
             if safari {
                 arrives(&count);
             } else {
@@ -220,7 +220,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
             }
         }
     }
-    // Chrome can still name the field where the cursor was when the letter shows in the other one, where the agent sees it: 28 of 415, and one
+    // Chrome can still name the field where the cursor was when the letter shows in the other one, where the agent sees it: 20 of 334, and one
     // more look at once didn't help (run 52793994660). For a password field and a form none is let pass.
     assert!(
         second.untold * 4 <= second.elsewhere(),
