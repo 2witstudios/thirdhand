@@ -22,7 +22,7 @@ use crate::turn::Turn;
 pub use crate::turn::{others_wait, wait_for_others};
 
 mod plan;
-use plan::{Asking, NOT_YET, draw, plan};
+use plan::{Asking, LINES, NOT_YET, draw, plan};
 
 /// What became of a question.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,7 +152,7 @@ fn paint(window: HWND) {
             let mut write = |font: HFONT, text: &str| {
                 SetTextColor(dc, COLORREF(GetSysColor(COLOR_WINDOWTEXT)));
                 let was = SelectObject(dc, font.into());
-                r.top += draw(dc, text, &mut { r }, DT_WORDBREAK) + a.margin / 2;
+                r.top += draw(dc, text, &mut { r }, LINES) + a.margin / 2;
                 SelectObject(dc, was);
             };
             write(a.fonts.0, &a.heading);
@@ -209,7 +209,7 @@ pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
 pub fn ask(heading: &str, words: &str, by: &[Button<'_>], loud: bool, over: &dyn Fn() -> bool) -> Pressed {
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
     let asking = plan(heading, words, by);
-    let (r, fonts) = (asking.place, asking.fonts);
+    let (r, fonts, whole) = (asking.place, asking.fonts, asking.whole);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{words}"));
     // SAFETY: the window is this thread's, and gone when this ends. So are its fonts.
@@ -226,20 +226,23 @@ pub fn ask(heading: &str, words: &str, by: &[Button<'_>], loud: bool, over: &dyn
         RegisterClassW(&class);
         let (wide, high) = (r.right - r.left, r.bottom - r.top);
         let (none, of) = (None, Some(class.hInstance));
-        let made = CreateWindowExW(
-            EXTRA,
-            class.lpszClassName,
-            &name,
-            STYLE,
-            r.left,
-            r.top,
-            wide,
-            high,
-            none,
-            None,
-            of,
-            None,
-        );
+        let window = || {
+            CreateWindowExW(
+                EXTRA,
+                class.lpszClassName,
+                &name,
+                STYLE,
+                r.left,
+                r.top,
+                wide,
+                high,
+                none,
+                None,
+                of,
+                None,
+            )
+        };
+        let made = whole.then(window).and_then(Result::ok);
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             ASKING.set(Some(asking));
