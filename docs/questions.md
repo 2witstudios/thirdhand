@@ -9,7 +9,7 @@ Before a risky step the person is asked. This page says where, what counts as th
 | A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive. Planned: then it rests, for 8 hours in all (part 4) |
 | Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
 
-In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered. On Windows a window behind a question that is open on a phone wouldn't be seen for up to 10 minutes. So that one is refused at once: part 7, "Another question is open".
+In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute, and so does the one on Windows, which takes no key yet. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered. On Windows a window behind a question that is open on a phone wouldn't be seen for up to 10 minutes. So that one is refused at once: part 7, "Another question is open".
 
 Any program can name the extension. That alone changes nothing but what the next paragraph says.
 
@@ -503,6 +503,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Before #215 it ended at once: an app that was lent the front then stayed there in 33 of 50 tries on Server 2025 and in 49 of 50 on ARM, and what the person typed next would have gone into it. With #215 it was 0 of 50 on both. One hosted row quits it at many moments around a press with Shift, while the person drags and their mouse is held back for a menu, and while the front is lent. It is red if a key or a button stays held, if the front isn't back with the person's window, or if it takes longer than 3 s. The change is #215, and the row's numbers from before and after it are in that PR
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
+<<<<<<< HEAD
 **What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
 
 - **Keys you type while an agent's app is in front for a moment** can go into that app and do something there. The agent is told and asked to tell you; thirdhand shows you nothing itself. If such a key is noticed only after the last answer, and no agent asks about that app again, nobody hears of it
@@ -529,6 +530,9 @@ So the reading form can't be built before the end of that time is measured eithe
 - **While a question to you is open, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. The stop ends that
 - **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
+=======
+**What comes after it** are the known limits of the first Windows release. They stand in `docs/known-limits-windows.md` and nowhere else, and go out with it. **The first to be mended after the release:** thirdhand's window can be answered with the keyboard and with a screen reader (#59), and has a longer time for those who do. Until then no key answers it, and a question there ends after 60 s.
+>>>>>>> refs/tmp/wl
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
 
