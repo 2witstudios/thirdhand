@@ -27,6 +27,7 @@ mod drawn;
 mod ears;
 mod files;
 mod focus;
+mod frames;
 mod front;
 mod held;
 pub mod icon;
@@ -53,6 +54,7 @@ mod start_menu;
 mod taken;
 mod ticks;
 mod turn;
+mod typed;
 mod uia;
 mod used;
 

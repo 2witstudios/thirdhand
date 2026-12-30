@@ -19,7 +19,7 @@ class Web:
                 # A server that takes a second: `held` before it says anything, and `half` with the first line there.
                 if "held=" in self.path: time.sleep(1)
                 if "half=" in self.path: first, rest = (HERE / "undrawn.html").read_bytes().split(b"\n", 1); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(first); self.wfile.flush(); time.sleep(1); return self.wfile.write(rest)
-                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html", "/lists": "lists.html", "/few": "lists.html", "/left": "left.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html", "/lists": "lists.html", "/few": "lists.html", "/left": "left.html", "/writable": "writable.html", "/outer": "outer.html", "/inner": "inner.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.

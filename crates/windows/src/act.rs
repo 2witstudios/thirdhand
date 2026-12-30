@@ -251,7 +251,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         person::can_work(false)?;
         let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
         if without {
-            ears::tell(s.pid, What::LeaveUnheard);
+            ears::tell(s.pid, What::LeaveUnheard, clock::now());
         }
         return Ok(answer);
     }
@@ -266,7 +266,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))?;
     // A field that WPF or WinUI binds to the app's data hands its text over when the focus leaves it, and it hasn't had it.
     if ["WPF", "XAML"].contains(&focus::framework(&node).as_str()) {
-        ears::tell(s.pid, What::LeaveUnheard);
+        ears::tell(s.pid, What::LeaveUnheard, clock::now());
     }
     Ok(answer)
 }

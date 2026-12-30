@@ -40,8 +40,8 @@ const WENT: No = No::Cannot(
 );
 
 /// Whether this window is Firefox's, or one of a browser built on it.
-fn fox(top: isize) -> bool {
-    desk::class(top).starts_with("Mozilla")
+pub(crate) fn fox(top: isize) -> bool {
+    desk::class(desk::root(top)).starts_with("Mozilla")
 }
 
 /// What to use instead of an app whose pages are never told. A mail program can have the same windows, and no browser does its work.
@@ -97,7 +97,7 @@ fn only(all: impl Iterator<Item = (isize, Option<bool>)>) -> Option<isize> {
 }
 
 /// Whether Chromium made this. If that can't be told it counts as if it had, and so is judged.
-fn chromium(e: &Element) -> bool {
+pub(crate) fn chromium(e: &Element) -> bool {
     // SAFETY: an ordinary call.
     !e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by != "Chrome")
 }
