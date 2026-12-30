@@ -21,7 +21,4 @@ P
   swiftc -O -parse-as-library -swift-version 5 proof/apps/mac/Log.swift "proof/apps/mac/$2" -o "$app/Contents/MacOS/$1"
   codesign --force --sign - "$app"
 }
-one ProofAppKit appkit.swift & a=$!
-one ProofSwiftUI swiftui.swift & b=$!
-one ProofQuestion question.swift & c=$!
-wait $a; wait $b; wait $c
+one ProofKept kept.swift

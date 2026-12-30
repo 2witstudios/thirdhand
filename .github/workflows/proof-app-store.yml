@@ -45,12 +45,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: cargo build --locked -p asc
       - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
+      - run: proof/apps/mac/build.sh
       - run: proof/rivals/setup/mac.sh ours
-      # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and wait for an answer.
-      - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: proof/as-an-app.sh proof/run.sh app-store 420 python3 proof/apps/asc/thirdhand.py target/debug/asc
-      - if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: mac, path: proof/out, retention-days: 7 }
+      - run: proof/as-an-app.sh proof/run.sh kept 720 python3 proof/apps/kept.py 4
