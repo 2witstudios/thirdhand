@@ -5,6 +5,8 @@ run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tes
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
   push:
+    # A tag has no paths, so it would start this for nothing. With branches named, none does.
+    branches: ["**"]
     paths: ["crates/windows/**", "app/windows/**", "proof/apps/windows/**", "crates/server/**", "crates/asking/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
   schedule: [{ cron: "23 3 * * *" }]
   workflow_dispatch:
@@ -68,6 +70,8 @@ jobs:
         run: |
           cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
           cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        run: python app/windows/suite/plant.py --tests
       - name: The server's tests, here too
         if: success() || failure()
         timeout-minutes: 6
@@ -156,7 +160,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 10, web/firefox.py] } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 10, web/frames.py chrome, web/frames.py edge, web/writable.py chrome, web/firefox.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

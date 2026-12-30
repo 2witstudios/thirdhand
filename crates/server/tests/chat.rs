@@ -108,7 +108,7 @@ fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!(asked.len(), 1);
     has(
-        &server::words(&asked[0]),
+        &server::words(&asked[0], true),
         &format!("“{long}”\nIt is risky, the agent says.\nWith “Plan”: “Free”, “Newsletter” off\n"),
     );
 }

@@ -78,8 +78,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 20 so that a yes for once to a frame of another website shows that frame, and its question says how much it is for.
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered.
+/// And 7 so that a question speaks of a yes that lasts only where the person can give one.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_615;
+pub const MOST_SHIPPED: usize = 16_622;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -148,7 +149,9 @@ const APART: [(&[&str], usize); 8] = [
     // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
-    (&["crates/windows/", "app/windows/"], 10_284),
+    // 152 so that a page in a frame is told as its own website's also where the website around it has the browser keep quiet about the
+    // frame, and one that can be written in as a whole is a page all the same.
+    (&["crates/windows/", "app/windows/"], 10_436),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

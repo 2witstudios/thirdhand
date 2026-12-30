@@ -215,7 +215,7 @@ impl AtPhones<'_> {
         let who = if keys == 1 { "1 phone".to_owned() } else { format!("{keys} phones") };
         let more = [format!("{who} can answer on this PC.")];
         let words = [lines(question, BY, false), more.to_vec()].concat();
-        let shown = [lines(question, BY, true), more.to_vec()].concat().join("\n");
+        let shown = words.join("\n");
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
         let told = Told {
             computer: &self.signs.computer().chars().take(NAME).collect::<String>(),

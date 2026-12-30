@@ -54,6 +54,10 @@ fn an_always_makes_a_rule_that_lets_the_next_call_through() {
     let second = answer(&mut c, &first, "always")["result"].clone();
     let (message, words, button) = asked(&second);
     has(message.as_str().unwrap(), "“Import…”");
+    has(
+        message.as_str().unwrap(),
+        ". A yes for this job is one to this button also with other things filled in.",
+    );
     assert_eq!(*words, json!(["once", "job", "always"]));
     assert_eq!((&button["what"], &button["control"]), (&json!("unclear"), &json!("Import…")));
     has(button["exactly"].as_str().unwrap(), "Newsletter");
@@ -260,7 +264,7 @@ fn the_same_key_twice_refuses_the_call() {
     assert!(desk.record().is_empty());
 }
 
-/// Our own window has a third button only where the question says so.
+/// Our own window has a third button only where the question says so, and tells of it only if it has that button.
 #[test]
 fn the_window_says_how_long_a_yes_holds() {
     let desk = form();
@@ -273,7 +277,22 @@ fn the_window_says_how_long_a_yes_holds() {
     let (button, words) = longer.unwrap();
     assert_eq!(button, "Allow until it closes");
     has(words, "at most 12 hours");
-    has(&server::words(&asked[0]), words);
+    has(&server::words(&asked[0], true), words);
+    let mut question = asked[0].clone();
+    let asked_button =
+        asked.iter().find(|q| q.for_job.as_ref().is_some_and(|r| r.control.is_some())).unwrap();
+    for until_closed in [true, false] {
+        question.until_closed = until_closed;
+        let (button, line) = server::longer(&question).unwrap();
+        let [with, without] = [true, false].map(|has| server::words(&question, has));
+        assert!(with.ends_with(line), "{with}");
+        assert!(!without.contains(button) && !without.contains("12 hours"), "{without}");
+        // What it says of this button goes the same way.
+        question.for_job = asked_button.for_job.clone();
+        let [with, without] = [true, false].map(|has| server::words(&question, has));
+        assert!(with.contains("A yes ") && !without.contains("A yes "), "{with}\n\n{without}");
+        question.for_job = asked[0].for_job.clone();
+    }
     assert_eq!(once, None);
 }
 
@@ -319,6 +338,22 @@ fn a_question_for_a_file_fits_a_chat_with_its_whole_path() {
     assert_eq!((&rule["what"], &rule["site"]), (&json!("upload"), &json!("shop.example.org")));
 }
 
+/// Our own window has no "always", so it doesn't say what one would be for.
+#[test]
+fn our_own_window_says_nothing_of_always() {
+    let (desk, _) = opens("C:\\made-up\\taxes.pdf");
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let step = json!([{"do": "click", "target": "Open"}]);
+    desk.client().act("Google Chrome", step);
+    let asked = desk.person.asked.lock().unwrap();
+    let question = asked.iter().find(|q| q.what.contains("taxes.pdf")).unwrap();
+    has(&question.told(true, true), "“Always” is for all files right in that folder, on this website");
+    for words in [true, false].map(|has| server::words(question, has)) {
+        has(&words, "ive the website the file “C:\\made-up\\taxes.pdf” on shop.example.org");
+        assert!(!words.contains("“Always”"), "{words}");
+    }
+}
+
 /// For a path of any length: first the words that it hands a file to a website go, which the question says already, then
 /// the hint about the rule. The path, the website and what "always" is for never do: then it is asked at the computer.
 #[test]
@@ -334,7 +369,7 @@ fn what_gives_way_to_a_long_path_is_never_the_path_or_the_website() {
         if result["resultType"] != "input_required" {
             let at_the_computer = desk.person.asked.lock().unwrap().clone();
             let [question] = &at_the_computer[..] else { panic!("{length}: {at_the_computer:?}, {result}") };
-            has(&server::words(question), &says);
+            has(&server::words(question, true), &says);
             seen.push("the computer");
             continue;
         }

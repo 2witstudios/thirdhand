@@ -2,6 +2,8 @@ name: Mac hands
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
 on:
   push:
+    # A tag has no paths, so it would start this for nothing. With branches named, none does.
+    branches: ["**"]
     paths: ["crates/mac/**", "crates/mac-app/**", "app/mac/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
   workflow_dispatch:
     inputs: { only_files: { type: boolean, description: "The files test alone" } }
