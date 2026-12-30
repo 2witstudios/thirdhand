@@ -1,0 +1,70 @@
+name: Measure
+on: { push: { branches: [pu/measure-hundred-keys] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          # An app with nothing but Windows' own window for files.
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  suite:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
+    timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 45 }}
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [hundred.py Chrome, hundred.py Edge] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: The prototype, for its timings on this machine
+        if: false
+        timeout-minutes: 5
+        continue-on-error: true
+        run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
+      - name: Test
+        timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 40 }}
+        run: python app/windows/suite/${{ matrix.suite }}
+      - name: A question about the window for files, with two windows of the browser
+        if: (success() || failure()) && matrix.suite == 'names.py open'
+        timeout-minutes: 4
+        run: python app/windows/suite/web/two.py; $bad = $LASTEXITCODE; python app/windows/suite/web/two.py edge; exit ($bad -bor $LASTEXITCODE)
+      # The last one here, since nothing unlocks the machine again.
+      - name: Nothing is done behind the lock, and no key goes to a screen saver
+        if: (success() || failure()) && matrix.suite == 'quick.py'
+        timeout-minutes: 3
+        run: python app/windows/suite/locked.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
+
+  # The person types in one window of an app while an agent works in another of its windows.
