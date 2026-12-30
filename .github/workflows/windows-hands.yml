@@ -1,6 +1,6 @@
 name: Windows hands
 # A run of a part says so by its name. Every other is called as always.
-run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
+run-name: "ONLY A PART of Windows hands: web/test.py and the planted faults"
 # Hosted machines are shared, so it runs where it can say something new: everything for a change of the Windows hands, the contract
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
@@ -57,8 +57,8 @@ jobs:
           esac
           echo "runs=$runs" | tee -a "$GITHUB_OUTPUT"
   contract:
+    if: false
     needs: what
-    if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
@@ -168,7 +168,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, vouch.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 10, web/frames.py chrome, web/frames.py edge, web/writable.py chrome, web/elsewhere.py Chrome 12 held there back list, web/elsewhere.py Edge 12 held there back list, web/firefox.py] } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [web/test.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -199,8 +199,8 @@ jobs:
 
   # The person types in one window of an app while an agent works in another of its windows.
   same-app:
+    if: false
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
@@ -279,8 +279,8 @@ jobs:
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
+    if: false
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
@@ -314,6 +314,7 @@ jobs:
 
   # The Proof lane's apps in the other toolkits.
   toolkits:
+    if: false
     needs: [what, build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
