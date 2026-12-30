@@ -27,7 +27,7 @@ To remove it, close the agents that use it, as Windows holds the file as long as
     Start-Sleep 1
     Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\thirdhand"
 
-Its log stays in `.thirdhand` in your user folder.
+If you had stopped agents, a note of that stays in `.thirdhand` in your user folder.
 
 To build the Mac's app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
 
