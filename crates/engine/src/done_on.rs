@@ -86,6 +86,12 @@ fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place>
     on
 }
 
+/// Whether it goes to a cursor that can't be seen, beside a page: nobody knows whose page that is in.
+pub(crate) fn unseen(action: &Action, view: &View) -> bool {
+    let to_cursor = matches!(action, Action::Menu(_) | Action::Keys(..));
+    to_cursor && cursor(view) == Cursor::Unseen && view.controls.iter().any(Control::in_page)
+}
+
 /// What it is done to, or else what has the cursor.
 fn used(action: &Action, view: &View) -> Option<Control> {
     let on = action.control().map(|c| view.get(c.id).unwrap_or(c).clone());

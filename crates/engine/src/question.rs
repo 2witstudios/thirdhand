@@ -6,6 +6,7 @@ use crate::asking::Exactly;
 use crate::hands::App;
 use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
+use crate::table::Need;
 use crate::view::Id;
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
@@ -38,6 +39,8 @@ pub struct Question {
     pub each_time: Option<&'static str>,
     /// What a yes allows for the rest of this call: being on a website, in an app or in front.
     pub(crate) now: Option<Rule>,
+    /// The page that a yes opens for the rest of this call, or for one step of it.
+    pub(crate) opens: Option<(Need, Option<usize>)>,
     /// The choices that it is the first to ask about.
     pub(crate) open: Vec<Id>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
@@ -50,6 +53,10 @@ const ALWAYS: &str = ". “Always” is for all files right in that folder, on t
 impl Question {
     /// What a lasting yes would be for besides this very step. `folder`: where the files are that it gives a website.
     pub(crate) fn lasts(&self, folder: bool) -> String {
+        let there = self.opens.as_ref().filter(|_| self.now.is_none()).and_then(|(need, _)| need.page.last());
+        if let Some(site) = there.filter(|_| self.always.is_some() || self.for_job.is_some()) {
+            return format!(". Any longer yes is for {site} anywhere, and not only there");
+        }
         if self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
             let lasts = if self.until_closed { "until it closes" } else { "for this job" };
             return format!(". A yes {lasts} is one to this button also with other things filled in");

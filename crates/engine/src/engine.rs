@@ -209,7 +209,8 @@ impl Engine {
                 let mut seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
                 let mut asked = None;
-                if let Some(page) = told.asks_for(filter) {
+                let part = filter.and_then(|name| Refs::of(refs, table).part(name, &told));
+                if let Some(page) = told.asks_for(filter, part) {
                     self.enter(call, table, &watch.app, &page).map_err(failed)?;
                     // It can have gone to another website in the meantime.
                     seen = watch.read(Scope::Whole)?;
@@ -268,7 +269,7 @@ impl Engine {
                 }
                 Err(Verdict::Never(no)) => return Err(table.refuse(0, no)),
                 Err(Verdict::Ask(question)) => {
-                    let what = question.what.clone();
+                    let what = question.first.clone();
                     let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
                     if let Some(why) = self.halted(call) {
                         return Err(why.to_owned());

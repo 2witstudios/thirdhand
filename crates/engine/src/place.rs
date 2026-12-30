@@ -111,6 +111,14 @@ impl Place {
         self.sites().first().is_some_and(|site| site.to_string() == name.trim())
     }
 
+    /// Whose the pages around it are and then whose it is. One right in another of the same website is one with that.
+    pub(crate) fn path(&self) -> Vec<Site> {
+        let mut path: Vec<Site> = self.within().map(|page| page.site.clone()).collect();
+        path.reverse();
+        path.dedup_by(|site, around| site == around && *site != Site::Local);
+        path
+    }
+
     /// Whether it is part of a web page.
     pub fn is_page(&self) -> bool {
         matches!(self, Place::Page(_))

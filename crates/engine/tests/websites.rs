@@ -125,13 +125,16 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
     assert!(asked(&desk).is_empty());
     desk.person.yes.store(true, Ordering::SeqCst);
     let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
-    assert_eq!(asked(&desk), ["open and use bank.example.org"]);
+    let part = "open and use bank.example.org in example.com. Any longer yes is for bank.example.org anywhere, and not only there";
+    assert_eq!(asked(&desk), [part]);
     assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
     // Once ends with that call, so what is in it is told right away. The page around it was there before.
     assert!(out.text.contains("secret number") && !out.text.contains("Next page"), "{}", out.text);
 }
 
 const UNTOLD: &str = "a website that can't be told";
+const PARTS: &str =
+    ", and all parts of its page whose website can't be told (they may be its own or from elsewhere)";
 
 /// Two websites that are open, and more in them.
 fn open_ones(more: Vec<Widget>) -> Desk {
@@ -212,7 +215,7 @@ fn a_window_without_a_page_is_told_whole_after_a_yes() {
     for questions in 2..4 {
         let text = look();
         assert!(text.contains("Inner paper"), "{text}");
-        assert_eq!(asked(&desk), vec![format!("open and use {UNTOLD}"); questions]);
+        assert_eq!(asked(&desk), vec![format!("open and use {UNTOLD}{PARTS}"); questions]);
     }
 }
 

@@ -323,7 +323,7 @@ impl<'a> Run<'a> {
             if self.told.loading {
                 soon = (self.watch.now() + appear).min(began + open);
             }
-            if self.enter(soon.min(end))? {
+            if self.enter(soon.min(end), None)? {
                 continue;
             }
             let now = self.watch.now();
@@ -337,7 +337,7 @@ impl<'a> Run<'a> {
                 return Err(failed("The app answered with something else, and then nothing more happened."));
             }
             if now >= end {
-                return Err(failed("It never appeared.").because(self.seen.undrawn()));
+                return Err(failed("It never appeared.").because(self.told.may_hide(&self.seen)));
             }
             self.watch.pause(end)?;
         }

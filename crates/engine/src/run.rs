@@ -162,28 +162,6 @@ impl<'a> Run<'a> {
         self.refs.borrow_mut().held.notice(&self.watch.app, &self.seen);
     }
 
-    /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
-    pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
-        let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
-        let (mut began, mut calm) = (self.watch.now(), self.watch.now());
-        loop {
-            self.look(Scope::Visible)?;
-            if self.told.loading {
-                calm = self.watch.now();
-            }
-            let end = (calm + appear).min(began + open);
-            let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
-            // What the agent knows of it can be less than there is.
-            let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
-            match found {
-                // It may be on the page of a website that nobody has been asked about.
-                Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
-                Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
-                found => return found.map_err(|m| Receipt::from(m).because(self.seen.undrawn())),
-            }
-        }
-    }
-
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
     fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
@@ -251,24 +229,6 @@ impl<'a> Run<'a> {
     /// A rule says no.
     pub(crate) fn refused(&mut self, no: No) -> Receipt {
         Receipt::Refused(Reason::new(self.table.refuse(self.at, no)))
-    }
-
-    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
-    /// nobody is asked about one that can't be told: its page may only be on its way.
-    pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
-        let one = self.told.withheld.iter().map(|w| &w.place).find(|page| page.pages().len() == 1);
-        let Some(page) = one.filter(|page| self.told.can_ask(page)).cloned() else { return Ok(false) };
-        if page.sites() == [&Site::Untold] && self.watch.now() < soon {
-            return Ok(false);
-        }
-        match self.guard.enters(self.table, &self.watch.app, &page) {
-            Ok(_) => {}
-            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
-            Err(Verdict::Never(no)) => return Err(self.refused(no)),
-            Err(Verdict::Go(_)) => return Ok(false),
-        }
-        self.look(Scope::Visible)?;
-        Ok(true)
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {

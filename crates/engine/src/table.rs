@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock};
 
 use crate::chord::Chord;
 use crate::clipboard::Pastes;
-use crate::deed::No;
+use crate::deed::{No, PERSON};
 use crate::hands::{App, Kind, Moment, Ticket};
 use crate::in_layer::in_layer;
 use crate::jobs::Jobs;
@@ -33,6 +33,8 @@ pub(crate) struct Need {
     pub(crate) what: Option<What>,
     /// One place that a step is done in: the app, or a website in it.
     pub(crate) spot: Where,
+    /// Which page of that it is on, if it is on one: see [`Place::path`].
+    pub(crate) page: Vec<Site>,
 }
 
 /// Which button a step is about, for rules that are for one.
@@ -52,8 +54,10 @@ pub(crate) struct Button {
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Deed {
     pub(crate) app: String,
-    /// The websites it is on, a frame's own first.
-    pub(crate) sites: Vec<Site>,
+    /// The pages it is on, a frame before the one around it: see [`Place::path`].
+    pub(crate) pages: Vec<Vec<Site>>,
+    /// Which step it is, if it goes to a cursor that can't be seen. Its page only looks like one that can't be told.
+    pub(crate) once: Option<usize>,
     /// Those it goes to. [`Where::AnySite`] if that can't be told: what is there is judged when it is.
     pub(crate) to: Vec<Where>,
     pub(crate) whats: Vec<What>,
@@ -93,6 +97,8 @@ pub struct Table {
     caller: Caller,
     /// What they have agreed to for this call.
     said: Vec<Rule>,
+    /// The pages that they have, each as it lies in those around it, and in which step if it is for that alone.
+    pub(crate) opened: Vec<(Need, Option<usize>)>,
     /// What they have agreed to for the whole job, and how often they had stopped everything when the call began. It is
     /// looked at each time, since it can end in the middle of the call.
     jobs: Option<(Arc<Jobs>, u64)>,
@@ -113,19 +119,19 @@ pub struct Table {
     pub(crate) beside_paste: bool,
 }
 
-/// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
-/// app's own.
-pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
-    let own = |s: &&Site| app.kind != Kind::Browser && *s == &Site::Local;
-    place.sites().into_iter().filter(|s| !own(s)).cloned().collect()
+/// The pages that need an answer of their own. In an app that is no browser, a page that is no website's is the app's own.
+pub(crate) fn pages(app: &App, place: &Place) -> Vec<Vec<Site>> {
+    let own = |page: &Vec<Site>| app.kind != Kind::Browser && page.last() == Some(&Site::Local);
+    distinct(place.pages().iter().rev().map(Place::path).filter(|page| !own(page)))
 }
 
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
         let (strange, kept, pastes) = (Cell::default(), Cell::default(), Cell::default());
-        let (jobs, log, chord, shown) = (None, RefCell::default(), None, None);
-        Table { caller, said, jobs, log, step: 0, chord, shown, strange, kept, pastes, beside_paste: false }
+        let (opened, jobs, log, chord, shown) = (Vec::new(), None, RefCell::default(), None, None);
+        let (step, beside_paste) = (0, false);
+        Table { caller, said, opened, jobs, log, step, chord, shown, strange, kept, pastes, beside_paste }
     }
 
     /// The rules for a call that began after this many stops.
@@ -189,16 +195,18 @@ impl Table {
 
     pub(crate) fn rule_at(&self, deed: &Deed, date: u64) -> Ruling {
         let app = Where::App(deed.app.clone());
-        let sites = || deed.sites.iter().cloned().map(Where::Site).chain(deed.to.iter().cloned());
-        let spots = || std::iter::once(app.clone()).chain(sites());
+        let at = |spot, page: &[Site]| Need { what: None, spot, page: page.to_vec() };
+        let pages = deed.pages.iter().filter_map(|page| Some(at(Where::Site(page.last()?.clone()), page)));
+        let to = deed.to.iter().map(|to| at(to.clone(), &[]));
+        let spots: Vec<Need> = std::iter::once(at(app.clone(), &[])).chain(pages).chain(to).collect();
         let whats = std::iter::once(None).chain(deed.whats.iter().copied().map(Some));
-        let needs = whats.flat_map(|what| spots().map(move |spot| Need { what, spot }));
+        let needs = whats.flat_map(|what| spots.iter().map(move |on| Need { what, ..on.clone() }));
         // Nobody speaks for it.
         let none = if self.layers().next().is_none() { Answer::Never } else { Answer::Allow };
         let mut all = Ruling { answer: none, by: Vec::new(), lets: Vec::new(), open: Vec::new() };
         for need in needs {
             // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
-            let named = need.what.is_some() && need.spot == app && sites().next().is_some();
+            let named = need.what.is_some() && need.spot == app && spots.len() > 1;
             let Some((answer, by)) = self.answer(&need, deed, named, date) else { continue };
             if answer == Answer::Allow {
                 all.lets.extend(by);
@@ -263,7 +271,8 @@ impl Table {
             let kept = kept.first().map(|r| by(From::Kept, r));
             let covers = |r: &&Rule| covers(r, button) && !(gives && r.control.is_none());
             let said = || self.yeses().iter().find(covers).map(|r| by(From::Here, r));
-            if let Some(yes) = kept.or_else(said) {
+            let open = || self.opened.contains(&(need.clone(), deed.once)).then(|| By::here(PERSON));
+            if let Some(yes) = kept.or_else(said).or_else(open) {
                 return Some((Answer::Allow, vec![yes]));
             }
             all.extend(wide.first().map(|_| By::here(FILES)));
@@ -299,7 +308,7 @@ impl Table {
         }
         let mut by: Vec<(Answer, By)> = Vec::new();
         for (what, button) in all {
-            let need = Need { what: Some(what), spot: spot.clone() };
+            let need = Need { what: Some(what), spot: spot.clone(), page: Vec::new() };
             by.extend(self.counting(&need, &button, named, date));
         }
         distinct(by.into_iter().filter(|(answer, _)| *answer == Answer::Never).map(|(_, rule)| rule))

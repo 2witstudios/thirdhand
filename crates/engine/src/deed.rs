@@ -17,7 +17,7 @@ use crate::reason::signs_in;
 use crate::risk::{Risk, opens};
 use crate::rules::{Answer, By, LONGEST, Level, OFF, Rule, What, Where};
 use crate::saving::save_button;
-use crate::table::{Button, Deed, Need, Ruling, Table, sites};
+use crate::table::{Button, Deed, Need, Ruling, Table, pages};
 use crate::text::named;
 use crate::view::{Control, Role, View};
 
@@ -51,7 +51,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let on = distinct(handing::on(found, places(app, action, view)).iter().flat_map(|p| sites(app, p)));
+    let on = distinct(handing::on(found, places(app, action, view)).iter().flat_map(|p| pages(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let given = found.and_then(|f| f.given.as_ref());
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
@@ -87,7 +87,8 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w)))).or(itself);
     Deed {
         app: app.key.clone(),
-        sites: on,
+        pages: on,
+        once: None,
         to,
         whats,
         unread: found.is_some_and(Found::unread),
@@ -210,8 +211,8 @@ pub(crate) fn offer(
     });
     let pays = ruling.open.iter().any(|n| n.what == Some(What::Pay));
     // That a page keeps it, and that nobody knows what else it does, is one question about one button.
-    let keeps = |n: &Need| n.spot == need.spot && matches!(n.what, Some(What::Keep | What::Unclear));
-    let one = |n: &Need| n == need || need.what == Some(What::Keep) && keeps(n);
+    let keeps = |n: &Need| (need.what, n.what) == (Some(What::Keep), Some(What::Unclear));
+    let one = |n: &Need| n.spot == need.spot && (n.what == need.what || keeps(n));
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
@@ -254,10 +255,10 @@ fn loopback(host: &str) -> bool {
 /// What the agent hears of a "never".
 pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
     let words = match ruling.open.first() {
-        Some(Need { what: None, spot: Where::Site(site) }) => {
+        Some(Need { what: None, spot: Where::Site(site), .. }) => {
             format!("{site} isn't one of the websites this agent may use.")
         }
-        Some(Need { what: None, spot: Where::AnySite }) => {
+        Some(Need { what: None, spot: Where::AnySite, .. }) => {
             "It can't be told which website that leads to, and this agent may use only some.".to_owned()
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),

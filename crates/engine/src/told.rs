@@ -13,12 +13,14 @@ use crate::place::{Place, Site};
 use crate::receipt::{Receipt, failed};
 use crate::report::fitting;
 use crate::rules::{Answer, By, What};
-use crate::table::{Deed, Ruling, Table, sites};
+use crate::table::{Deed, Ruling, Table, pages};
 use crate::view::{Control, FileWindow, Id, Role, View};
 use crate::watch::Seen;
 
 /// Characters for the names of websites that aren't shown.
 const NAMED: usize = 1_000;
+
+const IN_A_PART: &str = "If it may be in a part of the page that isn't shown, look with that part's name as the `filter` first. A look at the window names such parts after \"Not shown\".";
 
 /// A window without what the agent may not hear of it.
 #[derive(Clone, Debug)]
@@ -48,13 +50,12 @@ impl Deref for Told {
 
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
-    let sites = sites(app, place);
-    Deed { app: app.key.clone(), sites, whats: vec![What::See], ..Deed::default() }
+    Deed { app: app.key.clone(), pages: pages(app, place), whats: vec![What::See], ..Deed::default() }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.
 pub(crate) fn names_pages(app: &App, table: &Table) -> bool {
-    let unknown = Deed { sites: vec![Site::Untold], ..reading(app, &Place::App) };
+    let unknown = Deed { pages: vec![vec![Site::Untold]], ..reading(app, &Place::App) };
     app.kind != Kind::Browser || table.opens_all(&unknown)
 }
 
@@ -118,13 +119,20 @@ impl Told {
         self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page)
     }
 
-    /// The page to ask the person for: the one whose website is named, or the window's own if none is.
-    pub(crate) fn asks_for(&self, named: Option<&str>) -> Option<Place> {
+    /// Whether this page, or one around it, is there by name only and can be asked about.
+    pub(crate) fn hides(&self, page: &Place) -> bool {
+        page.pages().iter().any(|p| self.withheld.iter().any(|w| w.place == *p) && self.can_ask(p))
+    }
+
+    /// The page to ask the person for: the one whose website is named, `part` that was named to the agent before, or the
+    /// window's own.
+    pub(crate) fn asks_for(&self, named: Option<&str>, part: Option<Place>) -> Option<Place> {
         let named = named.map(str::trim).filter(|n| !n.is_empty());
         let this = named.and_then(|name| self.withheld.iter().find(|w| w.place.is_called(name)));
         let own = || self.withheld.iter().find(|w| w.place.pages().len() == 1);
         let page = this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask));
-        page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
+        let part = part.filter(|_| this.is_none());
+        part.or_else(|| page.map(|w| w.place.clone()).filter(|page| self.can_ask(page)))
     }
 
     /// Leaves only what is at the place that the person was asked about, or lies in it. For a window's own page that is all.
@@ -132,6 +140,13 @@ impl Told {
         self.view.controls.retain(|c| page.pages().len() == 1 || c.place.pages().contains(page));
         let any = (!self.controls.is_empty()).then_some(());
         any.ok_or_else(|| failed("That page isn't told now. Look again."))
+    }
+
+    /// Why something that isn't found may still be there: a page that isn't drawn, or a part that is there by name only.
+    pub(crate) fn may_hide(&self, seen: &View) -> Option<String> {
+        let part = |w: &Withheld| w.ruling.answer == Answer::Ask && w.place.pages().len() > 1;
+        let any = || self.withheld.iter().any(|w| part(w) && self.can_ask(&w.place));
+        seen.undrawn().or_else(|| any().then(|| IN_A_PART.to_owned()))
     }
 
     /// What the agent is told of the pages that it can't see.

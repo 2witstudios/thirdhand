@@ -10,6 +10,8 @@ use crate::asking::{self, Exactly, Words};
 use crate::clipboard::{self, Pastes};
 pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::done_on::unseen;
+use crate::engine::CHANGED;
 use crate::first;
 use crate::folders::looks_into;
 use crate::forbidden::forbidden;
@@ -22,7 +24,7 @@ use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
-use crate::reason::{NOT_ALL, hint};
+use crate::reason::{NOT_ALL, TOO_LONG, hint};
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
 use crate::says::{in_front, title};
@@ -138,14 +140,15 @@ pub struct Yes {
 impl Yes {
     /// Whether it was to being somewhere, and not to a step.
     pub(crate) fn is_for_all_steps(&self) -> bool {
-        self.question.now.is_some()
+        self.question.now.is_some() || self.question.opens.is_some()
     }
 }
 
 impl Table {
     /// Takes in what the person said yes to.
     fn hear(&mut self, yes: &Yes) {
-        let Question { now, always, for_job, .. } = &*yes.question;
+        let Question { now, opens, always, for_job, .. } = &*yes.question;
+        self.opened.extend(opens.clone());
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
             Said::Job => (for_job, true),
@@ -178,7 +181,7 @@ impl Guard {
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place), place.sites().get(1).copied()),
+            None => arrives(table, app, &reading(app, place)),
         }
     }
 
@@ -213,14 +216,15 @@ impl Guard {
         let found = clipboard::note(table, &case, found);
         let found = held::along(&case, found);
         let found = first::theirs(table, &case, found);
-        let deed = deed(app, action, view, found.as_ref());
+        let once = unseen(action, view).then_some(table.step);
+        let deed = Deed { once, ..deed(app, action, view, found.as_ref()) };
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
         // Who may not read a place does nothing there: what it copied or found would tell.
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there, None) {
+        if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
         let no = forbidden(app, action, view, table.puts());
@@ -303,6 +307,10 @@ impl Guard {
         question: Box<Question>,
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, String> {
+        // They opened it already and it is still shut, so another yes would do no more.
+        if question.opens.as_ref().is_some_and(|one| table.opened.contains(one)) {
+            return Err(CHANGED.to_owned());
+        }
         let said = person.ask(&question, over);
         // Also after a no: a rule can have changed while they thought.
         if let Some(caller) = person.newest() {
@@ -320,36 +328,40 @@ impl Guard {
     }
 }
 
-/// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
-/// say so. `around`: the page around it, for a question about one that can't be told.
-fn arrives(table: &Table, app: &App, deed: &Deed, around: Option<&Site>) -> Result<Vec<By>, Verdict> {
+/// Whether an agent may be in all these places, one after another: one question is about one of them, first the app and then
+/// a page before one in it. The rules that say so.
+fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
-        (Answer::Ask, Some(need)) => need.clone(),
+        (Answer::Ask, Some(first)) => {
+            let alike = ruling.open.iter().filter(|need| need.what == first.what);
+            alike.min_by_key(|need| need.page.len()).unwrap_or(first).clone()
+        }
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
         _ => return Ok(ruling.by),
     };
-    let reads = need.what.is_some();
-    let what = match &need.spot {
-        Where::Site(site) => {
-            // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
-            let of = around.filter(|_| !matches!(site, Site::Host(_)));
-            let part = of.map(|of| format!("every part of {of} on ")).unwrap_or_default();
-            format!("{} {part}{site}", if reads { "read" } else { "open and use" })
-        }
+    let does = if need.what.is_some() { "read" } else { "open and use" };
+    let named = |pages: &[Site]| pages.iter().rev().map(Site::to_string).collect::<Vec<_>>().join(" in ");
+    let what = match &need.page[..] {
         // It gives itself that name.
-        _ => format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)),
+        [] => format!("{} {}", if need.what.is_some() { does } else { "use" }, risk::quoted(&app.name)),
+        // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
+        [of @ .., site @ (Site::Local | Site::Untold)] if !of.is_empty() => {
+            format!("{does} every part of {} on {site}", named(of))
+        }
+        [site @ Site::Untold] if deed.once.is_none() => format!("{does} {site}{PARTS}"),
+        page => format!("{does} {}", named(page)),
     };
-    let one = Ruling { open: vec![need.clone()], ..ruling };
-    let ask = question(
-        table,
-        app,
-        Risk::New,
-        what,
-        offer(&one, deed, false, false, None),
-        Exactly::place(app, &need.spot),
-    );
-    Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
+    if what.chars().count() > MOST {
+        return Err(Verdict::Never(No::new(TOO_LONG, "always/withheld")));
+    }
+    // A yes to a window's own page is one to its website. To any other it is to that page, there.
+    let now = matches!(need.page[..], [] | [Site::Host(_)]).then(|| yes_to(&need, None));
+    let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, deed, false, false, None);
+    let ask = question(table, app, Risk::New, what, offer, Exactly::place(app, &need.spot));
+    let mut ask = Question { now, opens: Some((need, deed.once)), ..ask };
+    ask.what += &ask.lasts(false);
+    Err(Verdict::Ask(Box::new(ask)))
 }
 
 /// What to ask the person, with what can be said of any step.
@@ -369,10 +381,18 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         never: offer.never,
         each_time: offer.each_time,
         now: None,
+        opens: None,
         open: Vec::new(),
         exactly,
     }
 }
+
+/// The parts that a yes to a page that can't be told is for as well.
+const PARTS: &str =
+    ", and all parts of its page whose website can't be told (they may be its own or from elsewhere)";
+
+/// Characters of it that every window shows whole, with what is said of a longer yes behind it. Two names always fit.
+const MOST: usize = 600;
 
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";

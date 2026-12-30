@@ -363,6 +363,20 @@ Each control is in the app's own window or on a website. The website is the exac
 - **A page that is no website's** is called that: a file, or a page that an app brings along (`app://…`). No other address counts as one.
 - **A page that can't be told and shows nothing is left out.** Browsers keep an empty one beside each page, or put one without an address around it. As soon as it shows something, or has the cursor, it counts, and so it does in a window that couldn't be read whole.
 
+**A yes for once to a part is for that part of that page**, and not for its website anywhere else: the same website in another page is asked about by itself, also in the same call. A yes to a window's own page is one to its website, as long as the call lasts. If that has no name, it is for that page alone.
+
+**Each is asked about by itself, the outermost first.** A yes for once ends with its call, so in the next one the page around is closed again and there are two questions. After a no to the first, the second isn't asked:
+
+    open and use example.com
+    open and use pay.example.net in example.com. Any longer yes is for pay.example.net anywhere, and not only there
+
+Each can be answered for good, and with the page around allowed so the part is asked about alone. An answer that lasts is a rule for the website, so it holds in every page and for the website by itself, and the question says so. One that lies in several names them all: `ferries.example.net in pay.example.net in example.com`. If that takes more than 600 characters, without what is said of a longer yes, nobody is asked: `It lies in more pages than a question can name, so nobody was asked.` A "never" for either is refused without a question.
+
+- **A step asks for the part in which its control was**, if this agent was told of that control before, by its ref or its label. After the yes only that very control is used: if it is gone, or something else looks like it, the step fails with `The window changed while the person was asked, so their yes was for something else.` A control with that label on the page around isn't used in its place, however open that is: the part is asked for. If the agent was told of both, nobody is asked: `You were told of another control with that label, in a part of the page that isn't shown now. Use the ref of the one you mean.`
+- **A look asks for a part by its name only if an answer named it to this agent**; the latest 50 names count. Otherwise the page around is asked about, whether there is such a part or not, and after a no the answer speaks of the page around alone. So nobody finds out by guessing what is in a closed page.
+- **A step that doesn't find its control, and a `wait` that doesn't see its text, say so if a part isn't shown**: `If it may be in a part of the page that isn't shown, look with that part's name as the filter first.`
+- **A cursor that can't be seen is in no part that was opened.** Nobody can tell which page has it, so a key or a menu's item is asked about there at each step: `open and use a website that can't be told`.
+
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
 The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.`
@@ -496,7 +510,7 @@ Until a website is allowed the agent hears its name and nothing else: not what i
 
     Not shown, since the person hasn't allowed it yet: pay.example.net. To ask them, look with the name as the `filter`.
 
-After a yes that look shows all of that frame, and nothing around it. Parts of a page whose website can't be told can't be told apart either, and a browser may not even say how many there are. So the question is about all of them in that page: `open and use every part of example.com on a website that can't be told`. In another page they stay closed. If the frame went elsewhere meanwhile, nothing is shown: `That page isn't told now. Look again.` If it is the window's own page that was asked about, the look shows what one without a `filter` shows, also where the browser tells no page, as with a PDF by itself.
+After a yes that look shows all of that frame, and nothing around it. Parts of a page whose website can't be told can't be told apart either, and a browser may not even say how many there are. So the question is about all of them in that page: `open and use every part of example.com on a website that can't be told`. In another page they stay closed. A yes to a page that can't be told itself is one to such parts right in it as well, and its question says so. If the frame went elsewhere meanwhile, nothing is shown: `That page isn't told now. Look again.` If it is the window's own page that was asked about, the look shows what one without a `filter` shows, also where the browser tells no page, as with a PDF by itself.
 
 **What a browser shows outside a page can be of any other page**: its history, bookmarks, downloads, tabs and menus, whatever they are made of. So as long as any website is closed to the agent, only buttons that every browser has are told there, by their whole name, and the address field. An unknown one is left out, and that it is there too. In a window with a closed page a dialog is left out as well: the page may have opened it. Beside a page that is open, a dialog that names that page's website is told. A browser's window that shows no page at all counts as a page that can't be told.
 

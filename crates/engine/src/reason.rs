@@ -30,6 +30,7 @@ static SIGNS_IN: List = List::new(
     登录, 登錄, 登入, ログイン, サインイン, 로그인, เข้าสู่ระบบ",
 );
 
+pub(crate) const TOO_LONG: &str = "It lies in more pages than a question can name, so nobody was asked.";
 /// Said where a page keeps something by a button that may do more than that.
 pub(crate) const NOT_ALL: &str = ". Nothing says what else it does";
 

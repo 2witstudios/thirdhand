@@ -147,7 +147,7 @@ pasted-before-it-says@cursor ~ watch.rs ~ if soon + takes * 2 + NOTICE < end { ~
 front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !matches!(action, Action::Keys(..)) && ~ let pastes =
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
-loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
+loading-not-waited-for ~ find.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
 renamed-into-risky@renamed ~ find.rs ~ uncounted(now) || risky()) ~ uncounted(now))
 renamed-from-risky@renamed ~ find.rs ~ [heard, now].iter().any(|name| ~ [now].iter().any(|name|
 renamed-within-the-kind@renamed ~ find.rs ~ .any(|name| !risks(name).is_empty()) ~ .any(|_| risks(heard) != risks(now))
@@ -167,8 +167,8 @@ renamed-though-not-told@renamed ~ find.rs ~ let told = lines.contains(harmless(&
 renamed-by-the-apps-words@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = answer.contains(harmless(&self.line(c)).as_str());
 renamed-for-ever@renamed ~ engine.rs ~ refs.borrow_mut().tells(&run.told, &text) ~ ()
 loading-said-twice@shut ~ run.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
-loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
-loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
+loading-for-ever ~ find.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
+loaded-and-given-up ~ find.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
 renamed-as-another-was-told@renamed ~ find.rs ~ refs.agent = table.agent(Ticket(0)); ~ refs.agent = 0;
@@ -292,7 +292,7 @@ keep-told-first@keep ~ found.rs ~ Risk::Marked | Risk::Keep | ~ Risk::Marked |
 keep-what-was-said-before@keep ~ in_layer.rs ~ if need.what != Some(What::Keep) { ~ if true {
 keep-by-the-unknown-alone@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.into_iter()
 keep-without-a-job@keep ~ deed.rs ~ Some(What::Unclear | What::Keep) => ~ Some(What::Unclear) =>
-keep-as-two-things@set ~ deed.rs ~ need.what == Some(What::Keep) && keeps(n) ~ false
+keep-as-two-things@set ~ deed.rs ~ || keeps(n)) ~ )
 keep-one-yes-for-half@table ~ table.rs ~ (r.what == need.what || both) ~ r.what == need.what
 keep-both-for-any-button@table ~ table.rs ~ && r.what == Some(What::Keep) && r.control.is_some() ~ && r.what == Some(What::Keep)
 keep-in-another-frame@keep ~ choosing.rs ~ && b.place == c.place ~
@@ -375,7 +375,7 @@ later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))
 later-an-address-is-a-deed@later_told ~ later.rs ~ && !DETAILS.names(name) ~
 yes-to-a-frame-shows-its-name@websites ~ engine.rs ~ asked = filter.filter(|name| page.is_called(name)).map(|_| page); ~ asked = None;
 yes-to-a-frame-goes-by-its-site@websites ~ told.rs ~ || c.place.pages().contains(page)) ~ || c.place.sites().contains(&page.sites()[0]))
-question-speaks-of-one-part@websites ~ guard.rs ~ let of = around.filter(|_| !matches!(site, Site::Host(_))); ~ let of = around.filter(|_| false);
+question-speaks-of-one-part@websites ~ guard.rs ~ every part of {} on {site}", named(of)) ~ {site}")
 frame-gone-is-not-said@websites ~ told.rs ~ (!self.controls.is_empty()).then_some(()); ~ Some(());
 own-page-looked-for-in-itself@websites ~ told.rs ~ retain(|c| page.pages().len() == 1 || c.place ~ retain(|c| c.place
 page-dropped-by-its-new-name@places ~ view.rs ~ .filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at) ~ .cloned().map(at).filter(|c| c.depth == 0 || !others || !within(c))
@@ -464,8 +464,8 @@ held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true,
 undrawn-people-are-asked@undrawn ~ told.rs ~ self.undrawn().is_none() || self ~ true || self
 undrawn-reloads@undrawn ~ done_on.rs ~ (undrawn(action, view).is_some() || !things.iter().all(reloads)) ~ !things.iter().all(reloads)
 undrawn-step-on-it@undrawn ~ done_on.rs ~ undrawn(action, view).filter(|_| missing) ~ undrawn(action, view).filter(|_| false)
-undrawn-not-found-says-why@undrawn ~ run.rs ~ Receipt::from(m).because(self.seen.undrawn()) ~ Receipt::from(m)
-undrawn-wait-says-why@undrawn ~ steps.rs ~ .because(self.seen.undrawn()) ~
+undrawn-not-found-says-why@undrawn ~ told.rs ~ seen.undrawn().or_else(|| any() ~ None.or_else(|| any()
+undrawn-wait-says-why@undrawn ~ steps.rs ~ .because(self.told.may_hide(&self.seen)) ~
 undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()
 undrawn-receipt-after-it-went@undrawn ~ run.rs ~ .because(lost) ~
 undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed && lost.is_none() ~ changed
@@ -520,6 +520,25 @@ return-as-if-the-browsers@page_renamed ~ asking.rs ~ chord.key == "return" || !c
 page-named-by-whom-it-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom.len(), draft.sums)
 page-named-by-what-a-sum-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom, draft.sums.len())
 memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
+part-opens-its-website@parts ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_)])
+part-untold-opens-all@parts_untold ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_) | Site::Untold])
+cursor-unseen-in-an-open-part@parts_untold ~ guard.rs ~ let once = unseen(action, view).then_some(table.step); ~ let once = unseen(action, view).then_some(table.step).filter(|_| false);
+cursor-unseen-open-for-good@parts_untold ~ guard.rs ~ unseen(action, view).then_some(table.step) ~ unseen(action, view).then_some(0)
+part-before-its-page@parts ~ guard.rs ~ alike.min_by_key( ~ alike.max_by_key(
+part-found-by-guessing@parts ~ engine.rs ~ Refs::of(refs, table).part(name, &told) ~ seen.controls.iter().map(|c| c.place.clone()).find(|p| p.is_called(name) && told.hides(p))
+part-named-to-another@parts ~ find.rs ~ self.parts.get(&self.agent)?.iter() ~ self.parts.values().flatten()
+part-never-named@parts ~ find.rs ~ p.sites().first().is_some_and(|site| stood(site)) ~ !notice.is_empty()
+part-asked-for-if-it-is-there@parts ~ find.rs ~ told_in(target, &self.told).unzip() ~ told_in(target, &self.told).filter(|(p, _)| self.seen.controls.iter().any(|c| Some(&c.place) == p.as_ref())).unzip()
+lookalike-in-a-part@parts ~ find.rs ~ its.is_none() && meant(&c) ~ its.is_none()
+lookalike-around-a-part@parts ~ find.rs ~ Ok(c) if its.is_none() && meant(&c) ~ Ok(c) if meant(&c)
+lookalike-of-two-that-were-told@parts ~ find.rs ~ Ok(_) if part == Some(None) => return Err(failed(HIDDEN)), ~ Ok(c) if part == Some(None) => return Ok(c),
+part-for-longer-is-not-said@parts ~ question.rs ~ there.filter(|_| self.always ~ there.filter(|_| false && self.always
+part-of-which-page@parts ~ guard.rs ~ page => format!("{does} {}", named(page)), ~ page => format!("{does} {}", named(&page[page.len() - 1..])),
+part-too-long-to-ask@parts ~ guard.rs ~ what.chars().count() > MOST ~ false
+opened-and-asked-again@parts ~ guard.rs ~ question.opens.as_ref().is_some_and(|one| table.opened.contains(one)) ~ false
+known-in-untold@parts_untold ~ place.rs ~ site == around && *site != Site::Local ~ *around == Site::Untold
+file-in-a-file@parts_untold ~ place.rs ~ site == around && *site != Site::Local ~ site == around
+part-not-hinted-at@parts ~ told.rs ~ part(w) && self.can_ask(&w.place) ~ part(w) && false
 LIST
 }
 

@@ -3,14 +3,19 @@
 use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 
-use crate::hands::{Action, Moment, Ticket};
+use crate::engine::CHANGED;
+use crate::guard::Verdict;
+use crate::hands::{Action, Moment, Scope, Ticket};
 use crate::held::Choices;
 use crate::names::risks;
-use crate::place::Place;
+use crate::place::{Place, Site};
 use crate::reach::{Cursor, cursor};
-use crate::receipt::{Reason, Receipt};
+use crate::receipt::{Reason, Receipt, failed};
+use crate::rules::Answer;
+use crate::run::Run;
 use crate::table::Table;
 use crate::text::{begun, harmless, plain};
+use crate::told::Told;
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Acted;
 
@@ -29,6 +34,8 @@ pub(crate) struct Refs {
     /// The windows in which each agent has used something, and when the read began that it was shown last.
     used: HashSet<(u64, Id)>,
     shown: HashMap<u64, Moment>,
+    /// The pages that each agent was told to ask for by name: the latest 50.
+    parts: HashMap<u64, Vec<Place>>,
 }
 
 #[derive(Debug)]
@@ -61,6 +68,7 @@ fn uncounted(name: &str) -> &str {
     count.filter(|(_, n)| n.parse::<u64>().is_ok()).map_or(name, |(name, _)| name)
 }
 
+const HIDDEN: &str = "You were told of another control with that label, in a part of the page that isn't shown now. Use the ref of the one you mean.";
 const RENAMED: &str = "It is called something else than you were last told, so it wasn't used. What you were told and what it is called now are listed below. Use it again if you mean what it is now. If that changes all the time, use a control beside it, or the keyboard.";
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
@@ -161,7 +169,7 @@ impl Refs {
     }
 
     /// An answer goes to the agent, and tells what a control is called if its line is in it: in the window, or after "step 1: ".
-    pub(crate) fn tells(&mut self, view: &View, answer: &str) {
+    pub(crate) fn tells(&mut self, view: &Told, answer: &str) {
         self.shown.insert(self.agent, view.at);
         let start = |c: char| c.is_numeric() || " step:".contains(c);
         let lines: HashSet<&str> = answer.lines().map(|l| l.trim_start_matches(start)).collect();
@@ -171,6 +179,34 @@ impl Refs {
                 k.heard.insert(self.agent, called(c).to_owned());
             }
         }
+        // Whoever names another could find out by it what is in a page.
+        let notice = view.notice().filter(|n| answer.contains(n.as_str())).unwrap_or_default();
+        let stood = |site: &Site| [", ", ". "].iter().any(|end| notice.contains(&format!(" {site}{end}")));
+        let parts = self.parts.entry(self.agent).or_default();
+        let ask = view.withheld.iter().filter(|w| w.ruling.answer == Answer::Ask).map(|w| &w.place);
+        let named = ask.filter(|p| p.sites().first().is_some_and(|site| stood(site)) && !parts.contains(p));
+        let named: Vec<Place> = named.cloned().collect();
+        parts.extend(named);
+        parts.drain(..parts.len().saturating_sub(50));
+    }
+
+    /// The part of a page that this agent was told to ask for by this name, if it can be asked for now.
+    pub(crate) fn part(&self, name: &str, told: &Told) -> Option<Place> {
+        self.parts.get(&self.agent)?.iter().find(|p| p.is_called(name) && told.hides(p)).cloned()
+    }
+
+    /// The part of a page, now hidden, in which this agent was told of a control by this ref or label. No place, if
+    /// it was told of others by that name elsewhere. All that it can be.
+    fn told_in(&self, target: &str, told: &Told) -> Option<(Option<Place>, Vec<Id>)> {
+        let its = |k: &Known| match (k.heard.get(&self.agent), number(target)) {
+            (Some(_), Some(number)) => k.number == number,
+            (Some(name), None) => k.looks.0.acts() && plain(name) == plain(target),
+            _ => false,
+        };
+        let all = || self.known.iter().filter(|(_, k)| its(k));
+        let place = all().map(|(_, k)| &k.looks.3).find(|p| p.pages().len() > 1 && told.hides(p))?;
+        let one = all().all(|(_, k)| k.looks.3 == *place);
+        Some((one.then(|| place.clone()), all().map(|(id, _)| *id).collect()))
     }
 
     /// The agent's call begins. When the read began that it was shown last.
@@ -249,6 +285,62 @@ impl Refs {
                 Err(Missing { reason: Reason::new(words).seeing(all), may_come: false })
             }
         }
+    }
+}
+
+impl Run<'_> {
+    /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
+    pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
+        let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
+        let (mut began, mut calm) = (self.watch.now(), self.watch.now());
+        // What it can be, once the person was asked about the part of a page that it was told to be in.
+        let mut asked: Option<Vec<Id>> = None;
+        loop {
+            self.look(Scope::Visible)?;
+            if self.told.loading {
+                calm = self.watch.now();
+            }
+            let end = (calm + appear).min(began + open);
+            let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
+            let (part, its) = self.refs.borrow().told_in(target, &self.told).unzip();
+            // What the agent knows of it can be less than there is.
+            let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
+            // They were asked about that one, and not about what looks like it.
+            let meant = |c: &Control| asked.as_ref().is_none_or(|all| all.contains(&c.id));
+            match found {
+                Ok(c) if its.is_none() && meant(&c) => return Ok(c),
+                Ok(_) if part == Some(None) => return Err(failed(HIDDEN)),
+                // It may be on the page of a website that nobody has been asked about.
+                _ if (found.is_err() || its.is_some()) && self.enter(end, part.clone().flatten())? => {
+                    (began, calm) = (self.watch.now(), self.watch.now());
+                    asked = its.or(asked);
+                }
+                Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
+                Err(m) if asked.is_none() || !m.may_come => {
+                    return Err(Receipt::from(m).because(self.told.may_hide(&self.seen)));
+                }
+                _ => return Err(failed(CHANGED)),
+            }
+        }
+    }
+
+    /// Asks for the website of the page in the window, and for this part of it, if those are any to ask for. Whether that can
+    /// be read now. Until `soon` nobody is asked about a page that can't be told: it may only be on its way.
+    pub(crate) fn enter(&mut self, soon: Moment, part: Option<Place>) -> Result<bool, Receipt> {
+        let own = || self.told.withheld.iter().map(|w| &w.place).find(|page| page.pages().len() == 1);
+        let page = part.or_else(|| own().filter(|page| self.told.can_ask(page)).cloned());
+        let Some(page) = page else { return Ok(false) };
+        if page.sites() == [&Site::Untold] && self.watch.now() < soon {
+            return Ok(false);
+        }
+        match self.guard.enters(self.table, &self.watch.app, &page) {
+            Ok(_) => {}
+            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
+            Err(Verdict::Never(no)) => return Err(self.refused(no)),
+            Err(Verdict::Go(_)) => return Ok(false),
+        }
+        self.look(Scope::Visible)?;
+        Ok(true)
     }
 }
 
