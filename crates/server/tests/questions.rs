@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 use common::asking::{NO, NOBODY, NOTHING, REFUSED, arguments, back, begin, form, hasty, risky, says};
 use common::{has, read};
 use engine::risk::Risk;
+use hands::fake::{FakeApp, w};
+use hands::{Kind, Place, Role};
 use serde_json::{Value, json};
 
 #[test]
@@ -267,6 +269,40 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     has(&server::words(&question, true), "Click “Mute”\nIt may sign you in.\nWindow: a b");
     question.risk = Risk::Pay;
     has(&server::words(&question, true), "Click “Mute”\nIt costs money.\nWindow: a b");
+}
+
+/// Two of the longest names in one more: as much as the engine asks about a part of a page at once.
+#[test]
+fn the_longest_question_about_a_part_of_a_page_is_shown_whole() {
+    let long = |x: &str| format!("{0}.{0}.{0}.{1}.example.com", x.repeat(60), x.repeat(58));
+    let (outer, middle, inner) = (format!("{}.example.com", "a".repeat(60)), long("b"), long("c"));
+    let page = |host: &str, around| Place::page(&format!("https://{host}/"), around);
+    let around = page(&outer, None);
+    let part = page(&middle, Some(&around));
+    let places = [page(&inner, Some(&part)), part, around];
+    let mut shown = vec![w(Role::Window, "Shop")];
+    shown.extend(places.into_iter().rev().map(|place| {
+        let mut text = w(Role::Text, "").holds("a text");
+        text.control.place = place;
+        text
+    }));
+    let mut app = FakeApp::new(1, "App", shown);
+    app.app.kind = Kind::Browser;
+    let desk = common::Desk::new(vec![app]);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let mut c = desk.client();
+    // An agent asks for a part by a name that it was told.
+    let _ = c.look("App");
+    for name in [&middle, &inner] {
+        let look = json!({"name": "look", "arguments": {"app": "App", "filter": name}});
+        let (ok, text) = read(&c.ask("tools/call", look));
+        assert!(ok, "{text}");
+    }
+    let asked = desk.person.asked.lock().unwrap();
+    let words = server::words(asked.last().unwrap(), true);
+    has(&words, &format!("Open and use {inner} in {middle} in {outer}\n"));
+    has(&words, &format!("A longer yes is for {inner} everywhere\n"));
+    assert!(!words.contains("more characters"), "{words}");
 }
 
 #[test]
