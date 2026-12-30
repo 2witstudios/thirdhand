@@ -1,0 +1,30 @@
+name: parts
+on: { push: { branches: [try/parts] } }
+permissions: { contents: read }
+concurrency: { group: try-parts, cancel-in-progress: true }
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: rustup toolchain install
+      - name: It compiles without a warning
+        run: cargo clippy -q -p engine --all-targets -- -D warnings
+      - name: Every test of the engine and of our rules
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --no-fail-fast -q -p engine -p rules > said 2>&1 && ok=1 || ok=0
+          grep -vE '^(running |test result: ok|[.i]+( [0-9]+/[0-9]+)?$|$)' said | head -300 || true
+          [ $ok = 1 ]
+  rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: rustup toolchain install
+      - name: The questions of the server
+        run: cargo test -q -p server --test questions --test rules --test phones
+      - name: Format, lints, our own rules, and that each planted fault quotes one place
+        if: ${{ !cancelled() }}
+        run: ./check.sh fmt lint rules faults
