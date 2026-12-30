@@ -152,16 +152,16 @@ def the_copy_that_pu_starts():
 def says_it_is(version, marked, at):
     """A copy with another version in its VS_FIXEDFILEINFO, and with the mark of what isn't a release."""
     whole = bytearray((BUILT / "standin.exe").read_bytes()); its = whole.index(struct.pack("<I", 0xFEEF04BD)); a, b, c = version or (99, 0, 0)
-    assert struct.unpack_from("<HHHH", whole, its + 8) == (23, 0, 0, 0); struct.pack_into("<HHHH", whole, its + 8, b, a, 0, c); struct.pack_into("<II", whole, its + 24, 0x3F, 2 if marked else 0)
+    assert struct.unpack_from("<HHHH", whole, its + 8) == (23, 0, 0, 1); struct.pack_into("<HHHH", whole, its + 8, b, a, 0, c); struct.pack_into("<II", whole, its + 24, 0x3F, 2 if marked else 0)
     if version is None: struct.pack_into("<H", whole, its - 38, 0)
     at.write_bytes(whole)
 def refused_for_its_version(version, marked=False):
     """In either place it is the version of the program that joined."""
-    thirdhand("yes"); says_it_is(version, marked, COPY); not_believed(Client(*JOIN, exe=COPY), "PurePoint 0.23.0 can"); ends_all()
+    thirdhand("yes"); says_it_is(version, marked, COPY); not_believed(Client(*JOIN, exe=COPY), "PurePoint 0.23.1 can"); ends_all()
     thirdhand("yes"); ENGINE.rename(ENGINE.with_name("new.exe"))
-    try: says_it_is(version, marked, ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
+    try: says_it_is(version, marked, ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.1 can"); assert asked() == 0
     finally: ends_all(); time.sleep(.2); ENGINE.unlink(); ENGINE.with_name("new.exe").rename(ENGINE)
-def one_just_too_old(): refused_for_its_version((0, 22, 65535))
+def one_just_too_old(): refused_for_its_version((0, 23, 0))
 def one_that_says_no_version(): refused_for_its_version(None)
 def a_new_one_that_is_no_release():
     refused_for_its_version((99, 0, 0), marked=True)
