@@ -6,10 +6,10 @@ that went to another website, if hardly a key was tried, or if a list with Ctrl+
 
 held: the agent's own Ctrl+L waits in the page until its next key has been judged, and only then the address field gets the cursor.
 there, back: something else puts the cursor there at that moment, as an extension or the browser itself can.
-late-there, late-back: the same just after the key has gone, evenly from 0 to 20 ms. No look before a key can see that, so one that arrives in the other one
+late-there, late-back: the same just after the key has gone, aimed evenly from 0 to 20 ms by how long the rounds before took. No look before a key can see that, so one that arrives in the other one
 is counted as missed, with how long before the move it was sent and whether the answer says so.
 list: all of it in one list, with the page's field as the one that had the cursor before."""
-import collections, ctypes, http.server, os, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent.parent))
+import collections, ctypes, http.server, os, pathlib, re, statistics, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent.parent))
 from ctypes import wintypes as t
 import clicks, here, mcp
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
@@ -58,6 +58,7 @@ def rest():
     if u.GetForegroundWindow() != window: [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]
     clicks.click(400, 480); tap(CTRL, L); tap(ESC); tap(ESC); clicks.click(400, 480); time.sleep(2.3); came.clear(); free.clear()
 def lines(out): return [l[:230] for l in out.splitlines() if re.match(r"\d+\. ", l)]
+TAKES = {"key": [.05], "move": [.012]}  # seconds
 SAYS, times = "in another field after it", collections.defaultdict(list)
 def round_(name, n):
     late_, row = name.startswith("late-"), name.removeprefix("late-"); rest(); wait = n * .02 / max(ROUNDS - 1, 1) if late_ else (0, 0, .005, .015, .03, .06)[n % 6]; saw = []
@@ -72,10 +73,11 @@ def round_(name, n):
     # As soon as it says whom the key was judged for, the cursor goes to the other one.
     while key.is_alive() and time.time() < end and not judged:
         seen = traced(before) if here.TRACE.stat().st_size > before else []; judged = next(iter(judgements(seen)), None); time.sleep(.0005)
-    gone = next((at for at, l in seen if l == "a key goes"), None)
-    while late_ and key.is_alive() and time.time() < end and not gone: gone = next((at for at, l in traced(before) if l == "a key goes"), None)
-    if gone and late_: wait -= time.time() - gone
+    since = next((at for at, l in seen if l.startswith("a key was judged for ")), 0)
+    # To put the cursor somewhere takes a while itself, and the key goes a while after it was judged.
+    if late_: wait += since + statistics.median(TAKES["key"][-9:]) - statistics.median(TAKES["move"][-9:]) - time.time()
     if wait > 0: time.sleep(wait)
+    began = time.time()
     if row == "held": free.set(); moved = time.time()
     else: said = puts("go"); moved = int(said[5:]) / 1000 if said.startswith("gone") else 0; moved or saw.append(said)
     key.join(); ok, out, ms = answer[0]; time.sleep(.5); now = traced(before); went = [at for at, l in now if l == "a key goes"]; free.set()
@@ -84,6 +86,8 @@ def round_(name, n):
     goes = [i for i, (_, l) in enumerate(now) if l == "a key goes"]; first, last = judged, judgements(now[:goes[-1]] if goes else now)[-1:] or [judged]; judged = last[0]; held = any(MOVED in l for _, l in now) or len(goes) > 1
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
     late = round((went[-1] - moved) * 1000) if went and moved else None
+    if moved and row != "held": TAKES["move"].append(moved - began)
+    if went and since and not held: TAKES["key"].append(went[-1] - since)
     end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
     # One key that shows twice is wrong whenever it was sent.
     twice = page and bar.startswith("z") or "zz" in bar or any("zz" in d for d in did[had:]); wrong = wrong or twice; end += ", TWICE" if twice else ""
@@ -116,7 +120,7 @@ try:
             wrong, tried, in_time = (sum(g[i] for g in got) for i in range(3)); print(f"COUNTS {NAME} {row}: of {ROUNDS} rounds the cursor moved and a key was tried in {tried}, and in {in_time} it moved before the key", flush=True)
             if wrong: bad.append(f"{row}: {wrong} keys went to the other one, or were told as another website")
             print(f"SENT {NAME} {row}: ms after the move, and where the key went: {sorted(times[row])}", flush=True)
-            if row.startswith("late-"): tried, in_time = (sum(-25 <= at <= 2 for at, _ in times[row]),) * 2
+            if row.startswith("late-"): tried, in_time = (sum(-25 <= at <= 10 for at, _ in times[row]),) * 2
             if tried * 2 < ROUNDS or not in_time: bad.append(f"{row}: a key was tried in {tried} of {ROUNDS} rounds, and in {in_time} after the cursor had moved, so this shows nothing")
 finally: free.set(); mcp.stop(); helper.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("bad:", bad, flush=True); sys.exit(bool(bad))

@@ -333,7 +333,7 @@ impl<'a> Run<'a> {
                 return unseen(why);
             }
             let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
-            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told, heard));
+            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told));
             let changed = !self.told.same(&before);
             let changed_by_it = changed && beside.is_none();
             if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed_by_it && lost.is_none()) {
@@ -342,7 +342,8 @@ impl<'a> Run<'a> {
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let hopes = receipt::may_come(acted, &self.seen, heard);
             if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
-                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost).because(beside);
+                let which = beside.or_else(|| receipt::unseen(acted, &self.seen));
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost).because(which);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

@@ -323,22 +323,23 @@ pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> 
 
 /// What is said if a key's page has the cursor in another field than the one it was meant for: it can have put it there before it took the key.
 /// On a page, and where that field still is: a new page puts the cursor anywhere. The name is told only if the agent may see it.
-pub(crate) fn beside(acted: &Acted, seen: &View, told: &View, heard: &Heard) -> Option<String> {
+pub(crate) fn beside(acted: &Acted, seen: &View, told: &View) -> Option<String> {
     let Action::Keys(key, Some(at)) = &acted.action else { return None };
-    let other =
-        |c: &&Control| c.id != at.id && (c.role.writes() || c.secure) && (c.in_page() || at.in_page());
-    let now = seen.focus.and_then(|id| seen.get(id)).filter(other).filter(|_| seen.get(at.id).is_some());
+    let (now, _) = (seen.get(seen.focus?)?, seen.get(at.id)?);
+    let field = now.id != at.id && (now.role.writes() || now.secure) && (now.in_page() || at.in_page());
     let sends = key.is("return");
-    if !(sends || key.puts()) || now.is_none() && !heard.said(What::Moved(acted.ticket)) {
-        return None;
-    }
-    let name = now.and_then(|c| told.get(c.id)).filter(|c| !c.label.is_empty());
-    let (name, is) = (
-        name.map_or(String::new(), |c| format!(", \"{}\"", c.label)),
-        if now.is_some() { "is" } else { "was" },
-    );
-    let form = if sends { ", and can have sent its form" } else { "" };
-    Some(format!("The cursor {is} in another field after it{name}. The key may have gone there{form}."))
+    let name = told.get(now.id).filter(|c| !c.label.is_empty()).map(|c| format!(", \"{}\"", c.label));
+    let (name, form) = (name.unwrap_or_default(), if sends { ", and can have sent its form" } else { "" });
+    let words = format!("The cursor is in another field after it{name}. The key may have gone there{form}.");
+    (field && (sends || key.puts())).then_some(words)
+}
+
+/// What is said of Return if its page went on, or draws that field anew. A form that is sent mostly does that before any look can find the
+/// cursor in another field, and the system hears of it too late as well.
+pub(crate) fn unseen(acted: &Acted, seen: &View) -> Option<String> {
+    let Action::Keys(key, Some(at)) = &acted.action else { return None };
+    let words = "The field it was meant for isn't there any more, so it can't be seen which one took it. It can have sent another form.";
+    (key.is("return") && at.in_page() && seen.get(at.id).is_none()).then(|| words.to_owned())
 }
 
 /// The receipt when no evidence came.

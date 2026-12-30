@@ -47,7 +47,7 @@ def until(so, seconds):
     return bool(so())
 b = subprocess.Popen([EXE, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--window-size=900,600", "--window-position=20,20", URL], stderr=subprocess.DEVNULL)
 until(windows, 30); window = windows()[0]; time.sleep(2); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value)
-os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True); c.look(app); SHOWN = "The field it was meant for changed just as this key changes it."; MAY = {"secret": "This key may have gone into a password field.", "stays": "The key may have gone there, and can have sent its form.", "sends": "The key may have gone there, and can have sent its form."}
+os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True); c.look(app); SHOWN = "The field it was meant for changed just as this key changes it."; MAY = {"secret": "This key may have gone into a password field.", "stays": "The key may have gone there, and can have sent its form.", "sends": "can have sent "}
 def went(at): return here.TRACE.read_bytes()[at:].count(b"a key goes")
 def round_(row, n):
     """Whether the last key was told as shown, and where each landed."""

@@ -169,10 +169,6 @@ const PASSWORD: &str = "This key may have gone into a password field. Stop typin
 
 /// The receipts of a letter and a step after it, if this is said of the letter so long after the start.
 fn typed(said: &[(u64, What)]) -> String {
-    pressed("x", said)
-}
-
-fn pressed(key: &str, said: &[(u64, What)]) -> String {
     let widgets = vec![w(Role::Window, "Notes"), w(Role::Area, "Text")];
     let mut app = FakeApp::new(1, "Notes", widgets);
     app.manner = Manner::Promised;
@@ -186,7 +182,7 @@ fn pressed(key: &str, said: &[(u64, What)]) -> String {
             world.by_itself(1, Duration::from_millis(*ms), Does::Heard(*what));
         }
     }
-    desk.does(&[("press", key, ""), ("type", "Text", "Ana")]).text
+    desk.does(&[("press", "x", ""), ("type", "Text", "Ana")]).text
 }
 
 #[test]
@@ -265,17 +261,11 @@ fn a_cursor_in_another_field_after_the_key_is_told() {
     }
     let sent = beside("return", 1004, Some(1));
     assert!(sent.contains(FORM), "seen before the form was gone: {sent}");
+    const GONE: &str = "so it can't be seen which one took it. It can have sent another form.";
     let new = beside("return", 1004, Some(0));
-    assert!(!new.contains("another field after it"), "a new page puts the cursor anywhere: {new}");
-}
-
-/// Return's form takes the page along before any look finds the cursor there. The platform can have seen it.
-#[test]
-fn a_moment_in_another_field_is_told_of_return() {
-    const WAS: &str =
-        "The cursor was in another field after it. The key may have gone there, and can have sent its form.";
-    let text = pressed("return", &[(300, What::Moved(Ticket(0)))]);
-    assert!(text.contains("1. SENT") && text.contains(WAS) && text.contains("2. confirmed"), "{text}");
-    let another = pressed("return", &[(300, What::Moved(Ticket(77)))]);
-    assert!(!another.contains("another field"), "{another}");
+    assert!(
+        !new.contains("another field") && new.contains(GONE),
+        "a new page puts the cursor anywhere: {new}"
+    );
+    assert!(!beside("x", 1004, Some(0)).contains(GONE) && !beside("return", 1003, None).contains(GONE));
 }

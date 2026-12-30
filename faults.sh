@@ -514,11 +514,11 @@ marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role:
 sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)) ~ (0..99).any(|n| heard.said(What::Landed(Ticket(n))))
 password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
 moved-cursor-called-a-website@cursor ~ run.rs ~ _ if on_cursor(&action) && was.is_some() ~ _ if false && was.is_some()
-other-field-not-told@landing ~ receipt.rs ~ if !(sends || key.puts()) || now ~ if true || now
-new-page-taken-for-a-move@landing ~ receipt.rs ~ .filter(|_| seen.get(at.id).is_some()) ~ 
-withheld-field-named@landing ~ receipt.rs ~ now.and_then(|c| told.get(c.id)) ~ now
-moment-not-told@landing ~ receipt.rs ~ && !heard.said(What::Moved(acted.ticket)) ~ && (true || !heard.said(What::Moved(acted.ticket)))
-moment-of-another-key@landing ~ receipt.rs ~ && !heard.said(What::Moved(acted.ticket)) ~ && !(0..99).any(|n| heard.said(What::Moved(Ticket(n))))
+other-field-not-told@landing ~ receipt.rs ~ (field && (sends || key.puts())).then_some ~ (field && !field).then_some
+new-page-taken-for-a-move@landing ~ receipt.rs ~ (seen.get(seen.focus?)?, seen.get(at.id)?) ~ (seen.get(seen.focus?)?, ())
+withheld-field-named@landing ~ receipt.rs ~ told.get(now.id) ~ seen.get(now.id)
+gone-field-not-told@landing ~ receipt.rs ~ (key.is("return") && at.in_page() && ~ (key.is("never") && at.in_page() &&
+gone-field-of-any-return@landing ~ receipt.rs ~ && at.in_page() && seen.get(at.id).is_none() ~ && at.in_page()
 confirmed-beside-it@landing ~ run.rs ~ changed && beside.is_none() ~ changed
 sent-form-forgotten@landing ~ run.rs ~ beside = beside.or_else(|| ~ beside = None.or_else(||
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {

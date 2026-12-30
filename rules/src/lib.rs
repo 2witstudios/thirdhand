@@ -77,9 +77,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
 /// yes that lasts only where the person can give one.
-/// And 133 for where a key landed: 95 for the sign of its own field or of a password field, 38 for a cursor that is in another field after it.
+/// And 128 for where a key landed: 95 for the sign of its own field or of a password field, 33 for a cursor that is in another field after it.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_755;
+pub const MOST_SHIPPED: usize = 16_750;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -157,8 +157,8 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    // 263 so that a key in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing: 247, and 16 for Return.
-    (&["crates/windows/", "app/windows/"], 10_854),
+    // 247 so that a key in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing.
+    (&["crates/windows/", "app/windows/"], 10_838),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
