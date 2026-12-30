@@ -129,7 +129,7 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     time.sleep(.3); app.began = time.time()
     hardly = "" if keys >= seconds * 4 else f"the person typed only {keys} keys; in front: {here.came_up(app.watch.moves, asked)}; "
     lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
-    return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
+    return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] if ok else o for ok, o in outs]}"
 def nor_on_a_busy_computer(app, agent):
     """There an app raises its dialog again long after it has shown it, and its first window with it."""
     busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]
