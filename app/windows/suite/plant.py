@@ -55,6 +55,7 @@ TESTS = {
     "any-version": ("callers::tests::one_that_is_too_old", APP + "callers.rs", "version(&runs).is_none_or(|version| version < since)", "version(&runs).is_some_and(|version| version < since)"),
     "another-s-version": ("callers::tests::one_that_was_updated", APP + "callers.rs", "if who == number && file() != Some(runs) =>", "if who == number && file().is_none() =>"),
     "no-release": ("programs::tests::a_file_marked", "programs.rs", " && !about.dwFileFlags.contains(VS_FF_PRERELEASE)", ""),
+    "busy-is-taken": ("pipe::tests::a_pipe_says_who", "pipe.rs", "Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),", "Err(_) => true,"),
     "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
     "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
     "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),

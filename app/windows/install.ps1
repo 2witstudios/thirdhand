@@ -52,18 +52,22 @@ function Install-ThirdHand {
         $aside = @()
         try {
             foreach ($program in $programs) {
+                # It gets its name once it is whole: PurePoint looks at that file. Until then an update would clear it away.
+                $whole = "$program.$([guid]::NewGuid()).old"
+                Copy-Item "$new\in\$program" "$to\$whole"
                 if (Test-Path "$to\$program") {
                     $old = "$program.$([guid]::NewGuid()).old"
                     Rename-Item "$to\$program" $old
                     $aside += , ($program, $old)
                 }
-                Copy-Item "$new\in\$program" "$to\$program"
+                Rename-Item "$to\$whole" $program
             }
         } catch {
             foreach ($one in $aside) {
                 Remove-Item "$to\$($one[0])" -Force -ErrorAction SilentlyContinue
                 Rename-Item "$to\$($one[1])" $one[0]
             }
+            Get-ChildItem $to -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
             throw
         }
         Copy-Item "$new\in\LICENSE" $to -Force
@@ -86,8 +90,8 @@ function Install-ThirdHand {
     }
     Write-Host "Third Hand $version is in $to."
     Write-Host "To give it to Claude Code: claude mcp add thirdhand -- `"$to\thirdhand.exe`" mcp"
-    # The last thing said, since that agent has no Third Hand until they do it.
-    if ($named) { Write-Host "Your agents' settings still name $named. Change it to $to\thirdhand.exe." }
+    # The last thing said, so that nobody misses it.
+    if ($named) { Write-Host "If an agent's settings name $named, change that to $to\thirdhand.exe. Until then it has no Third Hand." }
 }
 
 Install-ThirdHand
