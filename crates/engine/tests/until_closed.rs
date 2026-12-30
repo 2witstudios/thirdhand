@@ -191,11 +191,18 @@ fn the_question_says_whether_it_is_offered() {
     assert_eq!(offered(Caller::default(), false), [(false, false), (false, false)]);
     let known = Caller { until_closed: false, ..program(3) };
     assert_eq!(offered(known.clone(), false), [(true, false), (true, false)]);
-    let ends = |caller| questions(caller, false)[1].what.clone();
+    let ends = |caller| questions(caller, false)[1].told(true, true);
     let also = "is one to this button also with other things filled in";
     assert!(ends(program(1)).ends_with(&format!(". A yes until it closes {also}")));
     assert!(ends(known).ends_with(&format!(". A yes for this job {also}")));
     assert!(!ends(Caller::default()).contains(also));
+    // Where nobody can say it, nothing tells of it.
+    for caller in [program(1), Caller { until_closed: false, ..program(3) }] {
+        let question = &questions(caller, false)[1];
+        for told in [question.what.clone(), question.told(false, true), question.told(false, false)] {
+            assert!(!told.contains("A yes") && question.told(true, false).starts_with(&told), "{told}");
+        }
+    }
 }
 
 const PAGE: &str = "example.com/";

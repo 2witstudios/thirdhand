@@ -280,11 +280,13 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                let whole = question.what.len();
                 question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
+                let folder = found.given.as_ref().and_then(Given::folder).is_some();
+                question.lasts = (question.what.len() - whole, folder);
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -362,6 +364,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         hint: None,
         first: what.clone(),
         what,
+        lasts: (0, false),
         caller: clip(&plainly(name), 40),
         always: offer.always,
         for_job: offer.for_job.filter(|_| job.is_some()),
