@@ -1,6 +1,6 @@
 name: Windows hands
 # A run of a part says so by its name. Every other is called as always.
-run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
+run-name: "TRIAL: claims.py with and without the fault, in turns"
 # Hosted machines are shared, so it runs where it can say something new: everything for a change of the Windows hands, the contract
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
@@ -57,8 +57,8 @@ jobs:
           esac
           echo "runs=$runs" | tee -a "$GITHUB_OUTPUT"
   contract:
+    if: false
     needs: what
-    if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
@@ -131,7 +131,7 @@ jobs:
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -163,8 +163,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   suite:
+    if: false
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
@@ -199,8 +199,8 @@ jobs:
 
   # The person types in one window of an app while an agent works in another of its windows.
   same-app:
+    if: false
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
@@ -261,6 +261,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: windows-2025
     timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { round: [1, 2, 3] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -270,17 +271,31 @@ jobs:
       - name: The programs with a fault in each
         run: |
           rustup toolchain install
-          python app/windows/suite/plant.py page-believed not-asked believed click-forgotten waits-for-none former-believed stays-open not-held not-taken-back
+          python app/windows/suite/plant.py believed
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
-      - name: Their suites notice them
-        timeout-minutes: 12
-        run: python app/windows/suite/plant.py --suites
+      - name: In turns, the program as it is and the one with the fault
+        timeout-minutes: 14
+        run: |
+          Copy-Item app/windows/suite/build app/windows/suite/build-believed -Recurse
+          Copy-Item app/windows/suite/build/at-full-believed.exe app/windows/suite/build-believed/at-full.exe -Force
+          $order = if (${{ matrix.round }} -eq 2) { "believed", "plain", "believed", "plain" } else { "plain", "believed", "plain", "believed" }
+          foreach ($which in $order) {
+            "TURN $which"; $env:BUILT = if ($which -eq "believed") { "$PWD/app/windows/suite/build-believed" } else { "$PWD/app/windows/suite/build" }
+            python app/windows/suite/claims.py wpf 6
+          }
+          # What Chrome leaves behind, as in the job where the fault wasn't noticed.
+          $env:BUILT = "$PWD/app/windows/suite/build"; python app/windows/suite/web/elsewhere.py Chrome 6 there | Select-Object -Last 3
+          foreach ($which in "believed", "plain") {
+            "TURN $which after Chrome"; $env:BUILT = if ($which -eq "believed") { "$PWD/app/windows/suite/build-believed" } else { "$PWD/app/windows/suite/build" }
+            python app/windows/suite/claims.py wpf 6
+          }
+          exit 0
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
+    if: false
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
@@ -314,6 +329,7 @@ jobs:
 
   # The Proof lane's apps in the other toolkits.
   toolkits:
+    if: false
     needs: [what, build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15

@@ -108,6 +108,15 @@ impl<'a> Run<'a> {
                 done = self.lent_once(permit, make, front, &mut lent);
             }
             self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
+            // Trial only.
+            let kind = match &done {
+                Ok(_) => "done",
+                Err(Undone::Over(_)) => "Over",
+                Err(Undone::Changed) => "Changed",
+                Err(Undone::Needs { front: true, .. }) => "Needs the front",
+                Err(Undone::Needs { .. }) => "Needs the keyboard",
+            };
+            eprintln!("TRY {tries} {kind}");
             match done {
                 Ok(acted) => {
                     handing::typed(self.table, &acted);

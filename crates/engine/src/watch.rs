@@ -319,7 +319,12 @@ impl Lease<'_, '_> {
         let end = self.end();
         let Judged { mut seen, takes, puts } = judged;
         loop {
-            let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            let reads = self.watch.now();
+            let read = self.watch.read_until(Scope::Visible, end);
+            // Trial only.
+            let (took, of) = (self.watch.now().since(reads).as_millis(), reads.since(self.began).as_millis());
+            eprintln!("FRONT read {} in {took} ms, begun {of} ms after the lease; judging took {} ms", if read.is_ok() { "ok" } else { "NOT" }, takes.as_millis());
+            let mut now = read.map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
             let mut late = TOO_LARGE;
             if puts && (now.focus.is_none() || blind(&cursor(&now))) {
@@ -335,7 +340,10 @@ impl Lease<'_, '_> {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(late)));
                 }
-                permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
+                let from = self.watch.now();
+                let again = judge(permit, &now, from);
+                eprintln!("FRONT not alike: judged anew {} in {} ms", if again.is_some() { "go" } else { "NO" }, self.watch.now().since(from).as_millis());
+                permit = again.ok_or(Undone::Changed)?;
                 seen = now;
             }
             permit.pause(self.began);
