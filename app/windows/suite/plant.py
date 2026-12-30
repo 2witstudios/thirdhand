@@ -17,6 +17,8 @@ PROGRAMS = {
     "not-asked": ("cursor.rs", "            Some(n) => {\n", "            Some(n) if !n.control.in_page() => Some(n.key),\n            Some(n) => {\n"),
     # Only what the browser says of an element, and not that the frame begins with it: a website can write all of that itself.
     "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
+    # What the person did in the browser right before a window for files came: it can be theirs.
+    "click-forgotten": ("files.rs", "asked.seen(&seen, there, |_| theirs, clock::now());", "asked.seen(&seen, there, |_| theirs && seen.is_empty(), clock::now());"),
     # Whom thirdhand believes: who comes by the name from before, and that a connection ends once the yes is taken back.
     "former-believed": (APP + "stays.rs", ".filter(|_| !formerly)", ""),
     "stays-open": (APP + "callers.rs", "ends.iter().filter(its).for_each(|end| end.pipe.close());", "drop((ends.iter().filter(its), Pipe::close as fn(&Pipe)));"),
@@ -30,6 +32,7 @@ SUITES = {
     "page-believed": ("web/elsewhere.py Chrome 6 there", "keys went to the other one"),
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
+    "click-forgotten": ("web/test.py files", "one step chooses nothing and says why\n     saw: (True, True, ['proof.txt 3']"),  # they had clicked there and were back in their own app, and the file went
     "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
     "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # it was never looked at, so what it runs is asked too
     "not-taken-back": ("vouch.py taken_back_while_a_question_is_open", "FAIL taken_back_while"),

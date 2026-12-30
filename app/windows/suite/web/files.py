@@ -14,9 +14,11 @@ def came(c, a, seconds=10):
     end = time.time() + seconds
     while not (there := "File name:" in c.look(a)[1]) and time.time() < end: time.sleep(.1)
     return there
+late = []  # of each step that pressed the page's button for a file: whether its window came only after the step had stopped waiting
+def presses(c, a, path): ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path)); late.append(LATE in out); return ok, out, ms
 def chooses(c, a, path):
     """A file in one step. On a slow machine the window can come after the step has stopped waiting for it. Then this goes on in that window: the page's button is never pressed a second time."""
-    ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path))
+    ok, out, ms = presses(c, a, path)
     if LATE not in out: return ok, out, ms
     began = time.time(); there = came(c, a); print(f"late   the window for files {f'came some {(time.time() - began) * 1000:.0f} ms after the step that pressed for it' if there else 'never came'}", flush=True)
     if not there: return False, "The window for files never came. " + out, ms
@@ -49,7 +51,7 @@ def files(c, w, a, check):
         # did, and nothing is chosen. They are back in their own app at once, so that only the click can be the reason.
         # A window that comes late says nothing about that: it is cancelled, and the row begins anew.
         for _ in range(3):
-            before = w.state["files"]; clicked, there = bring(w.pid), back(); _, out, _ = c.act(a, ("choose", "Screenshots: No file chosen", one)); time.sleep(.5)
+            before = w.state["files"]; clicked, there = bring(w.pid), back(); _, out, _ = presses(c, a, one); time.sleep(.5)
             if LATE not in out or not came(c, a): break
             print("late   the window for files, in the row on the click in the browser", flush=True); c.act(a, ("click", "Cancel"))
         check("right after a click of the person in the browser, one step chooses nothing and says why", clicked and there and "can't be told which website asked" in out and w.state["files"] == before, (clicked, there, w.state["files"], before, out)); c.act(a, ("click", "Cancel"))
@@ -58,6 +60,8 @@ def files(c, w, a, check):
         for name, path, want in (("a file in one step", one, ["proof.txt 3"]), ("another in one step", two, ["zwei Wörter 文.txt 5"])):
             ok, out, ms = chooses(c, a, path); check(f"{name} ({ms} ms)", got(want) and ok, (w.state["files"], out))
         before = w.state["files"]; ok, out, _ = chooses(c, a, str(long / "none.txt")); check("one step for a file that isn't there sends nothing", not ok and "never came" not in out and w.state["files"] == before, (w.state["files"], out)); c.act(a, ("click", "Cancel"))
+        # One late window is a slow machine. All of them would be a step that doesn't wait, and the rows above go on in a late window as if nothing were wrong.
+        check(f"one step waits for the window for files itself ({late.count(True)} of {len(late)} came late)", not all(late), late)
         for name, said in (("a file that isn't there", str(long / "none.txt")), ("a folder", str(long / "in here"))):
             before = w.state["files"]; lay.append(opened()); ok, out, _ = c.act(a, ("type", "File name:", said), ("click", "Open")); end = time.time() + 3
             while "File name" not in (now := c.look(a)[1]) and time.time() < end: time.sleep(.1)

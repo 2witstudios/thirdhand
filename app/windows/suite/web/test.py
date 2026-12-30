@@ -1,4 +1,7 @@
-"""Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
+"""Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows.
+
+  test.py [files]     files: only the window for files, at Full
+"""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
 from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring; from answers import Answers; from files import asked, files, person
@@ -19,6 +22,7 @@ def until(there):
     return out
 try:
     check("another app is in front", "chrome" not in was.lower(), was)
+    if "files" in sys.argv: until(lambda out: 'page "Hand Store"' in out and '"Below the fold"' in out); files(c, w, a, check).kill(); sys.exit(bool(bad))
     looks, there, end = [], False, time.time() + 10
     while not there and time.time() < end and (not looks or "The page is still loading" in looks[-1][0]): _, out, ms = c.look(a); looks.append((out, ms)); there = 'page "Hand Store"' in out and '"Below the fold"' in out
     check(f"the first look has the page, or says that it is still loading, and then the next ones have it ({[ms for _, ms in looks]} ms)", there, looks[-1][0])
