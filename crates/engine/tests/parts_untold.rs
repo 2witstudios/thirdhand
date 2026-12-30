@@ -100,7 +100,7 @@ fn a_file_in_a_file_is_asked_about_by_itself() {
         text("the page", &["file:///one.html"]),
         text("another in it", &["file:///two.html", "file:///one.html"]),
     ]);
-    let own = "open and use a page that is no website's";
+    let own = "open and use any page that is no website's";
     let first = look(&desk, Said::Once, None);
     assert_eq!((first.asked(), first.asked[0].told(true, true).as_str()), (vec![own], own));
     // The yes for a job is a rule, and none can say which file.
@@ -145,7 +145,7 @@ fn a_yes_for_once_goes_along_to_the_next_page_of_the_same_kind() {
         button("Italic", &["file:///two.html"]).on(1),
     ]);
     let heard = act(&desk, Said::Once, &steps[1..]);
-    assert_eq!(heard.asked(), ["open and use a page that is no website's"], "{}", heard.out.text);
+    assert_eq!(heard.asked(), ["open and use any page that is no website's"], "{}", heard.out.text);
     assert_eq!(desk.record(), ["Italic"], "{}", heard.out.text);
 }
 
@@ -165,6 +165,10 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
             }
             let no = act(&desk, Said::No, &[("press", key, "")]);
             assert!(no.out.failed && no.asked.len() == 1 && desk.record().is_empty(), "{}", no.out.text);
+            // Nor after a yes to the page around alone.
+            let page = |question: &Question| if question.what == OWN { Said::Once } else { Said::No };
+            let no = act_as(&desk, &page, &[("press", key, "")]);
+            assert!(no.out.failed && no.asked.len() <= 2 && desk.record().is_empty(), "{}", no.out.text);
             let yes = act(&desk, Said::Once, &[("press", key, "")]);
             // Being there comes first. What the key does is asked about after that, as anywhere.
             let asked: Vec<_> = yes.asked().into_iter().filter(|q| q.starts_with("open and use")).collect();
@@ -174,6 +178,7 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
             // What writes needs to know where.
             let refused = yes.out.text.contains("It can't be told what the cursor is in");
             assert_eq!(refused, !seen && key == "x", "{seen} {key}\n{}", yes.out.text);
+            assert_eq!(yes.out.failed, refused, "{seen} {key}\n{}", yes.out.text);
             assert_eq!(desk.record().len(), usize::from(key == "cmd+b"), "{seen} {key}\n{}", yes.out.text);
         }
     }
@@ -188,7 +193,7 @@ fn a_yes_for_once_to_a_file_is_for_the_one_in_the_other_window() {
         w(Role::Window, "Two"),
         button("Italic", &["file:///two.html"]),
     ]);
-    let file = "open and use a page that is no website's";
+    let file = "open and use any page that is no website's";
     let heard = act(&desk, Said::Once, &[("click", "Bold", ""), ("click", "Italic", "")]);
     assert_eq!((heard.asked(), desk.record()), (vec![file], vec!["Bold".into(), "Italic".into()]));
 
@@ -202,4 +207,37 @@ fn a_yes_for_once_to_a_file_is_for_the_one_in_the_other_window() {
     let count = |what: &str| heard.asked().iter().filter(|q| **q == what).count();
     let somewhere = format!("open and use {UNTOLD}");
     assert_eq!((count(file), count(&somewhere)), (1, 2), "{:?}\n{}", heard.asked(), heard.out.text);
+}
+
+/// What an agent was told of on the page before is no other control by that name on this one, be it in a part or not.
+#[test]
+fn a_name_from_the_page_before_doesnt_keep_a_part_from_being_asked_for() {
+    let first = [
+        w(Role::Window, "Shop"),
+        on(w(Role::Button, "Next page"), &[SHOP]).on(0).does(vec![Does::Page(1)]),
+        button("Italic", &[SHOP]).on(0),
+        button("Bold", &[PAY, SHOP]).on(0),
+    ];
+    for part in ["", PAY, FERRIES] {
+        let next = [
+            text("another page", &[SHOP]).on(1),
+            button("Bold", &[part, SHOP]).on(1),
+            button("Italic", &[part, SHOP]).on(1),
+        ];
+        let desk = browser(first.iter().cloned().chain(next).collect());
+        told(&desk, "pay.example.net");
+        assert!(!act(&desk, Said::Once, &[("click", "Next page", "")]).out.failed);
+        let name = place(&[part]).sites()[0].to_string();
+        told(&desk, &name);
+        let asks = if part.is_empty() {
+            "open and use every part of example.com whose website can't be told".to_owned()
+        } else {
+            asks(&name, "example.com")
+        };
+        for target in ["Bold", "Italic"] {
+            let heard = act(&desk, Said::Once, &[("click", target, "")]);
+            assert_eq!(heard.asked(), [OWN, &asks], "{target}: {}", heard.out.text);
+        }
+        assert_eq!(desk.record(), ["Bold", "Italic"]);
+    }
 }

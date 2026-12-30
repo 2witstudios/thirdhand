@@ -346,11 +346,11 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
     let what = match &need.page[..] {
         // It gives itself that name.
         [] => format!("{} {}", if need.what.is_some() { does } else { "use" }, risk::quoted(&app.name)),
-        // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
-        [of @ .., site @ (Site::Local | Site::Untold)] if !of.is_empty() => {
-            let own =
-                if *site == Site::Local { "that is no website's" } else { "whose website can't be told" };
-            format!("{does} every part of {} {own}", named(of))
+        // Any number of pages and parts are like this, and nothing tells them apart: a yes is for all of them.
+        [Site::Local] => format!("{does} any page that is no website's"),
+        [of @ .., Site::Local] => format!("{does} every part of {} that is no website's", named(of)),
+        [of @ .., Site::Untold] if !of.is_empty() => {
+            format!("{does} every part of {} whose website can't be told", named(of))
         }
         [Site::Untold] if once.is_none() => format!("{does} {UNTOLD}"),
         page => format!("{does} {}", named(page)),
