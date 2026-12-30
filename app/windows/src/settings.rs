@@ -23,7 +23,7 @@ const AWAY: &str = "While this PC is locked nothing is done. You can answer from
     Dynamic lock (Accounts › Sign-in options). Whoever is at your PC can use it then.";
 
 /// How many phones stand in one window, so that all of it fits on a small screen.
-const PAGE: usize = 4;
+const PAGE: usize = 3;
 const MORE: Pressed = Pressed::Choice(usize::MAX);
 
 /// Something to put to the person: the heading, the words, the buttons, and whether these words are out of date. Then it
