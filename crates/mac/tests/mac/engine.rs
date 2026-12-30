@@ -148,7 +148,7 @@ fn late(folder: &Path) {
     let form = form::open(folder, 50);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     engine.look(&call(), Some("Contract"), None, None);
-    let mut wrong = Vec::new();
+    let (mut wrong, mut unseen) = (Vec::new(), 0);
     for (name, after, typing) in [
         ("Quick", 0, false),
         ("Late", 300, false),
@@ -175,17 +175,31 @@ fn late(folder: &Path) {
             _ => false,
         };
         let right = if comes { chosen == [&format!("{name}=Business")] } else { chosen.is_empty() };
-        let [came, went] = changes[..] else {
-            wrong.push(format!("{name}, typing {typing}: it has to come up once, and go: {changes:?}"));
-            continue;
+        let menu: Vec<_> = told.iter().filter_map(|t| t.strip_prefix("menu ")?.split(',').next()).collect();
+        let once = matches!(menu[..], [_, "begins", "ends"]);
+        let soon = match changes[..] {
+            [came, went] => came >= Duration::from_millis(after) && went - came < Duration::from_millis(300),
+            // One that is there for some 10 ms can come and go between two looks (macOS 26, run 52628031050). The form was told of it.
+            [] if once => {
+                println!("       NOT SEEN: its list. The form says that it came up once, and went");
+                unseen += 1;
+                true
+            }
+            _ => {
+                wrong.push(format!("{name}, typing {typing}: it has to come up once, and go: {changes:?}"));
+                continue;
+            }
         };
-        let soon = came >= Duration::from_millis(after) && went - came < Duration::from_millis(300);
         let front = form::front() == Some(form.theirs) && !told.iter().any(|t| t.ends_with("active: true"));
         // A key from before the list was there went to their own app.
         if !(ended && right && soon && front && out.borrowed.is_empty() && !out.text.contains(KEY_WENT)) {
             wrong.push(format!("{name}, typing {typing}: {ended} {right} {soon} {front} {:?}", out.receipts));
         }
         std::thread::park_timeout(Duration::from_millis(1100));
+    }
+    // Else nobody would say that the lists are there for a moment only.
+    if unseen > 1 {
+        wrong.push(format!("{unseen} of 5 lists weren't seen"));
     }
     // What they typed went to their app.
     if form.told_by(1).iter().filter(|t| *t == "a letter").count() != 1 {
