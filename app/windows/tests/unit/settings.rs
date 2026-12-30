@@ -142,14 +142,14 @@ fn what_changes_meanwhile_is_there_at_once() {
 fn sixteen_phones_are_shown_a_few_at_a_time() {
     let host = host("sixteen");
     (0..16).for_each(|n| connect(&host, n, &format!("{n:02}{}", "W".repeat(38))));
-    let shown = press(&host, &["Take off a phone", "Show others", "Show others", "Show others", "16"]);
-    assert!(shown[0].contains("“15W") && shown[0].ends_with("and 12 more"), "{shown:?}");
-    assert!(shown[4].contains("16. “00W") && shown[5].contains("ends: 15"), "{shown:?}");
+    let others = |last| [&["Take off a phone"], &["Show others"; 5][..], &[last]].concat();
+    let shown = press(&host, &others("16"));
+    assert!(shown[0].contains("“15W") && shown[0].ends_with("and 13 more"), "{shown:?}");
+    assert!(shown[6].contains("16. “00W") && shown[7].contains("ends: 15"), "{shown:?}");
     assert!(host.phones().iter().all(|phone| !phone.name.starts_with("00")));
     // After the last ones come the first.
-    let shown =
-        press(&host, &["Take off a phone", "Show others", "Show others", "Show others", "Show others", "1"]);
-    assert!(shown[5].contains("1. “15W") && host.phones().len() == 14, "{shown:?}");
+    let shown = press(&host, &others("1"));
+    assert!(shown[6].contains("1. “15W") && host.phones().len() == 14, "{shown:?}");
 }
 
 #[test]
