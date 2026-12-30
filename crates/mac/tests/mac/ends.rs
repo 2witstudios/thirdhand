@@ -101,6 +101,7 @@ fn stuck(run: u32, how: &str) -> ! {
 ///
 /// A folder in the Dock brings nobody forward. If macOS puts Finder there just then, it is taken for what they clicked and stays: a known
 /// limit (macOS 15, runs 52279385504 and 52631456091). So who macOS put there is looked at, and only then is Finder right for a folder.
+/// Once `called.rs` asks what was clicked in the Dock, that goes from here in the same commit: their own app is right there too then.
 pub(super) fn they_click(form: &Form) {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
@@ -155,7 +156,7 @@ pub(super) fn they_click(form: &Form) {
             let until = clock::now() + Duration::from_secs(1);
             let came = loop {
                 match form::front().filter(|app| *app != run) {
-                    None if clock::now() < until => {}
+                    None if clock::now() < until => std::thread::park_timeout(Duration::from_millis(2)),
                     app => break app,
                 }
             };
