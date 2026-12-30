@@ -1,6 +1,5 @@
 //! The person's desktop and the keys that stop everything.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -18,44 +17,23 @@ use windows::core::{BOOL, PWSTR, w};
 
 use crate::{No, clock};
 
-/// The keys that stop everything, the first that no other app has. None with Pause: with Control held Windows calls it another key.
-const KEYS: [(HOT_KEY_MODIFIERS, VIRTUAL_KEY); 2] = [
+/// The keys that stop everything, the first that no other app has.
+const KEYS: [(HOT_KEY_MODIFIERS, VIRTUAL_KEY); 3] = [
     (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0), VK_ESCAPE),
     (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0 | MOD_SHIFT.0), VK_ESCAPE),
+    (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0), VK_PAUSE),
 ];
-/// Which of them this process has, once it has tried.
-static OURS: OnceLock<Option<usize>> = OnceLock::new();
-
-/// Takes one of them for this thread.
-fn take() -> Option<usize> {
-    // SAFETY: the key belongs to this thread.
-    let free = |held, key: VIRTUAL_KEY| unsafe { RegisterHotKey(None, 1, held, key.0.into()) }.is_ok();
-    KEYS.iter().position(|(held, key)| free(*held | MOD_NOREPEAT, *key))
-}
-
-/// What the person has to know if Ctrl+Alt+Escape doesn't stop agents. Waits until [`stop_key`] has tried.
-pub fn lost_key() -> Option<&'static str> {
-    lost(*OURS.wait())
-}
-
-fn lost(ours: Option<usize>) -> Option<&'static str> {
-    match ours {
-        Some(0) => None,
-        Some(_) => Some(
-            "Ctrl+Alt+Escape doesn't work, because another app has it. Press Ctrl+Alt+Shift+Escape to stop agents.",
-        ),
-        None => Some(
-            "Ctrl+Alt+Escape doesn't work, because another app has it. To stop agents, click thirdhand's icon beside the clock, maybe under the arrow there, then “Stop agents”.",
-        ),
-    }
-}
 
 /// Calls `stop` each time the person presses the stop key, on this thread, for as long as the process
 /// lives.
 pub fn stop_key(stop: impl Fn()) {
-    let _ = OURS.set(take());
-    // SAFETY: the messages belong to this thread, and the message lives here.
+    // SAFETY: the keys and the messages belong to this thread, and the message lives here.
     unsafe {
+        for (held, key) in KEYS {
+            if RegisterHotKey(None, 1, held | MOD_NOREPEAT, key.0.into()).is_ok() {
+                break;
+            }
+        }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             if m.message == WM_HOTKEY {

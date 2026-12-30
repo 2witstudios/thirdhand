@@ -35,10 +35,6 @@ impl Window for Screen {
         !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
     }
 
-    fn stop_key(&self, _at_work: bool) -> Option<&'static str> {
-        person::lost_key()
-    }
-
     fn signs(&self) -> Option<&dyn Signs> {
         // Who refuses everything asks no phone either.
         (!self.refuse_all).then_some(self)
@@ -149,8 +145,6 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         drop(taken);
         person::end();
     });
-    // Two that start at once would take the key from each other, and only one stays.
-    pipe::OURS.wait();
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
