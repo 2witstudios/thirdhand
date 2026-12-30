@@ -19,12 +19,16 @@ def check(what, ok, more=""):
     print("ok  " if ok else "FAIL", what, "" if ok else more, flush=True)
     if not ok: BAD.append(what)
 def sums(of=None): (there / "SHA256SUMS").write_bytes(f"{of or hashlib.sha256((there / given.name).read_bytes()).hexdigest()}  {given.name}\n".encode())
+# As on a Windows that nobody has changed: no script file may run. And without the modules of the PowerShell that started this.
+ENV = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
 def install(shell):
-    out = subprocess.run([shell, "-NoProfile", "-Command", f"irm http://127.0.0.1:{web.server_port}/install.ps1 | iex"], capture_output=True, text=True, timeout=180)
+    line = f"Get-ExecutionPolicy; irm http://127.0.0.1:{web.server_port}/install.ps1 | iex"
+    out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", line], capture_output=True, text=True, timeout=180, env=ENV)
+    check(f"{shell} lets no script file run", out.stdout.startswith("Restricted"), out.stdout[:80])
     print("     ", " ".join((out.stdout + out.stderr).split())[:600], flush=True); return out
 def has(): return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in home.glob("*")} if home.exists() else {}
 def agent():
-    a = subprocess.Popen([home / "thirdhand.exe", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE); threading.Timer(60, a.kill).start(); return a
+    a = subprocess.Popen([home / "thirdhand.exe", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE); threading.Timer(300, a.kill).start(); return a
 def says(a, n):
     hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "try", "version": "0"}}
     a.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "initialize", "params": hello}).encode() + b"\n"); a.stdin.flush()
@@ -45,9 +49,19 @@ with zipfile.ZipFile(given) as old, zipfile.ZipFile(there / "next.zip", "w", zip
 os.replace(there / "next.zip", there / given.name)
 out = install("pwsh"); second = has()
 check("a broken download leaves the one that is there", second == first and "broken" in out.stdout + out.stderr, second)
-sums(); install("pwsh"); third = has()
+# Python holds the second program so that Windows gives it no other name, once the first is exchanged already.
+sums()
+with open(home / "app-store.exe", "rb"): out = install("powershell")
+check("if one can't be exchanged, both stay as they were", has() == first and out.stderr.strip() != "", has())
+def serving():
+    find = "Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | Where-Object CommandLine -match ' serve' | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
+    return subprocess.run(["powershell", "-NoProfile", "-Command", find], capture_output=True, text=True, env=ENV).stdout.split("\n")[0].strip()
+check("the agent goes on after that", says(one, 3) == version); before = serving()
+install("pwsh"); third = has()
 check("a newer one takes its place while an agent uses it", all(third.get(n) not in (None, first[n]) for n in ("thirdhand.exe", "app-store.exe")), third)
 check("the agent goes on", says(one, 2) == version)
+now = serving(); at = pathlib.Path(now.partition(" ")[2] or "none")
+check("with the newer one, in another process", now.split(" ")[0] != before.split(" ")[0] and at.is_file() and hashlib.sha256(at.read_bytes()).hexdigest() == third["thirdhand.exe"], (before, now))
 runs = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | ForEach-Object CommandLine) -join '; '"], capture_output=True, text=True).stdout
 print("      runs:", runs.strip(), flush=True)
 one.stdin.close(); one.wait(20); subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=20)

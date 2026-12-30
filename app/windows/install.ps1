@@ -8,6 +8,8 @@ function Install-ThirdHand {
     $ErrorActionPreference = 'Stop'
     # With its bar Windows PowerShell downloads many times slower.
     $ProgressPreference = 'SilentlyContinue'
+    # An unchanged Windows lets no script file run, not even those behind Get-FileHash and Expand-Archive. So .NET does both.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $from = 'https://github.com/2witstudios/thirdhand/releases/latest/download'
     $to = "$env:LOCALAPPDATA\Programs\thirdhand"
     $programs = 'thirdhand.exe', 'app-store.exe'
@@ -25,9 +27,10 @@ function Install-ThirdHand {
         Write-Host 'Downloading Third Hand...'
         Invoke-WebRequest "$from/$name" -OutFile "$new\$name" -UseBasicParsing
         Invoke-WebRequest "$from/SHA256SUMS" -OutFile "$new\SHA256SUMS" -UseBasicParsing
-        $sum = (Get-FileHash "$new\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+        $bytes = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("$new\$name"))
+        $sum = -join ($bytes | ForEach-Object { $_.ToString('x2') })
         if ((Get-Content "$new\SHA256SUMS") -cnotcontains "$sum  $name") { throw 'The download is broken. Nothing was changed.' }
-        Expand-Archive "$new\$name" "$new\in"
+        [IO.Compression.ZipFile]::ExtractToDirectory("$new\$name", "$new\in")
         foreach ($program in $programs) {
             if (-not (Test-Path "$new\in\$program" -PathType Leaf)) { throw "The download has no $program. Nothing was changed." }
         }
