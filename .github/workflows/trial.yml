@@ -1,0 +1,12 @@
+name: Trial
+# Not to merge: the scripts that sign a release, with a certificate made here that nobody trusts. No secrets.
+on: { push: { branches: [pu/sign-rehearsal] } }
+permissions: { contents: read }
+concurrency: { group: "pu/sign-rehearsal", cancel-in-progress: true }
+jobs:
+  sign:
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: trial/sign.sh
