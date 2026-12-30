@@ -1,0 +1,50 @@
+name: measure
+on: { push: { branches: ["pu/measure-landed"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  alone:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { browser: [Edge, Chrome] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: suites-windows-11-arm }
+      - run: ./.github/clear-desktop.ps1
+      - name: One key at a time, ten times with a fresh start of the browser
+        timeout-minutes: 32
+        run: |
+          $bad = 0; foreach ($n in 1..10) { "START $n"; python app/windows/suite/web/landed.py ${{ matrix.browser }} 9 alone; if ($LASTEXITCODE) { $bad++ }
+            Get-Content app/windows/suite/out/trace.txt | Select-String "for its sign" | ForEach-Object { "READS $n $($_.Line)" }; Remove-Item app/windows/suite/out/trace.txt -ErrorAction SilentlyContinue }
+          "$bad of 10 red"; exit $bad
