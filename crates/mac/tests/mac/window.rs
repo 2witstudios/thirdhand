@@ -127,7 +127,7 @@ pub(crate) fn if_covered(said: &str, app: Option<hands::App>) {
 pub(crate) fn over_another(run: i32) {
     raw::beside(run, "Shop", 1);
     std::thread::park_timeout(Duration::from_secs(1));
-    raw::laid(run, "Shop", [0.0, 0.0]);
+    raw::over(run, "Shop");
     super::panel::raise(run);
 }
 
