@@ -48,7 +48,8 @@ impl Session {
 
     /// Whether the cursor is still where it was as this was judged, asked right before a key. What an app draws has no window of its own,
     /// so what [`focus`] says of it is as old as the last look: here the app is asked again. No answer in time is a no. Something that
-    /// wasn't told may have it only for a key that `types` nothing.
+    /// wasn't told may have it only for a key that `types` nothing. But if the judged one says itself that it has the cursor, the system
+    /// has to name that one, for any key: two can say it at once, and the key goes to one. Test: `app/windows/suite/claims.py`.
     ///
     /// [`focus`]: Session::focus
     pub(crate) fn still(&self, judged: Option<Id>, types: bool, until: Moment) -> bool {
@@ -58,9 +59,12 @@ impl Session {
             return true;
         }
         let (own, key) = (known.clone().filter(|n| n.focused), known.map(|n| n.key));
+        let system = || uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0));
         let now = clock::in_time(until, move || match own {
-            Some(n) => read::again(&n).filter(|n| n.focused).map(|n| n.key),
-            None => uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0)),
+            Some(n) => {
+                read::again(&n).filter(|n| n.focused).map(|n| n.key).filter(|k| system() == Some(k.clone()))
+            }
+            None => system(),
         });
         let Some(now) = now else { return false };
         let told = || self.nodes.values().any(|n| n.key == now && n.control.role.acts());

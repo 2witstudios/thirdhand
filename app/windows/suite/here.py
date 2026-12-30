@@ -133,7 +133,10 @@ def quiet(seconds=5, patience=90):
         time.sleep(.2)
     return True
 
-class Pages(http.server.ThreadingHTTPServer): pass
+class Pages(http.server.ThreadingHTTPServer):
+    """A browser that is ended cuts its connection, which is no error. Python breaks off, with every row green, if one is still being printed as it ends."""
+    def handle_error(self, *whose):
+        if not isinstance(sys.exc_info()[1], ConnectionError): super().handle_error(*whose)
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""

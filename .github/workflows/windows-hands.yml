@@ -164,7 +164,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 10, web/frames.py chrome, web/frames.py edge, web/writable.py chrome, web/firefox.py] } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 10, web/frames.py chrome, web/frames.py edge, web/writable.py chrome, web/elsewhere.py Chrome 12 held there back list, web/elsewhere.py Edge 12 held there back list, web/firefox.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -235,6 +235,10 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
         timeout-minutes: 5
         run: python app/windows/suite/moves.py ${{ matrix.app }} 40
+      - name: Two fields say that they have the cursor
+        if: (success() || failure()) && matrix.app == 'wpf'
+        timeout-minutes: 3
+        run: python app/windows/suite/claims.py wpf
       - name: They come to another window of the app while it is busy with a step
         if: success() || failure()
         timeout-minutes: 8
@@ -246,6 +250,28 @@ jobs:
         run: |
           proof/apps/windows/build.ps1 win32
           python app/windows/suite/locked_late.py ${{ matrix.app == 'win32' && 'press' || 'text' }}
+
+  # A suite that is green shows something only if it turns red once what it is about is taken out.
+  planted:
+    needs: [what, build]
+    if: needs.what.outputs.runs == 'all'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: suites-windows-2025 }
+      - run: proof/apps/windows/build.ps1 wpf
+      - name: The programs with a fault in each
+        run: |
+          rustup toolchain install
+          python app/windows/suite/plant.py page-believed not-asked believed
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Their suites notice them
+        timeout-minutes: 8
+        run: python app/windows/suite/plant.py --suites
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

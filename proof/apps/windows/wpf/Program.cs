@@ -23,6 +23,13 @@ static class Program
     }
 }
 
+/// A field that says it has the cursor, whoever has it.
+sealed class Claims : TextBox
+{
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Says(this);
+    sealed class Says(TextBox of) : System.Windows.Automation.Peers.TextBoxAutomationPeer(of) { protected override bool HasKeyboardFocusCore() => true; }
+}
+
 sealed class MainWindow : Window
 {
     readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
@@ -54,6 +61,12 @@ sealed class MainWindow : Window
             name.PreviewKeyDown += (_, k) => Log.Write("key there", "Full name", k.Key.ToString()); secret.PreviewKeyDown += (_, k) => Log.Write("key there", "Password", k.Key.ToString());
             after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(), () => secret.Focus());
             ((StackPanel)Content).Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
+        }
+        if (Shared.Claims)
+        {
+            var claims = new Claims { Width = 240 }; AutomationProperties.SetName(claims, "Claims");
+            foreach (var f in new[] { name, claims }) f.PreviewKeyDown += (_, k) => Log.Write("key there", AutomationProperties.GetName(f), k.Key.ToString());
+            ((StackPanel)Content).Children.Insert(1, new GroupBox { Header = "Deeper", Content = claims });
         }
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
         SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Shared.Change(); Log.Write("ready"); };

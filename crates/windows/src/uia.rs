@@ -384,11 +384,11 @@ pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
-/// The control with the keyboard, whichever app it is in.
+/// The control with the keyboard, whichever app it is in, without what is in it: that can be a whole page.
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
     // SAFETY: an ordinary call.
-    unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element::from)
+    unsafe { uia.api.GetFocusedElementBuildCache(&uia.row) }.ok().map(Element::from)
 }
 
 #[cfg(test)]

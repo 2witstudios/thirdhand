@@ -84,9 +84,9 @@ fn only_a_rule_that_is_off_or_not_there_leaves_it_to_the_person() {
 fn the_key_that_was_taken_is_the_one_that_is_said() {
     // The keys that it takes go with its thread.
     let said = || std::thread::spawn(|| lost(take())).join().unwrap();
-    // SAFETY: the key belongs to this thread, and goes with it.
     let theirs = |(held, key): (HOT_KEY_MODIFIERS, VIRTUAL_KEY)| {
-        _ = unsafe { RegisterHotKey(None, 2, held, key.0.into()) }
+        // SAFETY: the key belongs to this thread, and goes with it.
+        let _ = unsafe { RegisterHotKey(None, 2, held, key.0.into()) };
     };
     assert_eq!(lost(Some(0)), None);
     theirs(KEYS[0]);
