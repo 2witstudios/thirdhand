@@ -313,24 +313,37 @@ def reads_the_draft_back_whole(w):
     if draft(w) != REPLY: w.do("reply-draft", submission=with_a_rejection(w), text=REPLY)
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); time.sleep(.3)
     shown = w.look(); return all(l in shown for l in REPLY.splitlines() if l), shown
+def steps_told(out):
+    """What an answer has ready to be sent: `Next: {…}, and then {…}`."""
+    at = out.find("Next: {"); steps = []
+    while at >= 0 and (at := out.find("{", at)) >= 0 and len(steps) < 2: step, n = json.JSONDecoder().raw_decode(out[at:]); steps.append(step); at += n
+    return steps if len(steps) == 2 else []
 def attaches_a_file(w):
-    """The file has to arrive, and its folder has the same names afterwards. In one step, as the tool tells every agent to; only where that is refused, through the system's window for files, which may come forward on Windows."""
+    """The file has to arrive, and its folder has the same names afterwards. In one step, as the tool tells every agent to. Where that is refused, the agent does what the answer says on the Mac, and types the path on Windows, where the system's window for files may come forward."""
     # The Mac's window doesn't show the folder for temporary files.
     place = w.folder if WINDOWS else pathlib.Path(tempfile.mkdtemp(prefix="made-up-", dir=pathlib.Path.home()))
     file = place / "proof.txt"; file.write_text("made up"); names = lambda: sorted(p.name for p in [*place.parent.glob("written*"), *place.parent.glob(place.name), *place.iterdir()]); before = names(); n = len(w.rows())
-    trace = []; known = set()
+    trace = []; known = set(); told = ""
     def does(*steps):
         """Does it, and keeps what is new in the window after it."""
-        ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, " ".join(out.splitlines()[:3])[:400], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
+        nonlocal told
+        ok, told = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, " ".join(told.splitlines()[:3])[:800], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
     try:
         if does(("choose", w.ref("button", "Attach File: No file chosen"), str(file))): ok = w.soon("done", "attachment", n); return ok and names() == before, (trace, before, names())
-        ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
         if WINDOWS:
+            ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
             for _ in range(3):  # the window may still be filling itself
                 if ok := does(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file))): break
         else:
             # The window begins with the home folder, so this name is in it, and typing there could rename it.
-            ok = place.name in w.look() and not does(("type", place.name, "written over")) and does(("choose", w.ref("button", "Open"), str(file)))
+            following = steps_told(told); ok = place.name in w.look() and not does(("type", place.name, "written over"))
+            for _ in range(8):
+                if not (ok and following): ok = False; break
+                click, again = following
+                if not does(click): ok = False; break
+                if does(again): break
+                following = steps_told(told)
+            else: ok = False
         if WINDOWS: ok = ok and does(("click", w.ref("button", "Open")))
         ok = ok and w.soon("done", "attachment", n); return ok and names() == before, (trace, before, names())
     finally:

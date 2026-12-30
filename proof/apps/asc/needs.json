@@ -1,7 +1,7 @@
 [
   {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["macOS 26"],
-   "why": "The new hands open the window and read it, but have no way yet to hand it a file on the Mac. No control has the name of the folder that the window shows, and “Open” stays disabled.",
-   "goes": "with HAND-ISSUE.64, when `choose` hands a page a file by its path on the Mac too"},
+   "why": "`choose` with a full path opens the window on the Mac and says which row to click next. Until now the walk's agent didn't do that, so nothing was attached. Now it does, and no walk has run with it yet: if the file arrives, this entry turns the run red and goes.",
+   "goes": "as soon as a walk passes with it. That it takes one step alone is HAND-ISSUE.64"},
   {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100", "macOS 26"],
    "why": "The page makes only the rows in view, the list itself has no line in a look, and no step scrolls. On this page there is a way round: a click on the last row in view brings the next ones (`chooses_a_language_row_by_row`), and chooses each on the way.",
    "goes": "with HAND-ISSUE.66 (HAND-4.3), when a step scrolls a list, or looks for a row in it"},
