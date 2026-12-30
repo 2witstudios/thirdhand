@@ -15,7 +15,7 @@ use windows_hands::{kept, person, signed};
 /// The first version of PurePoint that joins thirdhand itself, and takes a yes that only the person can give from its app
 /// alone. Before that any program without an agent behind it passed for the person. Set last, to the published version
 /// that was tried. Until then none is believed.
-const SINCE: Option<Version> = None;
+const SINCE: Option<Version> = Some([0, 23, 1]);
 /// Under this name the yes is kept: where the PurePoint is installed that it was given to.
 const KEPT: &str = "speaks-for-the-person";
 /// How long the person is asked.
