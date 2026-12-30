@@ -340,28 +340,29 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
         _ => return Ok(ruling.by),
     };
+    let once = deed.once.filter(|_| need.page == [Site::Untold]);
     let does = if need.what.is_some() { "read" } else { "open and use" };
     let named = |pages: &[Site]| pages.iter().rev().map(Site::to_string).collect::<Vec<_>>().join(" in ");
     let what = match &need.page[..] {
         // It gives itself that name.
         [] => format!("{} {}", if need.what.is_some() { does } else { "use" }, risk::quoted(&app.name)),
-        // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
-        [of @ .., site @ (Site::Local | Site::Untold)] if !of.is_empty() => {
-            let own =
-                if *site == Site::Local { "that is no website's" } else { "whose website can't be told" };
-            format!("{does} every part of {} {own}", named(of))
+        // Any number of pages and parts are like this, and nothing tells them apart: a yes is for all of them.
+        [Site::Local] => format!("{does} any page that is no website's"),
+        [of @ .., Site::Local] => format!("{does} every part of {} that is no website's", named(of)),
+        [of @ .., Site::Untold] if !of.is_empty() => {
+            format!("{does} every part of {} whose website can't be told", named(of))
         }
-        [Site::Untold] if deed.once.is_none() => format!("{does} {UNTOLD}"),
+        [Site::Untold] if once.is_none() => format!("{does} {UNTOLD}"),
         page => format!("{does} {}", named(page)),
     };
     if what.chars().count() > MOST {
         return Err(Verdict::Never(No::new(TOO_LONG, "always/withheld")));
     }
-    // A yes to a window's own page is one to its website. To any other it is to that page, there.
+    // A yes to a window's own page is one to its website. To any other it is to such a page, there.
     let now = matches!(need.page[..], [] | [Site::Host(_)]).then(|| yes_to(&need, None));
     let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, &deed, false, false, None);
     let ask = question(table, app, Risk::New, what, offer, Exactly::place(app, &need.spot));
-    Err(Verdict::Ask(Box::new(Question { now, opens: Some((need, deed.once)), ..ask })))
+    Err(Verdict::Ask(Box::new(Question { now, opens: Some((need, once)), ..ask })))
 }
 
 /// What to ask the person, with what can be said of any step.

@@ -1,5 +1,5 @@
 //! Parts of a page from another website, where every website is asked about first: a look by name and a step ask for them,
-//! and a yes is for that part of that page alone.
+//! and a yes is for that website in pages of the one around it alone.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
@@ -32,7 +32,7 @@ fn a_look_by_its_name_asks_for_the_page_around_and_then_for_the_part() {
         // Each is about one place, so it can be answered for good.
         assert!(part.asked.iter().all(|one| one.always.is_some() && one.never.is_some()), "{:?}", part.asked);
         // For more than what it names, which it says where such a yes can be given.
-        let more = "A yes for once holds in this page alone. A longer yes is for pay.example.net everywhere";
+        let more = "A yes for once is for no more than that. A longer yes is for pay.example.net everywhere";
         assert_eq!(part.asked[0].told(true, true), OWN);
         assert_eq!(part.asked[1].told(false, false), PART);
         assert_eq!(part.asked[1].told(true, false), PART, "there is no job");
@@ -309,7 +309,7 @@ fn the_longest_question_about_a_part_is_shown_whole() {
     assert!((900..1000).contains(&whole.chars().count()), "{}", whole.chars().count());
 }
 
-/// The same website in two pages is two parts, and a yes for once is to one of them.
+/// The same website in pages of two others is two parts, and a yes for once is to one of them.
 #[test]
 fn a_yes_for_once_to_a_part_isnt_one_to_its_website_elsewhere() {
     let more = vec![on(w(Role::Page, "Ferries"), &[FERRIES]), button("Italic", &[PAY, FERRIES])];

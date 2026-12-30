@@ -375,7 +375,7 @@ later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))
 later-an-address-is-a-deed@later_told ~ later.rs ~ && !DETAILS.names(name) ~
 yes-to-a-frame-shows-its-name@websites ~ engine.rs ~ asked = filter.filter(|name| page.is_called(name)).map(|_| page); ~ asked = None;
 yes-to-a-frame-goes-by-its-site@websites ~ told.rs ~ || c.place.pages().contains(page)) ~ || c.place.sites().contains(&page.sites()[0]))
-question-speaks-of-one-part@websites ~ guard.rs ~ every part of {} {own} ~ {} {own}
+question-speaks-of-one-part@websites ~ guard.rs ~ every part of {} whose ~ {} whose
 frame-gone-is-not-said@websites ~ told.rs ~ (!self.controls.is_empty()).then_some(()); ~ Some(());
 own-page-looked-for-in-itself@websites ~ told.rs ~ retain(|c| page.pages().len() == 1 || c.place ~ retain(|c| c.place
 page-dropped-by-its-new-name@places ~ view.rs ~ .filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at) ~ .cloned().map(at).filter(|c| c.depth == 0 || !others || !within(c))
@@ -523,12 +523,14 @@ memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_pa
 part-opens-its-website@parts ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_)])
 part-untold-opens-all@parts_untold ~ guard.rs ~ matches!(need.page[..], [] | [Site::Host(_)]) ~ matches!(need.page[..], [] | [.., Site::Host(_) | Site::Untold])
 cursor-unseen-in-an-open-part@parts_untold ~ guard.rs ~ let once = unseen(action, view).then_some(table.step); ~ let once = unseen(action, view).then_some(table.step).filter(|_| false);
+cursor-unseen-shuts-the-page-beside@parts_untold ~ table.rs ~ deed.once.filter(|_| need.page == [Site::Untold]) ~ deed.once
 cursor-unseen-open-for-good@parts_untold ~ guard.rs ~ unseen(action, view).then_some(table.step) ~ unseen(action, view).then_some(0)
 part-before-its-page@parts ~ guard.rs ~ sort_by_key(Vec::len); ~ sort_by_key(|page| 9 - page.len());
 part-found-by-guessing@parts ~ engine.rs ~ Refs::of(refs, table).part(name, &told) ~ seen.controls.iter().map(|c| c.place.clone()).find(|p| p.is_called(name) && told.hides(p))
 part-named-to-another@parts ~ find.rs ~ self.parts.get(&self.agent)?.iter() ~ self.parts.values().flatten()
 part-never-named@parts ~ find.rs ~ p.sites().first().is_some_and(|site| stood(site)) ~ !notice.is_empty()
 part-asked-for-if-it-is-there@parts ~ find.rs ~ told_in(target, &self.told).unzip() ~ told_in(target, &self.told).filter(|(p, _)| self.seen.controls.iter().any(|c| Some(&c.place) == p.as_ref())).unzip()
+told-on-a-page-that-is-gone@parts_untold ~ find.rs ~ its(k)).filter(here); ~ its(k));
 lookalike-in-a-part@parts ~ find.rs ~ its.is_none() && meant(&c) ~ its.is_none()
 lookalike-around-a-part@parts ~ find.rs ~ Ok(c) if its.is_none() && meant(&c) ~ Ok(c) if meant(&c)
 lookalike-of-two-that-were-told@parts ~ find.rs ~ Ok(_) if part == Some(None) => return Err(failed(HIDDEN)), ~ Ok(c) if part == Some(None) => return Ok(c),

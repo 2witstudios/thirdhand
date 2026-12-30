@@ -69,10 +69,10 @@ pub const LONGEST_FILE: usize = 400;
 /// read whole, and a name that says whom something is for or what a sum is for. And 9 so that an agent hears which browser to use
 /// instead of one whose pages are never told, and isn't sent to a new tab there. And 20 so that a yes
 /// for once to a frame of another website shows that frame, and its question says how much it is for. And 8 so that a question speaks of
-/// a yes that lasts only where the person can give one. And 118 so that such a part can be used where
-/// every website is asked about: about 60 of them keep that yes to this part of this page, use nothing that only has its name, and tell nobody by a guess what is in a closed one.
+/// a yes that lasts only where the person can give one. And 120 so that such a part can be used where
+/// every website is asked about: about 60 of them keep that yes to such parts of such pages, use nothing that only has its name, and tell nobody by a guess what is in a closed one.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_287;
+pub const MOST_SHIPPED: usize = 16_289;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
