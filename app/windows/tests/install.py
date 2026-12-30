@@ -21,10 +21,10 @@ def check(what, ok, more=""):
 def sums(of=None): (there / "SHA256SUMS").write_bytes(f"{of or hashlib.sha256((there / given.name).read_bytes()).hexdigest()}  {given.name}\n".encode())
 # As on a Windows that nobody has changed: no script file may run. And without the modules of the PowerShell that started this.
 ENV = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
-def install(shell):
-    line = f"Get-ExecutionPolicy; irm http://127.0.0.1:{web.server_port}/install.ps1 | iex"
-    out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", line], capture_output=True, text=True, timeout=180, env=ENV)
-    check(f"{shell} lets no script file run", out.stdout.startswith("Restricted"), out.stdout[:80])
+def install(shell, env=ENV):
+    line = f"{'Get-ExecutionPolicy; ' if env else ''}irm http://127.0.0.1:{web.server_port}/install.ps1 | iex"
+    out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", line], capture_output=True, text=True, timeout=180, env=env)
+    if env: check(f"{shell} lets no script file run", out.stdout.startswith("Restricted"), out.stdout[:80])
     print("     ", " ".join((out.stdout + out.stderr).split())[:600], flush=True); return out
 def has(): return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in home.glob("*")} if home.exists() else {}
 def agent():
@@ -65,6 +65,10 @@ check("with the newer one, in another process", now.split(" ")[0] != before.spli
 runs = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | ForEach-Object CommandLine) -join '; '"], capture_output=True, text=True).stdout
 print("      runs:", runs.strip(), flush=True)
 one.stdin.close(); one.wait(20); subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=20)
-install("powershell"); check("and nothing old is left once no agent runs it", set(has()) == {"thirdhand.exe", "app-store.exe", "LICENSE"}, has())
+# As it is if a program that was started from PowerShell 7 starts Windows PowerShell: with that one's modules, among which it doesn't find all
+# of its own.
+check("this has the modules of PowerShell 7", any("powershell\\7" in v.lower() for k, v in os.environ.items() if k.upper() == "PSMODULEPATH"))
+os.remove(home / "app-store.exe"); out = install("powershell", None)
+check("it is installed also from there, and nothing old is left once no agent runs it", not out.returncode and set(has()) == {"thirdhand.exe", "app-store.exe", "LICENSE"}, has())
 subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=20)
 print("BAD:", BAD, flush=True); sys.stdout.flush(); os._exit(bool(BAD))
