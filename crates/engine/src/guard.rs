@@ -357,7 +357,7 @@ fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict>
     if what.chars().count() > MOST {
         return Err(Verdict::Never(No::new(TOO_LONG, "always/withheld")));
     }
-    // A yes to a window's own page is one to its website. To any other it is to that page, there.
+    // A yes to a window's own page is one to its website. To any other it is to such a page, there.
     let now = matches!(need.page[..], [] | [Site::Host(_)]).then(|| yes_to(&need, None));
     let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, &deed, false, false, None);
     let ask = question(table, app, Risk::New, what, offer, Exactly::place(app, &need.spot));

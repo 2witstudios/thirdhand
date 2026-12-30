@@ -50,7 +50,7 @@ pub struct Question {
     pub(crate) exactly: Exactly,
 }
 
-const LONGER: &str = ". A yes for once holds in this page alone. A longer yes is for ";
+const LONGER: &str = ". A yes for once is for no more than that. A longer yes is for ";
 /// What an "always" to a file is for. Short, as a chat shows 300 characters and the whole path is among them.
 const ALWAYS: &str = ". “Always” is for all files right in that folder, on this website";
 
