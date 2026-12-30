@@ -29,6 +29,13 @@ def says(a, n):
     a.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "initialize", "params": hello}).encode() + b"\n"); a.stdin.flush()
     text = a.stdout.readline(); said = json.loads(text or b"{}")
     return "ok" if said.get("result", {}).get("serverInfo", {}).get("version") == version else said.get("error", {}).get("message") or repr(text)
+def serving():
+    find = "Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | Where-Object CommandLine -match ' serve' | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
+    return [x.strip() for x in subprocess.run(["powershell", "-NoProfile", "-Command", find], capture_output=True, text=True, env=ENV).stdout.splitlines() if x.strip()]
+def named(files):
+    """Each file by what is in it, and not by its name."""
+    kinds = {first["thirdhand.exe"]: "old thirdhand", first["app-store.exe"]: "old app-store", NEW["thirdhand.exe"]: "NEW thirdhand", NEW["app-store.exe"]: "NEW app-store", first["LICENSE"]: "licence"}
+    return {name: kinds.get(of, "NOT WHOLE") for name, of in sorted(files.items())}
 def asks(a, until, rows, zero):
     n = 1
     while not until():
@@ -41,6 +48,8 @@ first = has()
 with zipfile.ZipFile(given) as old, zipfile.ZipFile(there / "next.zip", "w", zipfile.ZIP_DEFLATED) as new:
     for name in old.namelist(): new.writestr(name, old.read(name) + (b"\0" if name.endswith(".exe") else b""))
 newer = there / "next.zip"
+with zipfile.ZipFile(newer) as z: NEW = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
+STOP = []
 heard, twice = {}, 0
 for kind in ("after", "old", "newer"):
     for n in range(20):
@@ -56,7 +65,7 @@ for kind in ("after", "old", "newer"):
             if kind != "after":
                 asker = threading.Thread(target=asks, args=(a, over.is_set, rows, zero)); asker.start()
             out = install(); back = time.perf_counter()
-        if kind != "after": time.sleep(0.5); over.set(); asker.join()
+        if kind != "after": time.sleep(2.5); over.set(); asker.join()
         else: asks(a, lambda: time.perf_counter() - back > 0.5, rows, zero)
         bad = [r for r in rows if r[2] != "ok"]; pairs = sum(x[2] != "ok" and y[2] != "ok" for x, y in zip(rows, rows[1:])); twice += pairs
         for r in bad: heard[kind, r[2]] = heard.get((kind, r[2]), 0) + 1
@@ -65,7 +74,24 @@ for kind in ("after", "old", "newer"):
         if out.stderr.strip(): print("      install.ps1:", " ".join(out.stderr.split())[:260], flush=True)
         for r in bad[:8]: print(f"      at {r[0]} ms, after {r[1]} ms: {r[2]}", flush=True)
         slow = max(rows, key=lambda r: r[1]); print(f"      slowest: at {slow[0]} ms, after {slow[1]} ms: {slow[2]}", flush=True)
+        # What ag-odo1xxdu wants to see before anything is signed.
+        def stop(what, ok, more=""):
+            if not ok: STOP.append(f"{kind} {n + 1}: {what}"); print("      STOP", what, more, flush=True)
+        now, runs = has(), serving(); failed = out.returncode != 0 or bool(out.stderr.strip())
+        stop("a program is missing or not whole", all(now.get(p) in (first[p], NEW[p]) for p in ("thirdhand.exe", "app-store.exe")), named(now))
+        if now != first or kind == "newer": print("      files:", named(now), "runs:", runs, flush=True)
+        if "Third Hand is in" in out.stdout: stop("it says it is there, and one is the old one", all(now.get(p) == NEW[p] for p in ("thirdhand.exe", "app-store.exe")), named(now))
+        stop("the right way it went", failed == (kind != "newer"), " ".join((out.stdout + out.stderr).split())[:300])
+        if not failed:
+            at = pathlib.Path(runs[0].partition(" ")[2]) if len(runs) == 1 else None
+            stop("the process that stays isn't the new one", at and at.is_file() and hashlib.sha256(at.read_bytes()).hexdigest() == NEW["thirdhand.exe"], runs)
+        late = [r for r in bad if r[0] > (back - zero) * 1000 + 2000]; stop("no answer 2 s after install.ps1", not late and says(a, 10**6) == "ok", late[:3])
         a.stdin.close(); a.wait(20); guard.cancel()
+        if now != first:
+            # Once more without the fault, and nobody asks.
+            again = install(); left = has()
+            print("      once more:", named(left), again.stderr.strip()[:200], flush=True)
+            stop("once more doesn't put it right", again.returncode == 0 and not again.stderr.strip() and left == NEW, named(left))
 subprocess.run([exe, "quit"], capture_output=True, timeout=20)
 print("HEARD:"); [print(f"  {count} x {kind}: {words}") for (kind, words), count in heard.items()]
-print("two errors in a row:", twice, flush=True); os._exit(0)
+print("two errors in a row:", twice); print("STOP:", STOP, flush=True); os._exit(0)
