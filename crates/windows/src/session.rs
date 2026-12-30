@@ -330,7 +330,7 @@ impl Session {
             cut,
             loading,
             pageless,
-            instead: None,
+            instead: drawn::instead(self.pid, &windows),
             controls,
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
