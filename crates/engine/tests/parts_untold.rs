@@ -166,7 +166,8 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
             let no = act(&desk, Said::No, &[("press", key, "")]);
             assert!(no.out.failed && no.asked.len() == 1 && desk.record().is_empty(), "{}", no.out.text);
             let yes = act(&desk, Said::Once, &[("press", key, "")]);
-            let asked = yes.asked();
+            // Being there comes first. What the key does is asked about after that, as anywhere.
+            let asked: Vec<_> = yes.asked().into_iter().filter(|q| q.starts_with("open and use")).collect();
             assert!(asked.contains(&OWN) && asked.len() == 2, "{seen} {key} {asked:?}\n{}", yes.out.text);
             assert_eq!(asked.contains(&PART), seen, "{key} {asked:?}\n{}", yes.out.text);
             assert_eq!(asked.contains(&somewhere.as_str()), !seen, "{key} {asked:?}\n{}", yes.out.text);
