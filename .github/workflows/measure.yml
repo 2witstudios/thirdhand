@@ -1,5 +1,5 @@
 name: Measure
-run-name: "A key as their window comes between: main and #240 by turns on the same machines"
+run-name: "A key as their window comes between: then, main and #240 by turns on the same machines"
 on: { push: { branches: [pu/choice-savekeygap] } }
 permissions: { contents: read }
 jobs:
@@ -12,16 +12,18 @@ jobs:
         with: { fetch-depth: 0 }
       - run: |
           rustup toolchain install
-          git worktree add ../main 84abcd44
-          cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }
-          Push-Location ../main; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          foreach ($arm in @('then', 'cf287fb9'), @('main', '84abcd44'), @('head', '52392db8')) {
+            git worktree add "../$($arm[0])" $arm[1]; python gap.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
+            Push-Location "../$($arm[0])"; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          }
       - run: ./.github/clear-desktop.ps1
       - name: By turns
+        env: { PYTHONUTF8: 1 }
         run: |
-          $here = $PWD
-          foreach ($n in 1..8) { foreach ($of in $(if ($n % 2) { 'main', 'head' } else { 'head', 'main' })) {
-            Set-Location $(if ($of -eq 'main') { "$here/../main" } else { $here })
-            $said = cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-String
-            "TURN $n $of $(([regex]'a key takes .*').Match($said).Value)"
+          $arms = 'then', 'main', 'head'
+          foreach ($n in 0..8) { foreach ($k in 0..2) {
+            $of = $arms[($n + $k) % 3]; Push-Location "../$of"
+            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
+            Pop-Location; Get-Content ../said.txt | python sum.py $n $of
           } }
           exit 0
