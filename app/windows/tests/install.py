@@ -1,6 +1,6 @@
 """install.py <zip> <version>: what a release has for this PC is put there by install.ps1 as people run it, exchanged for a newer one
 while an agent uses it, and left as it is if a download is broken. It installs, so it runs on hosted machines alone."""
-import functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, zipfile
+import functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 if os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("It installs Third Hand, so only on a hosted machine.")
 given, version = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2]
@@ -32,7 +32,13 @@ def agent():
 def says(a, n):
     hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "try", "version": "0"}}
     a.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "initialize", "params": hello}).encode() + b"\n"); a.stdin.flush()
-    return json.loads(a.stdout.readline() or b"{}").get("result", {}).get("serverInfo", {}).get("version")
+    said = json.loads(a.stdout.readline() or b"{}"); return said.get("result", {}).get("serverInfo", {}).get("version") or said
+def goes_on(what, a, n):
+    # A question that comes just as the old process ends is told that it isn't known whether it was done (docs/updating.md). It does so a moment
+    # after `quit` has its answer, so that is waited for.
+    end = time.monotonic() + 10
+    while (left := serving()) and time.monotonic() < end: pass
+    check("the one before has ended", not left, left); said = says(a, n); check(what, said == version, said)
 
 
 check("nothing is there before", not has(), has())
@@ -41,7 +47,7 @@ out = install("powershell"); check("a broken download changes nothing, and says 
 sums(); out = install("powershell"); first = has()
 check("it is installed", set(first) == {"thirdhand.exe", "app-store.exe", "LICENSE"} and f"{home}" in out.stdout, first)
 told = subprocess.run([home / "app-store.exe"], capture_output=True, text=True, timeout=20); check("app-store.exe starts", "app-store" in told.stdout + told.stderr)
-one = agent(); check("an agent is answered, by this version", says(one, 1) == version)
+one = agent(); said = says(one, 1); check("an agent is answered, by this version", said == version, said)
 
 # A newer one: the same programs with a byte more at their ends, which Windows doesn't mind.
 with zipfile.ZipFile(given) as old, zipfile.ZipFile(there / "next.zip", "w", zipfile.ZIP_DEFLATED) as new:
@@ -56,10 +62,10 @@ check("if one can't be exchanged, both stay as they were", has() == first and ou
 def serving():
     find = "Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | Where-Object CommandLine -match ' serve' | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
     return subprocess.run(["powershell", "-NoProfile", "-Command", find], capture_output=True, text=True, env=ENV).stdout.split("\n")[0].strip()
-check("the agent goes on after that", says(one, 3) == version); before = serving()
+goes_on("the agent goes on after that", one, 3); before = serving()
 install("pwsh"); third = has()
 check("a newer one takes its place while an agent uses it", all(third.get(n) not in (None, first[n]) for n in ("thirdhand.exe", "app-store.exe")), third)
-check("the agent goes on", says(one, 2) == version)
+goes_on("the agent goes on", one, 2)
 now = serving(); at = pathlib.Path(now.partition(" ")[2] or "none")
 check("with the newer one, in another process", now.split(" ")[0] != before.split(" ")[0] and at.is_file() and hashlib.sha256(at.read_bytes()).hexdigest() == third["thirdhand.exe"], (before, now))
 runs = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name like 'thirdhand%'\" | ForEach-Object CommandLine) -join '; '"], capture_output=True, text=True).stdout
