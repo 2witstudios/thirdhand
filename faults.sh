@@ -523,6 +523,22 @@ memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_pa
 LIST
 }
 
+# The most seconds for one fault. The longest took 357, and one that nothing notices goes through every list.
+MOST=${MOST:-900}
+
+# Runs a command in a group of its own. After MOST seconds, or if this is stopped, the whole group ends: a test that a
+# fault hangs would run on without its cargo. Too long is 124.
+in_time() {
+  perl -e 'use POSIX ":sys_wait_h"; my $end = time + shift; my $pid = fork() // die;
+    if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
+    $SIG{$_} = sub { kill "KILL", -$pid; exit 1 } for qw(HUP INT TERM);
+    until (waitpid($pid, WNOHANG) == $pid) {
+      if (time >= $end) { kill "KILL", -$pid; waitpid($pid, 0); exit 124 }
+      select(undef, undef, undef, 0.2);
+    }
+    exit($? & 127 ? 1 : $? >> 8)' "$MOST" "$@"
+}
+
 # Each worker has one copy and one build folder, so only the engine is built again.
 work() {
   copy=$1; mkdir "$copy"
@@ -540,13 +556,18 @@ work() {
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p $crate $in 2>&1) && ok=1 || ok=0
+    began=$(date +%s)
+    said=$(LISTS=${LISTS:-100000} in_time cargo test --profile proof -q -p $crate $in 2>&1) && ok=0 || ok=$?
+    took="$(($(date +%s) - began)) s"
     printf '%s\n' "$said" > said
-    if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
-      echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"
+    if [ $ok = 124 ]; then
+      # Not noticed: on a slow machine it can be one that no test sees.
+      echo "NO END   $name: ended after $took. A test hangs, or the machine is slow"; tail -3 said; missed=1
+    elif [ $ok != 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
+      echo "noticed  $name ($took): $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"
     else
       # A broken fault says nothing about the tests. It is red too.
-      if grep -q '^error.*could not compile' said; then echo "BROKEN   $name: it doesn't compile"; else echo "MISSED   $name"; fi
+      if grep -q '^error.*could not compile' said; then echo "BROKEN   $name: it doesn't compile"; else echo "MISSED   $name ($took)"; fi
       grep -A6 '^error' said | head -12; missed=1
     fi
     cp kept "$file"
@@ -581,9 +602,11 @@ if [ $# = 0 ]; then faults | awk -v part="$part" -v of="$of" 'NR % of == part' >
 for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
 workers=${WORKERS:-4}
 i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % workers))"; i=$((i + 1)); done < "$all/list"
-for part in "$all"/part*; do ./faults.sh --work "$part.copy" < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
+# Each says what came of it as it goes, so that a job that is cut off says how far it got.
+for part in "$all"/part*; do
+  { ./faults.sh --work "$part.copy" < "$part" 2>&1 || touch "$all/missed"; } | tee "$part.said" &
+done
 wait
-cat "$all"/*.said
 noticed=$(cat "$all"/*.said | grep -c '^noticed ' || true) ran=$(wc -l < "$all/list") there=$(faults | wc -l)
 echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all${PART:+, and this was part $PART}"
 [ "$noticed" -eq "$ran" ] || touch "$all/missed"
