@@ -89,6 +89,10 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
     }
 }
 
+/// For 20 s after a step without a control, such as a menu item's, or a touch of the person's in the browser, it can't be told which page
+/// asked. What the row before did, or this one itself, isn't to count (run 52647684286: unknown each time on 15 and 26 after a menu item).
+const PAST: Duration = Duration::from_secs(21);
+
 /// Opens the window for files, and once more if it can't be told which page asked. How its button is called and how it shows files.
 fn opens_known(t: &Try) -> (String, String) {
     let known =
@@ -113,7 +117,7 @@ pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     window::over_another(run);
     let _ = Command::new("open").arg(&t.theirs_at).status();
-    std::thread::park_timeout(Duration::from_secs(4));
+    std::thread::park_timeout(PAST);
     let under = |t: &Try| {
         let is = |v: &View| v.pageless.iter().any(|(_, why)| *why == Some(engine::COVERED));
         t.until("the windows of it", |v| Some(is(v)))
@@ -140,7 +144,7 @@ pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
 /// there: the question is about the file, and comes once. If it works from behind all the same, that is fine too.
 pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     *t.wants.lock().unwrap() = "";
-    std::thread::park_timeout(Duration::from_secs(3));
+    std::thread::park_timeout(PAST);
     let (open, view) = opens_known(t);
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     window::hangs(run, "one window");
