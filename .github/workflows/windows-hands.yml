@@ -270,11 +270,11 @@ jobs:
       - name: The programs with a fault in each
         run: |
           rustup toolchain install
-          python app/windows/suite/plant.py page-believed not-asked believed click-forgotten former-believed stays-open not-held not-taken-back
+          python app/windows/suite/plant.py page-believed not-asked believed click-forgotten waits-for-none former-believed stays-open not-held not-taken-back
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Their suites notice them
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: python app/windows/suite/plant.py --suites
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
