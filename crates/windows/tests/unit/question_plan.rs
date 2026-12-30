@@ -97,7 +97,7 @@ fn a_part_of_a_page_with_the_longest_names_fits() {
     let long = |c: &str| format!("{0}.{0}.{0}.{1}.example.com", c.repeat(60), c.repeat(58));
     let (inner, middle, outer) = (long("c"), long("b"), format!("{}.example.com", "a".repeat(60)));
     let once = format!("Open and use {inner} in {middle} in {outer}");
-    let longer = format!("A yes for once holds in this page alone. A longer yes is for {inner} everywhere");
+    let longer = format!("A yes for once is for no more than that. A longer yes is for {inner} everywhere");
     let rest = format!(
         "It could send something to somebody else.\nWindow: {}\nAsked by: tests",
         "Title ".repeat(41)
