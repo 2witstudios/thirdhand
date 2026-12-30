@@ -111,7 +111,7 @@ def chrome_up(profile, url, browser="Google/Chrome/Application/chrome.exe"):
     exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), browser)).exists()), None)
     if not exe: raise SystemExit(f"{browser} isn't installed")
     u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
-    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--proxy-server=127.0.0.1:9", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
+    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--enable-logging", f"--log-file={OUT / 'chrome.log'}", "--proxy-server=127.0.0.1:9", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
     # With a profile of its own, the process started is the browser itself.
     return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
 def minimise(pid):
@@ -136,6 +136,7 @@ def quiet(seconds=5, patience=90):
 class Pages(http.server.ThreadingHTTPServer):
     """A browser that is ended cuts its connection, which is no error. Python breaks off, with every row green, if one is still being printed as it ends."""
     def handle_error(self, *whose):
+        print("CUT", round(time.time(), 2), whose[1:], repr(sys.exc_info()[1]), flush=True)
         if not isinstance(sys.exc_info()[1], ConnectionError): super().handle_error(*whose)
 
 class Watch:

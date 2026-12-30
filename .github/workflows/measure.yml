@@ -1,0 +1,19 @@
+name: Measure
+run-name: "writable.py on ARM, five times with each build"
+on: { push: { branches: [try/writable] } }
+permissions: { contents: read, actions: read }
+env: { PYTHONUTF8: 1 }
+jobs:
+  writable:
+    runs-on: windows-11-arm
+    timeout-minutes: 14
+    # The programs as the wide runs built them: 52812623871 is 55a4f015 (#248), 52735345040 is 27ed17cd (main before).
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { built: [52812623871, 52735345040], time: [1, 2, 3, 4, 5] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: suites-windows-11-arm, run-id: "${{ matrix.built }}", github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite; git status --short | Select-Object -First 5; Get-FileHash app/windows/suite/build/*.exe | Format-Table -AutoSize
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 10
+        run: python app/windows/suite/web/writable.py chrome

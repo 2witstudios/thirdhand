@@ -3,8 +3,18 @@
   writable.py chrome|edge    exits 1 if one was told, named or used wrongly, or told old"""
 from drawing import *
 KINDS = ("plain", "design", "body", "html", "frame", "role", "design-role"); test = Page(sys.argv[1], "writable?plain")
+def hung(what):
+    """The page doesn't answer: what is known of it, and whether it answers the next word."""
+    print(f"HUNG {what} at {time.time():.2f}; the page asked last for {test.w.asked[-6:]}, said last {[(round(at, 2), s['what'], s['seen']) for at, s in test.w.posts[-5:]]}; words not fetched: {test.w.goes.qsize()}, threads {threading.active_count()}, minimised {bool(u.IsIconic(H(test.h)))}, drawn {drawn(test.h)}", flush=True)
+    ps = "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | % { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; \"$($_.ProcessId) of $($_.ParentProcessId), $([math]::Round($p.CPU, 1)) s, $([math]::Round($p.WorkingSet64 / 1MB)) MB, answers $($p.Responding), \" + ([regex]::Match($_.CommandLine, '--type=\\S+').Value) }; (Get-Counter '\\Processor(_Total)\\% Processor Time').CounterSamples.CookedValue"
+    print(subprocess.run(["pwsh", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=60).stdout, flush=True)
+    log = here.OUT / "chrome.log"; print("CONSOLE AND LOG:", *(log.read_text(errors="replace").splitlines()[-40:] if log.exists() else ["none"]), sep="\n   ", flush=True)
+    for k in range(3):
+        at = len(test.w.posts); test.w.goes.put("7 0"); print(f"   one word more: answered {until(lambda: test.since('changed', at), 8)}, words not fetched: {test.w.goes.qsize()}", flush=True)
+    # It ends here, whatever is still open.
+    subprocess.run(["taskkill", "/F", "/T", "/PID", test.app], capture_output=True); os._exit(3)
 def goes(how):
-    at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}writable?{how}"); fine = until(lambda: test.since("open", at), 10); time.sleep(4); return fine
+    at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}writable?{how}"); fine = until(lambda: test.since("open", at), 10); time.sleep(4); fine or hung("going to " + how); return fine
 def tries(how, whose):
     seen = test.c.look(test.app)[1]; print(f"WRITABLE {how}, {whose}, a look:\n{seen[:2500]}\n", flush=True)
     # Its field for text, if it is told as one. The browser's own address field is a textfield.
@@ -26,7 +36,7 @@ try:
     for how in KINDS:
         got = collections.Counter()
         for k in range(4):
-            goes(how); test.c.look(test.app); u.ShowWindow(H(test.h), 7); until(lambda: not drawn(test.h), 5); at = len(test.w.posts); test.w.goes.put("2 2000"); fine = until(lambda: test.since("changed", at), 5)
+            goes(how); test.c.look(test.app); u.ShowWindow(H(test.h), 7); until(lambda: not drawn(test.h), 5); at = len(test.w.posts); test.w.goes.put("2 2000"); fine = until(lambda: test.since("changed", at), 5); fine or hung(f"changing {how}, minimised")
             u.ShowWindow(H(test.h), 4); until(lambda: drawn(test.h), 5, .001); seen = test.c.look(test.app)[1]; got["OLD" if "Words 1" in seen else "right" if "Words 2" in seen else "not told"] += fine; time.sleep(2)
         if got["OLD"] or got["right"] < 3: bad(f"{how}, back from minimised: {dict(got)}")
         print(f"SUM {how}, back from minimised with 2 s of work: {dict(got)}", flush=True)
