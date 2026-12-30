@@ -60,7 +60,7 @@ jobs:
     needs: what
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
-    # On ARM it takes 27 to 31 minutes, by runs 52735345040 and 52800558191. Each step has its own limit.
+    # On ARM it takes 27 to 31 minutes, by runs 52735345040 and 52800558191. Whatever builds or tests has a limit of its own too.
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
@@ -68,10 +68,12 @@ jobs:
       - name: The Rust version this repository names
         run: rustup toolchain install
       - name: Build, lints and what needs no desktop
+        timeout-minutes: 8
         run: |
           cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
           cargo test -p windows-hands -p thirdhand-windows --locked
       - name: Their tests notice the faults planted for them
+        timeout-minutes: 5
         run: python app/windows/suite/plant.py --tests
       - name: The server's tests, here too
         if: success() || failure()
