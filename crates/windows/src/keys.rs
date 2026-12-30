@@ -93,6 +93,8 @@ pub(crate) fn press(
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     // As Ctrl+L does in a browser. Nothing that goes to what has the cursor does.
     let brings = chord.commands() && !chord.puts() && chord.key.chars().count() == 1;
+    let whose = at.map_or("nothing told", |c| if c.in_page() { "the page" } else { "the app's own" });
+    clock::trace(&format!("a key was judged for {whose}"));
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
         // An app that draws its own fields names its window alone, for a password too.
@@ -214,6 +216,7 @@ fn send(pid: u32, keys: &Keys, front: isize, open: &[isize], until: Moment) -> R
     // SAFETY: takes nothing.
     let now = || unsafe { GetForegroundWindow() }.0 as isize;
     if now() != front {
+        clock::trace("something else is in front, so no key went");
         return Err(No::Changed);
     }
     // SAFETY: the list is passed with the size of what is in it.
