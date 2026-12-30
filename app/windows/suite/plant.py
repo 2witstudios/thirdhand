@@ -20,7 +20,8 @@ TESTS = {
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
     "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
-    "opened-by-the-key": ("keys::tests::a_window_that_the_key", "keys.rs", "now != to && open.contains(&now)", "now != to"),
+    "opened-by-the-key": ("keys::tests::a_window_that_the_key", "keys.rs", "|| open.contains(&now.0))", "|| now.0 != 0)"),
+    "only-what-was-there": ("keys::tests::another_app_may", "keys.rs", "(now.1 != to.1 || ", "("),
 }
 
 

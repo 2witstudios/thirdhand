@@ -15,7 +15,13 @@ fn whatever_went_down_goes_up_again() {
 
 #[test]
 fn a_window_that_the_key_opened_did_not_get_it() {
-    let (ours, theirs, new) = (1, 2, 3);
-    let strayed = |now| super::strayed(now, ours, &[ours, theirs]);
-    assert_eq!([ours, theirs, new].map(strayed), [false, true, false]);
+    let (ours, dialog, opened) = ((1, 7), (2, 7), (3, 7));
+    let strayed = |now| super::strayed(now, ours, &[ours.0, dialog.0]);
+    assert_eq!([ours, dialog, opened].map(strayed), [false, true, false]);
+}
+
+#[test]
+fn another_app_may_have_got_it_also_if_it_is_new_or_nobody_is_there() {
+    let strayed = |now| super::strayed(now, (1, 7), &[1]);
+    assert_eq!([(4, 8), (0, 0)].map(strayed), [true, true]);
 }

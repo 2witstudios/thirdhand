@@ -151,8 +151,8 @@ const APART: [(&[&str], usize); 8] = [
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
     // 152 so that a page in a frame is told as its own website's also where the website around it has the browser keep quiet about the
     // frame, and one that can be written in as a whole is a page all the same.
-    // 12 to tell the agent of a key also if theirs came in front only after it was sent, and before the app took it.
-    (&["crates/windows/", "app/windows/"], 10_448),
+    // 32 to tell the agent of a key also if theirs came in front only after it was sent, and before the app took it.
+    (&["crates/windows/", "app/windows/"], 10_468),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

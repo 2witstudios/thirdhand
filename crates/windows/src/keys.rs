@@ -1,5 +1,7 @@
 //! Keys, to this app and never to the system.
 
+use std::sync::Mutex;
+
 use engine::chord::Chord;
 use engine::hands::{Answer, Moment, What};
 use engine::view::{Control, Role};
@@ -8,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, clock, desk, ears, panels, person, quirks, uia};
+use crate::{No, bar, classic, clock, desk, ears, lock, panels, person, quirks, uia};
 
 struct Keys {
     ctrl: bool,
@@ -133,7 +135,7 @@ pub(crate) fn press(
         }
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
-        return send(s.pid, &keys, front, &open);
+        return send(s.pid, &keys, front, &open, until);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
@@ -177,7 +179,7 @@ fn post(keys: &Keys, to: isize) -> bool {
 
 /// To this window, as long as it is in front. Windows gives a key to whatever is in front when it hands it out, so that is
 /// asked with everything else done, and nothing comes between but the sending itself. `open` is what was there before.
-fn send(pid: u32, keys: &Keys, front: isize, open: &[isize]) -> Result<Answer, No> {
+fn send(pid: u32, keys: &Keys, front: isize, open: &[isize], until: Moment) -> Result<Answer, No> {
     let one = |key: VIRTUAL_KEY, up: bool| {
         let mut flags = KEYBD_EVENT_FLAGS(0);
         if up {
@@ -200,34 +202,51 @@ fn send(pid: u32, keys: &Keys, front: isize, open: &[isize]) -> Result<Answer, N
     let mut all: Vec<INPUT> = held.iter().map(|k| one(*k, false)).collect();
     all.extend([one(keys.key, false), one(keys.key, true)]);
     all.extend(held.iter().rev().map(|k| one(*k, true)));
+    let since = ears::tick();
     // SAFETY: takes nothing.
-    if unsafe { GetForegroundWindow() }.0 as isize != front {
+    let now = || unsafe { GetForegroundWindow() }.0 as isize;
+    if now() != front {
         return Err(No::Changed);
     }
     // SAFETY: the list is passed with the size of what is in it.
-    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
-    // Windows hands it out, and then the app's thread takes it: whoever comes in front before that may have got it.
-    let astray = || desk::front().is_some_and(|now| strayed(now, front, open) && desk::shown(front));
-    let astray = sent > 0 && ears::until(pid, quirks::TAKEN, astray);
+    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) } as usize;
+    // If the front has changed since, whoever came may have got it.
+    let mut astray = now() != front;
+    if sent == 0 {
+        return Err(No::Cannot("Windows blocked the keys"));
+    }
+    if sent < all.len() {
+        // What went down goes up again, or the person's next key comes with our Control.
+        let up = &all[owed(all.len(), sent)..];
+        // SAFETY: as above.
+        unsafe { SendInput(up, size_of::<INPUT>() as i32) };
+    }
+    if !astray {
+        // The app's thread takes it a moment later, and a window that is in front by then gets it, also if it is gone again.
+        std::thread::park_timeout(quirks::TAKEN.min(clock::left(until)));
+        came(now(), since);
+        let other = |c: &(isize, u32, u64)| c.2 >= since && strayed((c.0, c.1), (front, pid), open);
+        // The window that the key closed got it.
+        astray = desk::shown(front) && lock(&CAME).iter().any(other);
+    }
     if astray {
         ears::tell(pid, What::KeyAstray, clock::now());
     }
-    match sent as usize {
-        0 => Err(No::Cannot("Windows blocked the keys")),
-        some if some == all.len() => Ok(if astray { Answer::Silent } else { Answer::Shown }),
-        some => {
-            // What went down goes up again, or the person's next key comes with our Control.
-            let up = &all[owed(all.len(), some)..];
-            // SAFETY: as above.
-            unsafe { SendInput(up, size_of::<INPUT>() as i32) };
-            Ok(Answer::Silent)
-        }
-    }
+    Ok(if astray || sent < all.len() { Answer::Silent } else { Answer::Shown })
 }
 
-/// Whether a key for one window may have gone to the one in front now. What only came with the key was opened by it.
-fn strayed(now: isize, to: isize, open: &[isize]) -> bool {
-    now != to && open.contains(&now)
+/// The last windows that were in front, by Windows' reports, their apps, and when.
+static CAME: Mutex<Vec<(isize, u32, u64)>> = Mutex::new(Vec::new());
+
+pub(crate) fn came(window: isize, at: u64) {
+    let mut came = lock(&CAME);
+    came.truncate(7);
+    came.insert(0, (window, desk::app_of(window), at));
+}
+
+/// Whether a key for a window may have gone to another that is in front, each with its app. What the app opened with the key didn't get it.
+fn strayed(now: (isize, u32), to: (isize, u32), open: &[isize]) -> bool {
+    now.0 != to.0 && (now.1 != to.1 || open.contains(&now.0))
 }
 
 /// Where the releases that are still owed begin, if only so many were sent. The keys go up in the opposite order
