@@ -140,11 +140,11 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     });
     let serves = Arc::clone(&host);
     // Whoever comes by the former name is a stranger: PurePoint never does.
-    let each = move |pipe: pipe::Pipe, callers: Option<&Callers>| {
+    let each = move |pipe: pipe::Pipe, formerly: bool| {
         person::begins();
         let host = Arc::clone(&serves);
         // Before anything else, while it is surely the one that joined.
-        let joined = callers.and_then(|callers| callers.joins(&pipe));
+        let joined = callers.as_ref().filter(|_| !formerly).and_then(|callers| callers.joins(&pipe));
         std::thread::spawn(move || {
             let token = joined.as_ref().map(|joined| joined.token);
             let peer = Peer { process: pipe.client(), token };
@@ -157,7 +157,7 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     let also = Arc::clone(&each);
     std::thread::spawn(move || {
         // It comes back if another one already serves, and that one will do.
-        if pipe::listen(|pipe| each(pipe, callers.as_ref())).is_err() && pipe::is_taken() {
+        if pipe::listen(|pipe| each(pipe, false)).is_err() && pipe::is_taken() {
             eprintln!("thirdhand: {TAKEN}");
         }
         person::end();
@@ -165,7 +165,7 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     // Two that start at once would take the key from each other, and only one stays.
     pipe::OURS.wait();
     end_former();
-    std::thread::spawn(move || pipe::listen_formerly(|pipe| also(pipe, None)));
+    std::thread::spawn(move || pipe::listen_formerly(|pipe| also(pipe, true)));
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
