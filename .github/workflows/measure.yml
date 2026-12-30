@@ -1,0 +1,30 @@
+name: Measure
+run-name: "A dialog behind its own window: pressed without the focus, and each part left out once"
+on: { push: { branches: [pu/choice-savebehind] } }
+permissions: { contents: read, actions: read }
+jobs:
+  rows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], of: ["as-it-is", "front-not-asked any-window", "also-if-on no-word"] } }
+    env: { PYTHONUTF8: 1, PROOF: "." }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52629558892, github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite
+      - run: rustup toolchain install
+      - run: proof/apps/windows/build.ps1 win32
+      - run: ./.github/clear-desktop.ps1
+      - name: The rows
+        run: |
+          foreach ($of in '${{ matrix.of }}'.Split(' ')) {
+            "=== $of"
+            git checkout -- crates; if ($of -ne 'as-it-is') { python fault.py $of; if ($LASTEXITCODE) { exit 1 } }
+            cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+            Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+            python app/windows/suite/same_app.py win32 $(if ($of -eq 'as-it-is') { 10 } else { 3 }); $red = $LASTEXITCODE
+            "=== $of ended with $red"
+            if (($of -eq 'as-it-is') -eq [bool]$red) { $failed = 1 }
+          }
+          exit [int]$failed
