@@ -115,7 +115,7 @@ jobs:
     needs: version
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 35  # on ARM each start of PowerShell takes up to 25 s, and installing is tried 14 times
     permissions: { contents: read }
     # The C runtime goes into the programs: a new Windows may not have it, and nobody should have to install it first.
     env: { RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
