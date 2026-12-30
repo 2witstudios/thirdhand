@@ -12,3 +12,10 @@ fn whatever_went_down_goes_up_again() {
         assert!(held.is_empty(), "after {sent}: {held:?}");
     }
 }
+
+#[test]
+fn a_window_that_the_key_opened_did_not_get_it() {
+    let (ours, theirs, new) = (1, 2, 3);
+    let strayed = |now| super::strayed(now, ours, &[ours, theirs]);
+    assert_eq!([ours, theirs, new].map(strayed), [false, true, false]);
+}
