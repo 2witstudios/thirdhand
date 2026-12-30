@@ -33,7 +33,7 @@ use windows::core::w;
 use crate::process::Process;
 use crate::ticks::{in_full, note};
 pub(crate) use crate::ticks::{last_input, tick, ticked};
-use crate::{choice, claim, clicks, clock, desk, front, held, lock, order, quirks, sight, typed, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, keys, lock, order, quirks, sight, typed, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -313,6 +313,7 @@ unsafe extern "system" fn heard(
     }
     let at = || in_full(Some(at), tick());
     if event == EVENT_SYSTEM_FOREGROUND {
+        keys::came(window.0 as isize, at());
         return front::reported(window.0 as isize, at());
     }
     if object == OBJID_WINDOW.0 {
