@@ -165,10 +165,12 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     end_former();
     std::thread::spawn(move || {
         let (_keep, never) = std::sync::mpsc::channel::<()>();
-        // It comes back if an older one still has the name, since that one didn't end in time. Then both are tried again.
+        // It comes back if an older one still has the name, mostly one that is just ending. An agent waits 5 s for this one.
+        let mut pause = Duration::from_millis(25);
         loop {
             let _ = pipe::listen_formerly(|pipe| also(pipe, true));
-            let _ = never.recv_timeout(ENDS);
+            let _ = never.recv_timeout(pause);
+            pause = (pause * 2).min(ENDS);
             end_former();
         }
     });
@@ -237,7 +239,13 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
         // The same process has both names. An older version has only the former one.
         let same = |pipe: &pipe::Pipe| now.as_ref().is_some_and(|now| now.server() == pipe.server());
         let former = former.filter(|pipe| !same(pipe));
-        let quit = |pipe: pipe::Pipe| link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone());
+        let quit = |pipe: pipe::Pipe| {
+            let its = pipe.server().and_then(|number| programs::Client::numbered(number, u64::MAX));
+            let said = link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone())?;
+            // It answers before it has ended, and an installer takes its file away next.
+            let over = its.is_none_or(|its| its.ends(ENDS));
+            over.then_some(said).ok_or("it still runs".to_owned())
+        };
         // Both are told, also if the first can't end.
         let said: Vec<_> = now.into_iter().chain(former).map(quit).collect();
         let said = said.into_iter().collect::<Result<Vec<_>, _>>();

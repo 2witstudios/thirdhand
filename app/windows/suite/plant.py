@@ -58,6 +58,8 @@ TESTS = {
     "busy-is-taken": ("pipe::tests::a_pipe_says_who", "pipe.rs", "Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),", "Err(_) => true,"),
     "not-held-later": ("callers::tests::a_yes_ends_with", *PROGRAMS["not-held"]),
     "held-open": ("the_one_that_stays_holds", "programs.rs", "CreateProcessW(&exe, line, None, None, false,", "CreateProcessW(&exe, line, None, None, true,"),
+    "still-ending": ("once_it_has_quit", APP + "stays.rs", "its.is_none_or(|its| its.ends(ENDS))", "its.is_none_or(|its| its.number != 0)"),
+    "name-left-alone": ("the_name_from_before", APP + "stays.rs", "let mut pause = Duration::from_millis(25);", "let mut pause = ENDS;"),
     "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
     "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
     "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),
@@ -81,7 +83,7 @@ def planted(file, was, now, then):
 
 
 def notices(name, test, *fault):
-    whole = ("--test", "lets_go") if name == "held-open" else ("--bin", "thirdhand") if fault[0].startswith(APP) else None
+    whole = ("--test", "lets_go") if name in ("held-open", "still-ending", "name-left-alone") else ("--bin", "thirdhand") if fault[0].startswith(APP) else None
     out = planted(*fault, lambda: cargo("test", *(("-p", "thirdhand-windows", *whole) if whole else ("-p", "windows-hands", "--lib")), test))
     # A fault that doesn't compile shows nothing: the test itself has to have failed.
     red = bool(re.search(rf"^test {re.escape(test)}\w* \.\.\. FAILED$", out.stdout, re.M))
