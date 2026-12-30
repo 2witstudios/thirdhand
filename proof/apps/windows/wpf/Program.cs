@@ -30,8 +30,12 @@ sealed class Claims : TextBox
     sealed class Says(TextBox of) : System.Windows.Automation.Peers.TextBoxAutomationPeer(of) { protected override bool HasKeyboardFocusCore() => true; }
 }
 
+/// What the app keeps. WPF hands it a field's text as its binding says, and left alone that is when the field is left.
+sealed class Kept { public string Email { get; set; } = ""; }
+
 sealed class MainWindow : Window
 {
+    readonly Kept kept = new();
     readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
     readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
     readonly CheckBox news = new() { Content = "Newsletter" };
@@ -45,6 +49,7 @@ sealed class MainWindow : Window
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
+        email.SetBinding(TextBox.TextProperty, new System.Windows.Data.Binding("Email") { Source = kept, Mode = System.Windows.Data.BindingMode.TwoWay });
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
         orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", Shared.Mark(orders.SelectedItem)); orders.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Shared.Scrolled())); Shared.Call = (row, name) => AutomationProperties.SetName(orders.ItemContainerGenerator.ContainerFromItem(row), name);
@@ -83,7 +88,7 @@ sealed class MainWindow : Window
     static TextBlock Said(string text) => new() { Text = text };
     static Button Press(string text, Action then) { var b = new Button { Content = text, Margin = new(2), HorizontalAlignment = HorizontalAlignment.Left }; b.Click += (_, _) => then(); return b; }
 
-    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, kept = kept.Email, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
     async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()
