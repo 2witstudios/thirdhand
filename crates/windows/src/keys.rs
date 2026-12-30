@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, clock, desk, ears, panels, person, uia};
+use crate::{No, bar, classic, clock, desk, ears, panels, person, quirks, uia};
 
 struct Keys {
     ctrl: bool,
@@ -123,6 +123,8 @@ pub(crate) fn press(
             return Err(No::Hung);
         }
         person::can_work(true)?;
+        let open = desk::open().into_iter().flatten().map(|w| w as isize);
+        let open: Vec<_> = open.filter(|w| desk::shown(*w)).collect();
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
         if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
@@ -131,7 +133,7 @@ pub(crate) fn press(
         }
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
-        return send(s.pid, &keys, front);
+        return send(s.pid, &keys, front, &open);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
@@ -174,8 +176,8 @@ fn post(keys: &Keys, to: isize) -> bool {
 }
 
 /// To this window, as long as it is in front. Windows gives a key to whatever is in front when it hands it out, so that is
-/// asked with everything else done, and nothing comes between but the sending itself.
-fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
+/// asked with everything else done, and nothing comes between but the sending itself. `open` is what was there before.
+fn send(pid: u32, keys: &Keys, front: isize, open: &[isize]) -> Result<Answer, No> {
     let one = |key: VIRTUAL_KEY, up: bool| {
         let mut flags = KEYBD_EVENT_FLAGS(0);
         if up {
@@ -199,14 +201,14 @@ fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     all.extend([one(keys.key, false), one(keys.key, true)]);
     all.extend(held.iter().rev().map(|k| one(*k, true)));
     // SAFETY: takes nothing.
-    let there = || unsafe { GetForegroundWindow() }.0 as isize == front;
-    if !there() {
+    if unsafe { GetForegroundWindow() }.0 as isize != front {
         return Err(No::Changed);
     }
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
-    // If the front has changed since, whoever came may have got it.
-    let astray = sent > 0 && !there();
+    // Windows hands it out, and then the app's thread takes it: whoever comes in front before that may have got it.
+    let astray = || desk::front().is_some_and(|now| strayed(now, front, open) && desk::shown(front));
+    let astray = sent > 0 && ears::until(pid, quirks::TAKEN, astray);
     if astray {
         ears::tell(pid, What::KeyAstray, clock::now());
     }
@@ -221,6 +223,11 @@ fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
             Ok(Answer::Silent)
         }
     }
+}
+
+/// Whether a key for one window may have gone to the one in front now. What only came with the key was opened by it.
+fn strayed(now: isize, to: isize, open: &[isize]) -> bool {
+    now != to && open.contains(&now)
 }
 
 /// Where the releases that are still owed begin, if only so many were sent. The keys go up in the opposite order
