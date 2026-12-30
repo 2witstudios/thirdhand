@@ -13,3 +13,33 @@ jobs:
       - run: cargo clippy -p mac-hands --test parts --locked --quiet --target aarch64-apple-darwin -- -D warnings
       - if: ${{ !cancelled() }}
         run: ./check.sh fmt
+  mac:
+    needs: compiles
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { THIRDHAND_TRACE: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - name: Allow Accessibility
+        run: |
+          cat > "$RUNNER_TEMP/allow.sh" <<'A'
+          set -euo pipefail
+          program=$(cargo test -p mac-hands --locked --test parts --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          sudo pkill -x tccd || true
+          A
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: A part of a page, asked about and used
+        timeout-minutes: 12
+        run: |
+          bash "$RUNNER_TEMP/allow.sh"
+          crates/mac/tests/hosted.sh parts
+      - name: With the engine from before, the same rows are red
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: |
+          git checkout -q b545b4af -- crates/engine/src
+          bash "$RUNNER_TEMP/allow.sh"
+          if crates/mac/tests/hosted.sh parts; then echo 'nobody noticed' >&2; exit 1; fi
