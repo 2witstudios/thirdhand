@@ -184,7 +184,7 @@ fn more_lines_in_one_part_than_allowed() {
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(241));
         // A platform's crate and its app are counted together.
         fill("crates/windows/src", 23);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(178));
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(184));
         fill("app/windows/src", 5);
         tree.write("app/windows/install.ps1", &"# a\n".repeat(111));
         // Its tests aren't counted.
