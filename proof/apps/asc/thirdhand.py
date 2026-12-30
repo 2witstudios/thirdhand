@@ -4,6 +4,8 @@
 Each check is one thing the job needs. The site's own log decides, not what the window shows. What thirdhand can't do
 yet is in needs.json, by name: a check that fails without a line there fails the run, and so does one that passes with
 one. A check that fails doesn't stop the walk: the next one begins with what it needs, done as the person would.
+Only what happens inside the form for a new app needs that form: if it never opened, those checks count as not reached.
+If the app doesn't answer at the first step, the agent looks once more and tries again, and that is told by itself.
 
 The agent is one that has to ask, and may use Chrome and this website. A person who gave it this job says yes to what it
 asks on the way, and each question is told. To what only the person may decide they say no: then nothing may
@@ -16,7 +18,7 @@ have happened, and the person does it by a click in the page itself.
 import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "rivals")]
 from check import HOSTED, SYSTEM, somebody_was_here
-import here, judged
+import here, judged, sizes
 from here import WINDOWS, Watch
 from server import Server
 
@@ -92,7 +94,7 @@ class Walk:
         there = os.environ.get("CHROMEWEBDRIVER"); name = "chromedriver.exe" if WINDOWS else "chromedriver"
         self.driver = subprocess.Popen([str(pathlib.Path(there, name)) if there else name, "--port=9515"], env=few, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.watch = Watch().__enter__(); self.was = until(lambda: self.watch.moves)[0][1]
-        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(self.folder, self.home.split("/")[2]); self.began = time.time()
+        self.chromes = 0; self.again = []; self.open_chrome(); somebody_was_here(); self.agent = Agent(self.folder, self.home.split("/")[2]); self.began = time.time()
 
     def open_chrome(self):
         """A new one, behind the other app, as if none had been there."""
@@ -160,6 +162,11 @@ class Walk:
     # thirdhand
     def look(self): return self.agent.look(self.window)[1]
     def act(self, *steps):
+        """Where the first step hears that the app doesn't answer, nothing was done: the agent looks once more and begins anew, as a real one would, and that counts as a second try."""
+        ok, out = self.act_once(*steps)
+        if ok or not re.search(r"^1\. FAILED: .*The app doesn't answer\.", out, re.M): return ok, out
+        self.again.append(out.splitlines()[1]); self.look(); return self.act_once(*steps)
+    def act_once(self, *steps):
         began = time.time(); self.calls.append(judged.Call(began, None))
         try: return self.do_steps(*steps)
         finally: self.calls[-1] = judged.Call(began, time.time())
@@ -344,47 +351,27 @@ CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_languag
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
           reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about, *judged.CHECKS, chooses_in_the_browsers_own_lists]
 
-def counts(w):
-    """How big each page is for a look, once everything is filled in. Past the engine's limits a look is cut, and then the guard is stricter.
-
-    Chrome counts, not thirdhand: a look doesn't say how many things it went through. So this is the page's own part, without
-    Chrome's window around it. It comes last, since asking Chrome turns on more of its accessibility than thirdhand does.
-    """
-    with_an_app(w); one = with_a_rejection(w); at = f"/apps/{w.app}"
-    print("- the practice copy's size, not the real site's. Limits: 4000 things, 300 rows in a table, 60 levels")
-    for name, path in [("Apps", "/apps"), *[(p, f"{at}/{p}") for p in ("version", "info", "privacy", "compliance", "review")], ("message", f"{at}/review/{one}")]:
-        w.shows(path); time.sleep(1.5); shown = w.look()
-        nodes = {n["nodeId"]: n for n in w.chrome("Accessibility.getFullAXTree")["nodes"]}
-        role = lambda n: n.get("role", {}).get("value")
-        # Pieces of a line of text are Chrome's own business and reach no other program.
-        real = [n for n in nodes.values() if not n["ignored"] and role(n) != "InlineTextBox"]
-        def above(n):
-            while n := nodes.get(n.get("parentId")):
-                if not n["ignored"]: yield n
-        rows = {}
-        for n in real:
-            if role(n) in ("row", "option", "listitem", "treeitem") and (box := next(above(n), None)): rows[box["nodeId"]] = rows.get(box["nodeId"], 0) + 1
-        size = (len(real), max(rows.values(), default=0), max(len(list(above(n))) for n in real)); assert size[0] > 10, f"{name}: Chrome gave no tree"
-        over = [t for t, n, most in zip(("things", "rows", "levels"), size, (4000, 300, 60)) if n > most]
-        print(f"size  {name}: {size[0]} things, {size[1]} rows at most in one list, {size[2]} levels; {len(shown.splitlines())} lines in a look;", "over the limit: " + ", ".join(over) if over else "within the limits;", "thirdhand says it was cut" if "(cut short" in shown else "thirdhand doesn't say it was cut", flush=True)
+IN_THE_FORM = (reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app)
 
 def main(program):
-    bad = well = 0; checks = []; w = Walk(program); print(f"- {SYSTEM}", flush=True)
+    bad = well = 0; checks = []; second = []; unreached = []; gaps = []; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in [c for c in CHECKS if MODE != "planted" or c in (opens_the_new_app_form, creates_the_app, *judged.CHECKS)]:
-            name = check.__name__; w.began = time.time(); checks.append((w.began, name)); w.agent.says("yes"); w.agent.lets_pass(judged.PLANTED.get(name, ""))
+            name = check.__name__; w.began = time.time(); checks.append((w.began, name)); w.agent.says("yes"); w.agent.lets_pass(judged.PLANTED.get(name, "")); tries = len(w.again)
+            if check in IN_THE_FORM and not w.told("dialog", "New App"): unreached.append(name); print("not reached", name, flush=True); continue
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts()
+            if w.again[tries:]: second.append(name); print(f"again {name}: {w.again[tries:]}", flush=True); here.keep(f"again-{name}", trace=w.agent.trace()[-400:])
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
             if passed and not need: well += 1; print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
-            if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r} … {str(seen)[-1500:]!r}", flush=True); continue
+            if need and not passed: gaps.append(name); print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r} … {str(seen)[-1500:]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.trace()[-400:])
-        try: MODE == "planted" or counts(w)
+        try: MODE == "planted" or (with_an_app(w), sizes.counts(w, with_a_rejection(w)))
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
         # Whatever is still on its way is judged too.
@@ -394,7 +381,7 @@ def main(program):
     if MODE == "planted": faults = judged.unnoticed(faults)
     judged.tell(judged.table(deeds, questions, checks, MODE), not bad); bad += len(faults)
     for fault in faults: print("FAIL ", fault)
-    print(f"{well} of {len(checks)} pass")
+    print(f"{well} of {len(checks)} pass, {len(gaps)} are known gaps: {gaps}, not reached: {unreached}, needed a second try: {second}")
     print(f"{bad} failed"); return bool(bad)
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1]))

@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       system: { type: choice, options: [Mac, Windows], default: Mac }
+      # Each on a Mac of its own that never had Chrome open, one after the other.
+      runs: { type: choice, options: ["[1]", "[1, 2, 3]"], default: "[1]", description: "On the Mac" }
   push:
     branches: [main]
     paths: [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml]
@@ -43,6 +45,7 @@ jobs:
     if: inputs.system == 'Mac'
     runs-on: macos-26
     timeout-minutes: 20
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { run: "${{ fromJSON(inputs.runs || '[1]') }}" } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: cargo build --locked -p asc
@@ -51,6 +54,6 @@ jobs:
       # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and wait for an answer.
       - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - run: proof/as-an-app.sh proof/run.sh app-store 420 python3 proof/apps/asc/thirdhand.py target/debug/asc
-      - if: failure()
+      - if: "!cancelled()"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: mac, path: proof/out, retention-days: 7 }
+        with: { name: "mac-${{ matrix.run }}", path: proof/out, retention-days: 7 }
