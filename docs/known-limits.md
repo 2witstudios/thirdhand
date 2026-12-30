@@ -1,4 +1,4 @@
-# Known limits of thirdhand 0.3.1
+# Known limits of thirdhand 0.3.2
 
 Where thirdhand can tell that what it sees of a page may be out of date, it does nothing there, and the agent hears why. Please read the second part above all: what is in it, thirdhand doesn't notice, so nothing is refused and nobody asks you.
 
