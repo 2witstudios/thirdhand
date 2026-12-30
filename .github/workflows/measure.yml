@@ -1,0 +1,41 @@
+name: Measure
+on: { push: { branches: [pu/measure-in-sight2] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  sight:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PICTURES: pictures }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install; cargo test -p windows-hands --locked --test in_sight --test question --no-run
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Every character
+        timeout-minutes: 4
+        run: |
+          $env:PICTURES = "$PWD/pictures/with"
+          cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1; if ($LASTEXITCODE) { exit 1 }
+      - name: Nobody answers for the person
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: With each fault the ends of the names have to be missing
+        if: success() || failure()
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          for fault in question/plan.rs question.rs; do
+            cp crates/windows/src/$fault kept.rs
+            if [ $fault = question.rs ]; then sed -i 's/&mut { r }, LINES)/\&mut { r }, DT_WORDBREAK)/; s/Asking, LINES, NOT_YET/Asking, NOT_YET/' crates/windows/src/$fault; else sed -i 's/DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0)/DT_WORDBREAK/' crates/windows/src/$fault; fi
+            if cmp -s kept.rs crates/windows/src/$fault; then echo "no fault in $fault"; exit 1; fi
+            export PICTURES="$PWD/pictures/fault-$(basename $fault .rs)"
+            if cargo test -p windows-hands --locked --test in_sight every_character -- --ignored --nocapture --test-threads 1 > out.txt 2>&1; then cat out.txt; echo "NOT NOTICED: $fault"; exit 1; fi
+            cat out.txt; grep -q "not in sight: \[" out.txt; echo "NOTICED: $fault"
+            cp kept.rs crates/windows/src/$fault
+          done
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with: { name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 5 }
