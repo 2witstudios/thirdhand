@@ -12,7 +12,7 @@ use engine::guard::{Guard, Question, Said, Verdict};
 use engine::receipt::Receipt;
 use engine::rules::{Answer, Rule, Whose};
 use engine::table::Table;
-use hands::fake::FakeApp;
+use hands::fake::{FakeApp, w};
 use hands::{Action, Id, Role, View};
 
 #[test]
@@ -31,6 +31,12 @@ fn a_look_by_its_name_asks_for_the_page_around_and_then_for_the_part() {
         );
         // Each is about one place, so it can be answered for good.
         assert!(part.asked.iter().all(|one| one.always.is_some() && one.never.is_some()), "{:?}", part.asked);
+        // For more than what it names, which it says where such a yes can be given.
+        let more = "A yes for once holds in this page alone. A longer yes is for pay.example.net everywhere";
+        assert_eq!(part.asked[0].told(true, true), OWN);
+        assert_eq!(part.asked[1].told(false, false), PART);
+        assert_eq!(part.asked[1].told(true, false), PART, "there is no job");
+        assert_eq!(part.asked[1].told(false, true), format!("{PART}. {more}"));
     }
 }
 

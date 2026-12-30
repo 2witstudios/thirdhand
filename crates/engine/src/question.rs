@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::asking::Exactly;
 use crate::hands::App;
+use crate::place::Site;
 use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
 use crate::table::Need;
@@ -24,6 +25,8 @@ pub struct Question {
     pub what: String,
     /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.
     pub first: String,
+    /// How much of `what`, at its end, comes after what a lasting yes would be for, and whether the files' folder is known.
+    pub(crate) lasts: (usize, bool),
     /// Who asks.
     pub caller: String,
     /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
@@ -47,28 +50,33 @@ pub struct Question {
     pub(crate) exactly: Exactly,
 }
 
+const LONGER: &str = ". A yes for once holds in this page alone. A longer yes is for ";
 /// What an "always" to a file is for. Short, as a chat shows 300 characters and the whole path is among them.
 const ALWAYS: &str = ". “Always” is for all files right in that folder, on this website";
 
 impl Question {
-    /// What a lasting yes would be for besides this very step. `folder`: where the files are that it gives a website.
-    pub(crate) fn lasts(&self, folder: bool) -> String {
-        let there = self.opens.as_ref().filter(|_| self.now.is_none()).and_then(|(need, _)| need.page.last());
-        if let Some(site) = there.filter(|_| self.always.is_some() || self.for_job.is_some()) {
-            return format!(". Any longer yes is for {site} anywhere, and not only there");
-        }
-        if self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-            let lasts = if self.until_closed { "until it closes" } else { "for this job" };
-            return format!(". A yes {lasts} is one to this button also with other things filled in");
-        }
-        let folder = folder && self.always.is_some();
-        if folder { ALWAYS.to_owned() } else { String::new() }
+    /// `what`, and what a yes would be for besides this step where the person can give one for `longer`, or `always`.
+    pub fn told(&self, longer: bool, always: bool) -> String {
+        let yes = if self.until_closed { "until it closes" } else { "for this job" };
+        let (after, folder) = self.lasts;
+        let offered = longer && self.for_job.is_some() || always && self.always.is_some();
+        let page = self.opens.as_ref().filter(|_| offered && self.now.is_none()).map(|(need, _)| &need.page);
+        let button = longer && self.for_job.as_ref().is_some_and(|r| r.control.is_some());
+        let lasts = match page.and_then(|page| page.last()) {
+            Some(Site::Local) => format!("{LONGER}every page that is no website's"),
+            Some(site) => format!("{LONGER}{site} everywhere"),
+            None if button => format!(". A yes {yes} is one to this button also with other things filled in"),
+            None if always && folder && self.always.is_some() => ALWAYS.to_owned(),
+            _ => String::new(),
+        };
+        let (before, after) = self.what.split_at(self.what.len().saturating_sub(after));
+        [before, &lasts, after].concat()
     }
 
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it. So is the window's name.
-        let named = Question { window: now.window.clone(), ..self.clone() };
+        let named = Question { window: now.window.clone(), lasts: now.lasts, ..self.clone() };
         let Question { exactly, open, what, first, always, for_job, never, each_time, .. } = now.clone();
         let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..named };
         same == *now && self.exactly.still(&now.exactly)

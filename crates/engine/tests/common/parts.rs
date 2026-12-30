@@ -15,16 +15,15 @@ pub const SHOP: &str = "https://example.com/";
 pub const PAY: &str = "https://pay.example.net/";
 pub const FERRIES: &str = "https://ferries.example.net/";
 pub const UNTOLD: &str = "a website that can't be told";
-pub const PARTS: &str =
-    ", and all parts of its page whose website can't be told (they may be its own or from elsewhere)";
+pub const WHOLE: &str = "open and use a page whose website can't be told, and every part of it that can't be told either (these may be its own or from elsewhere)";
 
 pub const OWN: &str = "open and use example.com";
 /// The one about the part that [`shop`] has.
-pub const PART: &str = "open and use pay.example.net in example.com. Any longer yes is for pay.example.net anywhere, and not only there";
+pub const PART: &str = "open and use pay.example.net in example.com";
 
 /// The question about the part of a website in these pages, the innermost first.
 pub fn asks(part: &str, around: &str) -> String {
-    format!("open and use {part} in {around}. Any longer yes is for {part} anywhere, and not only there")
+    format!("open and use {part} in {around}")
 }
 
 /// Answers so, and remembers what was asked.

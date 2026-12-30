@@ -58,9 +58,9 @@ Besides `once` a question can offer:
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is there and empty (`""`), and the chat puts the question in its own words.
 - **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or doesn't say what the step is done to, for everything that costs money, and where the text for the button is too long. The message then says why, if it still fits: “No “Always”: it is about money.” Such a rule has no `exactly`.
 
-In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"** (on Windows it has another name, see part 7). It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
+In thirdhand's own window nobody keeps an "always" or a "never". On a Mac the third button there is **"Allow until it closes"**. On Windows the window has no such button yet (part 7), so each yes there is for one step. A yes by the Mac's third button holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
 
-The question says whether it can be had (`Question::for_job`), and `server::longer` has the words for the button and the window. It is there for a new app, a new website or one button that isn't known, and the window then says "at most 12 hours".
+The question says whether it can be had (`Question::for_job`), and `server::longer` has the words for the button and the window. It can be had for a new app, a new website or one button that isn't known. A window that has the button then says "at most 12 hours". **One without it says nothing of a yes that holds longer**: whoever reads of one would take their "Allow" for it. The same goes for the sentences that tell what a lasting yes would be for (`Question::told`). "A yes for this job is one to this button also with other things filled in", or "until it closes", stands in the chat and in the Mac's window. "“Always” is for all files right in that folder, on this website" stands in the chat alone.
 
 A yes for a job is looked up before each step and not once for the whole call. So a step asks anew if the yes ended while the steps before it were done.
 
@@ -524,7 +524,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
 - **You can answer from anywhere while your PC is unlocked and awake.** For web pages its display has to be on as well. While it is locked, agents only read
 - **After thirdhand restarts, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then
-- **A phone answers for one step at a time.** Each step that asks needs its own yes. In thirdhand's window on the PC you can allow more at once
+- **Each yes is for one step**, at the phone and in thirdhand's window on the PC. To allow more at once there is only "Never ask me", for every program on the PC that uses thirdhand
 - **While a question to you is open, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. The stop ends that
 - **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
@@ -705,7 +705,7 @@ Being built. The signature, and a question that stands at the phones and in the 
 
 | | First | Later, in this order |
 |---|---|---|
-| A yes for more than one step | `offers` is always `["once"]`, and Q has no line about 12 hours, also where the window on the PC offers them. The phone knows `job` from the start, so it needs no new app for it | 1. `job` from a phone |
+| A yes for more than one step | `offers` is always `["once"]`. The window on the PC has no button for it either, and neither says anything of such a yes. The phone knows `job` from the start, so it needs no new app for it | 1. `job` from a phone |
 | "Never ask me" | by hand in thirdhand's settings on the PC, until thirdhand ends | 2. signed by a phone, 12 hours at most |
 | After thirdhand has ended | the phones are forgotten and are connected again at the PC. `connect` always says `"kept": false`, and there is no tick | 3. the list in the registry |
 | A question that nobody answers | is over after its 600 seconds, and `ended` says `time` | 4. it rests, as in part 4 |
@@ -727,7 +727,7 @@ thirdhand writes it once, as JSON in UTF-8 of at most 16,384 bytes. These bytes 
 | `v` | `1` |
 | `id` | 32 bytes from the system's random numbers, in base64url. New for each question |
 | `computer` | the PC's name, at most 60 characters |
-| `heading`, `words` | what thirdhand's own window says, `words` line by line, but for a line about an answer that Q doesn't offer |
+| `heading`, `words` | what thirdhand's own window says, `words` line by line. For now both say the same. **[later]** Without what is said of an answer that Q doesn't offer |
 | `offers` | `["once"]`. **[later]** `["once","job"]` too |
 | `seconds` | how long it is open, 600 at most |
 | `ends` | when that is, in seconds since 1970. Only for showing |
@@ -735,7 +735,7 @@ thirdhand writes it once, as JSON in UTF-8 of at most 16,384 bytes. These bytes 
 These lines of `words` are always so:
 
 - Who asks is known to nobody here: "The program that asks says it is for: Release notes".
-- **In the window on Windows the button for a whole job is "Allow for up to 12 hours"**, from the first version on, with the line about it that the next point has. Q has neither then.
+- **[later]** **In the window on Windows the button for a whole job is "Allow for up to 12 hours"**, with the line about it that the next point has. It comes after the first release (#54). Until then nothing in the window or in Q speaks of a yes that holds longer.
 - **[later]** **`job` is offered only if a line says what it allows, for whom and how long**. thirdhand knows that from having written the line, and doesn't look for its words, which an app's text can hold too: "“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes." For an app or a website it begins with "is for using this app" or "this website".
 - The last is how many phones can answer: "2 phones can answer on this PC." Nobody can take that out on the way, so the person hears of a phone too many wherever they are.
 
@@ -913,7 +913,7 @@ Each has a planted fault that it has to notice. These are the first version's:
 | the example below | taken, with its key connected and its Q open |
 | the same with another byte in Q, A, the key or the signature | nothing is done |
 | a word that wasn't offered, `job` among them, with a right signature for it | nothing is done |
-| a question for which the window offers 12 hours | `offers` is `["once"]`, and no line of Q is about 12 hours |
+| a question for which a yes for longer could be had: for a new app, a new website and a button that isn't known, each | `offers` is `["once"]`, and neither Q nor the window on Windows says anything of such a yes |
 | a right signature by a key that isn't connected, or was taken off while the question was open | nothing is done |
 | an answer to the question before, or to one of another PC | nothing is done |
 | the same answer twice | the step is done once |

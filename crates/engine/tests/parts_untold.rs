@@ -21,7 +21,7 @@ fn a_yes_to_the_parts_that_cant_be_told_is_for_those_of_that_page() {
     ];
     let mut desk = shop(parts);
     let _ = look(&desk, Said::Once, None);
-    let every = |page| format!("open and use every part of {page} on {UNTOLD}");
+    let every = |page| format!("open and use every part of {page} whose website can't be told");
     let (shops, ferries) = (every("example.com"), every("ferries.example.net"));
     let seen = look(&desk, Said::Once, Some(UNTOLD));
     assert_eq!(seen.asked(), [OWN, &shops]);
@@ -47,7 +47,7 @@ fn a_cursor_that_cant_be_seen_is_asked_about_at_each_step() {
         world.apps.push(app.item("Format > Zorp", "cmd+b", vec![Does::Record("Zorp".into())], false));
         world.apps[0].focus = Some(Id(77));
     }
-    let part = format!("open and use every part of example.com on {UNTOLD}");
+    let part = "open and use every part of example.com whose website can't be told".to_owned();
     let somewhere = format!("open and use {UNTOLD}");
     // Whatever was opened before, no key goes there without a question for where that is.
     let click = ("click", "Italic", "");
@@ -74,14 +74,13 @@ fn a_part_that_cant_be_told_in_another_is_one_with_that_and_a_known_one_isnt() {
         text("a known one", &[PAY, "data:,"]),
         text("one in that", &["", PAY, "data:,"]),
     ]);
-    let own = format!("open and use {UNTOLD}{PARTS}");
     let seen = look(&desk, Said::Once, None);
-    assert_eq!(seen.asked(), [own.as_str()]);
+    assert_eq!(seen.asked(), [WHOLE]);
     let text = &seen.out.text;
     assert!(text.contains("the page") && text.contains("a part in it"), "{text}");
     assert!(!text.contains("a known one") && !text.contains("one in that"), "{text}");
     let seen = look(&desk, Said::Once, Some("pay.example.net"));
-    assert_eq!(seen.asked(), [own, asks("pay.example.net", UNTOLD)]);
+    assert_eq!(seen.asked(), [WHOLE, &asks("pay.example.net", UNTOLD)]);
     assert!(seen.out.text.contains("a known one") && !seen.out.text.contains("one in that"));
 }
 
@@ -93,13 +92,15 @@ fn a_file_in_a_file_is_asked_about_by_itself() {
         text("the page", &["file:///one.html"]),
         text("another in it", &["file:///two.html", "file:///one.html"]),
     ]);
-    let file = "a page that is no website's";
-    let own = format!("open and use {file}");
-    assert_eq!(look(&desk, Said::Once, None).asked(), [own.as_str()]);
+    let own = "open and use a page that is no website's";
+    let first = look(&desk, Said::Once, None);
+    assert_eq!((first.asked(), first.asked[0].told(true, true).as_str()), (vec![own], own));
     // The yes for a job is a rule, and none can say which file.
     desk.caller.job = Some("a".into());
     let seen = look(&desk, Said::Once, None);
-    assert_eq!(seen.asked(), [format!("{own}. Any longer yes is for {file} anywhere, and not only there")]);
+    let more = "A yes for once holds in this page alone. A longer yes is for every page that is no website's";
+    assert_eq!(seen.asked[0].told(true, false), format!("{own}. {more}"));
+    assert_eq!((seen.asked(), seen.asked[0].told(false, false).as_str()), (vec![own], own));
     let text = &seen.out.text;
     assert!(text.contains("the page") && !text.contains("another in it"), "{text}");
 }

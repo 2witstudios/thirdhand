@@ -181,7 +181,7 @@ impl Guard {
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place)),
+            None => arrives(table, app, reading(app, place)),
         }
     }
 
@@ -224,7 +224,7 @@ impl Guard {
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there) {
+        if let Err(verdict) = arrives(table, app, there) {
             return verdict;
         }
         let no = forbidden(app, action, view, table.puts());
@@ -284,11 +284,13 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                let whole = question.what.len();
                 question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
+                let folder = found.given.as_ref().and_then(Given::folder).is_some();
+                question.lasts = (question.what.len() - whole, folder);
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -330,13 +332,11 @@ impl Guard {
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them, first the app and then
 /// a page before one in it. The rules that say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
-    let ruling = table.rule(deed);
+fn arrives(table: &Table, app: &App, mut deed: Deed) -> Result<Vec<By>, Verdict> {
+    deed.pages.sort_by_key(Vec::len);
+    let ruling = table.rule(&deed);
     let need = match (ruling.answer, ruling.open.first()) {
-        (Answer::Ask, Some(first)) => {
-            let alike = ruling.open.iter().filter(|need| need.what == first.what);
-            alike.min_by_key(|need| need.page.len()).unwrap_or(first).clone()
-        }
+        (Answer::Ask, Some(need)) => need.clone(),
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
         _ => return Ok(ruling.by),
     };
@@ -347,9 +347,11 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         [] => format!("{} {}", if need.what.is_some() { does } else { "use" }, risk::quoted(&app.name)),
         // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
         [of @ .., site @ (Site::Local | Site::Untold)] if !of.is_empty() => {
-            format!("{does} every part of {} on {site}", named(of))
+            let own =
+                if *site == Site::Local { "that is no website's" } else { "whose website can't be told" };
+            format!("{does} every part of {} {own}", named(of))
         }
-        [site @ Site::Untold] if deed.once.is_none() => format!("{does} {site}{PARTS}"),
+        [Site::Untold] if deed.once.is_none() => format!("{does} {UNTOLD}"),
         page => format!("{does} {}", named(page)),
     };
     if what.chars().count() > MOST {
@@ -357,11 +359,9 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     }
     // A yes to a window's own page is one to its website. To any other it is to that page, there.
     let now = matches!(need.page[..], [] | [Site::Host(_)]).then(|| yes_to(&need, None));
-    let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, deed, false, false, None);
+    let offer = offer(&Ruling { open: vec![need.clone()], ..ruling }, &deed, false, false, None);
     let ask = question(table, app, Risk::New, what, offer, Exactly::place(app, &need.spot));
-    let mut ask = Question { now, opens: Some((need, deed.once)), ..ask };
-    ask.what += &ask.lasts(false);
-    Err(Verdict::Ask(Box::new(ask)))
+    Err(Verdict::Ask(Box::new(Question { now, opens: Some((need, deed.once)), ..ask })))
 }
 
 /// What to ask the person, with what can be said of any step.
@@ -374,6 +374,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         hint: None,
         first: what.clone(),
         what,
+        lasts: (0, false),
         caller: clip(&plainly(name), 40),
         always: offer.always,
         for_job: offer.for_job.filter(|_| job.is_some()),
@@ -387,9 +388,8 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
     }
 }
 
-/// The parts that a yes to a page that can't be told is for as well.
-const PARTS: &str =
-    ", and all parts of its page whose website can't be told (they may be its own or from elsewhere)";
+/// Such a page, with the parts that a yes to it is for as well.
+const UNTOLD: &str = "a page whose website can't be told, and every part of it that can't be told either (these may be its own or from elsewhere)";
 
 /// Characters of it that every window shows whole, with what is said of a longer yes behind it. Two names always fit.
 const MOST: usize = 600;

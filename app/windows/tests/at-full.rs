@@ -50,7 +50,7 @@ struct Paper(std::path::PathBuf);
 impl server::Window for Paper {
     fn ask(&self, question: &engine::guard::Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
         let yes = std::fs::read_to_string(&self.0).is_ok_and(|answer| answer == "yes");
-        let asked = format!("{}\n{}", server::heading(question), server::words(question));
+        let asked = format!("{}\n{}", server::heading(question), server::words(question, false));
         // Nobody could tell later what a yes was given to.
         if std::fs::write(&self.0, asked).is_ok() && yes {
             engine::guard::Said::Once

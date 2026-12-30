@@ -125,16 +125,14 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
     assert!(asked(&desk).is_empty());
     desk.person.yes.store(true, Ordering::SeqCst);
     let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
-    let part = "open and use bank.example.org in example.com. Any longer yes is for bank.example.org anywhere, and not only there";
-    assert_eq!(asked(&desk), [part]);
+    assert_eq!(asked(&desk), ["open and use bank.example.org in example.com"]);
     assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
     // Once ends with that call, so what is in it is told right away. The page around it was there before.
     assert!(out.text.contains("secret number") && !out.text.contains("Next page"), "{}", out.text);
 }
 
 const UNTOLD: &str = "a website that can't be told";
-const PARTS: &str =
-    ", and all parts of its page whose website can't be told (they may be its own or from elsewhere)";
+const WHOLE: &str = "open and use a page whose website can't be told, and every part of it that can't be told either (these may be its own or from elsewhere)";
 
 /// Two websites that are open, and more in them.
 fn open_ones(more: Vec<Widget>) -> Desk {
@@ -161,7 +159,7 @@ fn part(address: &str, around: &str, holds: &str) -> Widget {
 fn a_yes_for_a_frame_tells_that_one_and_no_other() {
     let page = w(Role::Page, "").framed("about:blank", SHOP);
     let one = [page, part("about:blank", SHOP, "first secret")];
-    let every = format!("open and use every part of example.com on {UNTOLD}");
+    let every = "open and use every part of example.com whose website can't be told";
     // A website that is closed, and a part that can't be told in another page. Going by the name both would be told.
     for (more, both) in [
         (part(BANK, SHOP, "second secret"), false),
@@ -173,7 +171,7 @@ fn a_yes_for_a_frame_tells_that_one_and_no_other() {
             let desk = open_ones([first, std::slice::from_ref(&more)].concat());
             desk.person.yes.store(true, Ordering::SeqCst);
             let text = desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
-            assert_eq!(asked(&desk), [every.as_str()]);
+            assert_eq!(asked(&desk), [every]);
             assert!(text.contains("first secret") && !text.contains("Next page"), "{text}");
             assert_eq!(text.contains("second secret"), both, "{text}");
         }
@@ -215,7 +213,7 @@ fn a_window_without_a_page_is_told_whole_after_a_yes() {
     for questions in 2..4 {
         let text = look();
         assert!(text.contains("Inner paper"), "{text}");
-        assert_eq!(asked(&desk), vec![format!("open and use {UNTOLD}{PARTS}"); questions]);
+        assert_eq!(asked(&desk), vec![WHOLE; questions]);
     }
 }
 
