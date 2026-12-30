@@ -146,7 +146,7 @@ impl World {
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
-        let (file_windows, pageless) = (app.file_windows(), app.pageless.clone());
+        let (file_windows, pageless, instead) = (app.file_windows(), app.pageless.clone(), app.instead);
         let withheld = app.withheld.iter().map(|(n, why)| (app.id(*n), *why)).collect();
         self.history.push(Snapshot {
             at: now,
@@ -173,6 +173,7 @@ impl World {
             cut,
             loading,
             pageless,
+            instead,
         })
     }
 

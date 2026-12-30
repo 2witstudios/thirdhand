@@ -90,7 +90,7 @@ fn says(person: &Person, yes: bool) {
 #[test]
 fn both_show_the_same_and_a_phones_yes_is_done() {
     let (desk, here) = pc(60_000);
-    // The window offers a yes for longer, and says so. The phone is told nothing of it.
+    // A yes for longer could be had. Neither has a button for it, so neither is told of it.
     let mut c = reaches_phones(&desk);
     let steps = json!([{"do": "click", "target": "Import"}]);
     let call = json!({"name": "act", "arguments": {"app": "Form", "steps": steps}});
@@ -103,13 +103,19 @@ fn both_show_the_same_and_a_phones_yes_is_done() {
     assert_eq!(words[words.len() - 1], "2 phones can answer on this PC.");
     until("it stands in the window", || here.open.load(SeqCst) == 1);
     let shown = here.shown.lock().unwrap()[0].clone();
-    let only: Vec<&str> = shown.lines().filter(|l| !words.contains(l)).collect();
-    assert_eq!(shown.lines().filter(|l| words.contains(l)).collect::<Vec<_>>(), words);
-    assert!(only.len() == 1 && only[0].starts_with("“Allow until it closes”"), "{only:?}");
+    assert_eq!(shown.lines().collect::<Vec<_>>(), words);
+    assert!(
+        ["Allow until", "12 hours", "A yes until", "A yes for this job"].iter().all(|w| !shown.contains(w)),
+        "{shown}"
+    );
     let sent = asked.back(&mut c, steps, asked.yes());
     let (ok, text) = read(&c.answer(sent));
     assert!(ok && desk.record() == ["import"], "{text}");
     assert_eq!(here.open.load(SeqCst), 0);
+    let question = desk.person.asked.lock().unwrap()[0].clone();
+    assert!(
+        server::longer(&question).is_some() && question.told(true, true).contains("A yes until it closes")
+    );
 }
 
 #[test]
@@ -257,7 +263,9 @@ fn a_yes_is_for_one_step() {
         assert!(read(&c.answer(sent)).0 && desk.record() == ["import"]);
         until("the window has closed", || here.open.load(SeqCst) == 0);
         asks(&mut c);
-        assert!(here.shown.lock().unwrap().len() == 2 && desk.record() == ["import"], "window: {window}");
+        // The window's own thread shows it, and may be a moment later than the phone.
+        until("the window shows it too", || here.shown.lock().unwrap().len() == 2);
+        assert_eq!(desk.record(), ["import"], "window: {window}");
     }
 }
 

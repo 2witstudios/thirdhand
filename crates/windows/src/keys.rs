@@ -211,7 +211,7 @@ fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     // If the front has changed since, whoever came may have got it.
     let astray = sent > 0 && !there();
     if astray {
-        ears::tell(pid, What::KeyAstray);
+        ears::tell(pid, What::KeyAstray, clock::now());
     }
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),

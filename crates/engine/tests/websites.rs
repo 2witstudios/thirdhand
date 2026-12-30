@@ -10,12 +10,13 @@ use common::{Desk, allows, confirmed};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{FakeApp, w};
+use hands::fake::{FakeApp, Widget, w};
 use hands::{Kind, Place, Role, Site};
 use serde_json::{Value, json};
 
 const BANK: &str = "https://bank.example.org/";
 const SHOP: &str = "https://example.com/";
+const FERRIES: &str = "https://ferries.example.net/";
 
 /// Says this to every question.
 struct Says(Said, Mutex<Vec<Question>>);
@@ -126,6 +127,113 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
     let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
     assert_eq!(asked(&desk), ["open and use bank.example.org"]);
     assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
+    // Once ends with that call, so what is in it is told right away. The page around it was there before.
+    assert!(out.text.contains("secret number") && !out.text.contains("Next page"), "{}", out.text);
+}
+
+const UNTOLD: &str = "a website that can't be told";
+
+/// Two websites that are open, and more in them.
+fn open_ones(more: Vec<Widget>) -> Desk {
+    let pages = vec![
+        w(Role::Window, "Shop"),
+        w(Role::Page, "Shop").at(SHOP),
+        w(Role::Button, "Next page").at(SHOP),
+        w(Role::Page, "Ferries").at(FERRIES),
+        w(Role::Button, "Timetable").at(FERRIES),
+    ];
+    let mut app = FakeApp::new(1, "App", pages.into_iter().chain(more).collect());
+    app.app.kind = Kind::Browser;
+    let mut desk = Desk::new(vec![app]);
+    desk.caller.layers[0].rules.push(allows("ferries", None, site(FERRIES)));
+    desk
+}
+
+/// What a frame holds, as some browsers tell it where nobody knows whose it is: without the frame itself.
+fn part(address: &str, around: &str, holds: &str) -> Widget {
+    w(Role::Text, "").framed(address, around).holds(holds)
+}
+
+#[test]
+fn a_yes_for_a_frame_tells_that_one_and_no_other() {
+    let page = w(Role::Page, "").framed("about:blank", SHOP);
+    let one = [page, part("about:blank", SHOP, "first secret")];
+    let every = format!("open and use every part of example.com on {UNTOLD}");
+    // A website that is closed, and a part that can't be told in another page. Going by the name both would be told.
+    for (more, both) in [
+        (part(BANK, SHOP, "second secret"), false),
+        (part("about:blank", FERRIES, "second secret"), false),
+        // Nothing tells this one from the first, so the question is about every one.
+        (part("about:blank", SHOP, "second secret"), true),
+    ] {
+        for first in [&one[..], &one[1..]] {
+            let desk = open_ones([first, std::slice::from_ref(&more)].concat());
+            desk.person.yes.store(true, Ordering::SeqCst);
+            let text = desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
+            assert_eq!(asked(&desk), [every.as_str()]);
+            assert!(text.contains("first secret") && !text.contains("Next page"), "{text}");
+            assert_eq!(text.contains("second secret"), both, "{text}");
+        }
+    }
+}
+
+#[test]
+fn after_a_no_to_a_frame_nothing_is_told_and_it_is_asked_again() {
+    let desk = open_ones(vec![part(BANK, SHOP, "secret")]);
+    for questions in 1..3 {
+        let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
+        assert!(!out.text.contains("secret"), "{}", out.text);
+        assert_eq!(asked(&desk).len(), questions);
+    }
+}
+
+#[test]
+fn a_windows_own_page_that_is_named_is_told_as_without_a_name() {
+    let looks = |filter: Option<&str>| {
+        let desk = bank();
+        desk.person.yes.store(true, Ordering::SeqCst);
+        desk.engine.look(&desk.call(), Some("App"), None, filter).text
+    };
+    let named = looks(Some("bank.example.org"));
+    assert!(named.contains("Your secret balance is 12"), "{named}");
+    assert_eq!(named, looks(None));
+}
+
+/// A browser can show a PDF by itself outside of any page. An agent that was told the name looks with it.
+#[test]
+fn a_window_without_a_page_is_told_whole_after_a_yes() {
+    let mut app =
+        FakeApp::new(1, "App", vec![w(Role::Window, "Paper"), w(Role::Text, "").holds("Inner paper")]);
+    app.app.kind = Kind::Browser;
+    let desk = Desk::new(vec![app]);
+    let look = || desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
+    assert!(!look().contains("Inner paper"));
+    desk.person.yes.store(true, Ordering::SeqCst);
+    for questions in 2..4 {
+        let text = look();
+        assert!(text.contains("Inner paper"), "{text}");
+        assert_eq!(asked(&desk), vec![format!("open and use {UNTOLD}"); questions]);
+    }
+}
+
+/// Says yes, and meanwhile the frame has gone to another website.
+struct Moves<'a>(&'a Desk);
+
+impl Ask for Moves<'_> {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        let there = part("https://pay.example.net/", SHOP, "").control.place;
+        self.0.fake.world().apps[0].widgets.last_mut().unwrap().control.place = there;
+        Said::Once
+    }
+}
+
+#[test]
+fn a_frame_that_went_elsewhere_while_they_read_is_not_there_any_more() {
+    let desk = open_ones(vec![part(BANK, SHOP, "secret")]);
+    let call = Call { person: &Moves(&desk), ..desk.call() };
+    let out = desk.engine.look(&call, Some("App"), None, Some("bank.example.org"));
+    assert!(out.failed && out.text.contains("That page isn't told now"), "{}", out.text);
+    assert!(!out.text.contains("secret"), "{}", out.text);
 }
 
 #[test]

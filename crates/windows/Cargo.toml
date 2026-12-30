@@ -51,6 +51,9 @@ name = "ours"
 name = "over"
 
 [[test]]
+name = "in_sight"
+
+[[test]]
 name = "question"
 
 [[test]]
@@ -58,6 +61,9 @@ name = "signed"
 
 [[test]]
 name = "theirs"
+
+[[test]]
+name = "typed"
 
 [[test]]
 name = "unreported"

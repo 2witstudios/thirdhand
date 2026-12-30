@@ -111,7 +111,10 @@ print("- stopping"); fixture(); c = start(); ok, out, _ = c.look(APP); check("a 
 r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and "Stopped by the person" in c.look(APP)[1], r.stderr)
 c = start(); ok, out, _ = c.look(APP); check("nor by starting it again", not ok and "Stopped by the person" in out, out)
 # Asked to end while it ends, it notes the stop once more: the note can go only once it is gone.
-while "wasn't running" not in subprocess.run([BIN, "quit"], capture_output=True, text=True).stdout: time.sleep(.05)
+end = time.time() + 20
+while "wasn't running" not in subprocess.run([BIN, "quit"], capture_output=True, text=True).stdout:
+    if time.time() > end: raise RuntimeError("thirdhand didn't end in 20 s after it was asked to")
+    time.sleep(.05)
 (pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
 print("- staying behind"); c = start(full=True); fixture()

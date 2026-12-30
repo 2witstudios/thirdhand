@@ -58,7 +58,7 @@ jobs:
     needs: what
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
+    timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -98,6 +98,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 5
         run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
+      - name: A key of theirs that went to the agent's app is told
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3
@@ -114,6 +118,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
 
   # The prototype's checks, on the new program. Its test apps are used as they are.
   build:

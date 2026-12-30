@@ -317,8 +317,7 @@ impl Session {
         self.cursor = focus;
         self.pages = drawing.read;
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
-        let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
-        self.file_windows.clone_from(&file_windows);
+        self.file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         let pageless =
             drawing.lacking.iter().filter_map(|l| Some((*self.ids.get(&l.0)?, Some(l.1)))).collect();
         let view = View {
@@ -326,11 +325,12 @@ impl Session {
             focus,
             default,
             files,
-            file_windows,
+            file_windows: self.file_windows.clone(),
             withheld: panels::withheld(&self.nodes, &windows),
             cut,
             loading,
             pageless,
+            instead: drawn::instead(self.pid, &windows),
             controls,
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });

@@ -66,8 +66,11 @@ pub const LONGEST_FILE: usize = 400;
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
 /// answer hears that nobody was asked this time. And 36 so that a page may call itself something else while the person reads the question, and
 /// a tab is told without its memory on every system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't
-/// read whole, and a name that says whom something is for or what a sum is for. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_132;
+/// read whole, and a name that says whom something is for or what a sum is for. And 9 so that an agent hears which browser to use
+/// instead of one whose pages are never told, and isn't sent to a new tab there. And 20 so that a yes
+/// for once to a frame of another website shows that frame, and its question says how much it is for. And 8 so that a question speaks of
+/// a yes that lasts only where the person can give one. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_169;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -102,12 +105,13 @@ pub const MOST_SHIPPED: usize = 16_132;
 /// And 3 so that no other program can say in our name that all news of windows was heard.
 /// And 84 more: Chrome names an open list as the window its page is drawn in, 192 of 194 times that a page was refused in ordinary use. Our
 /// preview comes once as we begin, not twice, which kept a covered page busy. And a page that no window's walk took is said to be missing.
+/// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
-    // 14 are a clipboard, on which something else can be copied at any moment.
-    (&["crates/hands/"], 2_591),
+    // 14 are a clipboard, on which something else can be copied at any moment. 1 is a browser whose pages are never told.
+    (&["crates/hands/"], 2_592),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
@@ -127,13 +131,17 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 10 for an option of a list that a page draws and keeps open: told as a row, it sent, left or deleted at Ask, and nobody was asked.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
+    // 121 to tell the agent of each key that the person typed into an app that was lent the front.
+    // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
     // 6 so that a control which says of itself that it has the cursor is believed only if Windows names the same one: two can say it at
     // once. 2 of them write down whom a key was judged for, or a test could tell nothing of it.
     // 152 so that a page in a frame is told as its own website's also where the website around it has the browser keep quiet about the
     // frame, and one that can be written in as a whole is a page all the same.
-    (&["crates/windows/", "app/windows/"], 10_295),
+    // 5 so that an agent in Firefox hears what to use instead, and one in a mail program with the same windows doesn't.
+    // 10 so that no name in a question is clipped, and what the screen has no room for is not asked.
+    (&["crates/windows/", "app/windows/"], 10_447),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

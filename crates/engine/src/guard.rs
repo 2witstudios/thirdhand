@@ -178,7 +178,7 @@ impl Guard {
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place)),
+            None => arrives(table, app, &reading(app, place), place.sites().get(1).copied()),
         }
     }
 
@@ -220,7 +220,7 @@ impl Guard {
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there) {
+        if let Err(verdict) = arrives(table, app, &there, None) {
             return verdict;
         }
         let no = forbidden(app, action, view, table.puts());
@@ -280,11 +280,13 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                let whole = question.what.len();
                 question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
+                let folder = found.given.as_ref().and_then(Given::folder).is_some();
+                question.lasts = (question.what.len() - whole, folder);
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -321,8 +323,8 @@ impl Guard {
 }
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
-/// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
+/// say so. `around`: the page around it, for a question about one that can't be told.
+fn arrives(table: &Table, app: &App, deed: &Deed, around: Option<&Site>) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),
@@ -331,7 +333,12 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     };
     let reads = need.what.is_some();
     let what = match &need.spot {
-        Where::Site(site) => format!("{} {site}", if reads { "read" } else { "open and use" }),
+        Where::Site(site) => {
+            // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
+            let of = around.filter(|_| !matches!(site, Site::Host(_)));
+            let part = of.map(|of| format!("every part of {of} on ")).unwrap_or_default();
+            format!("{} {part}{site}", if reads { "read" } else { "open and use" })
+        }
         // It gives itself that name.
         _ => format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)),
     };
@@ -357,6 +364,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         hint: None,
         first: what.clone(),
         what,
+        lasts: (0, false),
         caller: clip(&plainly(name), 40),
         always: offer.always,
         for_job: offer.for_job.filter(|_| job.is_some()),
