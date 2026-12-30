@@ -123,8 +123,8 @@ pub fn version(file: &Path) -> Option<[u16; 3]> {
 /// The mark counts whatever the mask beside it says.
 fn released(about: &VS_FIXEDFILEINFO) -> Option<[u16; 3]> {
     let (high, low) = (about.dwFileVersionMS, about.dwFileVersionLS);
-    let marked = about.dwFileFlags.contains(VS_FF_PRERELEASE);
-    (!marked).then_some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
+    let is_one = about.dwSignature == 0xFEEF_04BD && !about.dwFileFlags.contains(VS_FF_PRERELEASE);
+    is_one.then_some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
 }
 
 #[cfg(test)]

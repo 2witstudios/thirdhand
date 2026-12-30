@@ -54,6 +54,7 @@ fn a_file_says_its_version_or_none() {
 #[test]
 fn a_file_marked_as_no_release_says_no_version() {
     let with = |flags| VS_FIXEDFILEINFO {
+        dwSignature: 0xFEEF_04BD,
         dwFileVersionMS: 99 << 16,
         dwFileVersionLS: 7 << 16 | 8,
         dwFileFlags: flags,

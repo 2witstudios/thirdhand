@@ -165,7 +165,15 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     // Two that start at once would take the key from each other, and only one stays.
     pipe::OURS.wait();
     end_former();
-    std::thread::spawn(move || pipe::listen_formerly(|pipe| also(pipe, true)));
+    std::thread::spawn(move || {
+        let (_keep, never) = std::sync::mpsc::channel::<()>();
+        // It comes back if an older one still has the name, since that one didn't end in time. Then both are tried again.
+        loop {
+            let _ = pipe::listen_formerly(|pipe| also(pipe, true));
+            let _ = never.recv_timeout(ENDS);
+            end_former();
+        }
+    });
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
@@ -245,7 +253,9 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
         let same = |pipe: &pipe::Pipe| now.as_ref().is_some_and(|now| now.server() == pipe.server());
         let former = former.filter(|pipe| !same(pipe));
         let quit = |pipe: pipe::Pipe| link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone());
-        let said = now.into_iter().chain(former).map(quit).collect::<Result<Vec<_>, _>>();
+        // Both are told, also if the first can't end.
+        let said: Vec<_> = now.into_iter().chain(former).map(quit).collect();
+        let said = said.into_iter().collect::<Result<Vec<_>, _>>();
         return Some(said.map(|all| all.into_iter().next().unwrap_or("it wasn't running".to_owned())));
     }
     if want == Want::Mcp {

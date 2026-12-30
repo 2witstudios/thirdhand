@@ -37,6 +37,9 @@ fn serve(folder: std::path::PathBuf) -> Result<String, String> {
     let wanted = Wanted::here().map(|here| Wanted { since: here.since.or(Some([0, 23, 0])), ..here });
     let callers = Callers::new(wanted, "test-vouching", Box::new(move |over| asks(&said, over)));
     let host = stays::host(true, Box::new(callers.clone()))?;
+    if folder.join("never").exists() {
+        host.never_ask(true)?;
+    }
     let (theirs, its) = (callers.clone(), std::sync::Arc::clone(&host));
     // In the settings the person says yes once the first of these files is there, and takes it back with the second. Each goes
     // when that is done.

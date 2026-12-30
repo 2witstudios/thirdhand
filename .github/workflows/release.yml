@@ -122,6 +122,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: python .github/release/since.py app/windows/src/callers.rs
       - run: rustup toolchain install
       - run: cargo build --release --locked -p thirdhand-windows -p app-store --bins
       - run: |

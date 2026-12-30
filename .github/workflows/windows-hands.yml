@@ -270,7 +270,7 @@ jobs:
       - name: The programs with a fault in each
         run: |
           rustup toolchain install
-          python app/windows/suite/plant.py page-believed not-asked believed former-believed stays-open
+          python app/windows/suite/plant.py page-believed not-asked believed former-believed stays-open not-held not-taken-back
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Their suites notice them

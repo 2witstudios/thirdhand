@@ -668,15 +668,19 @@ PurePoint's programs and thirdhand's aren't signed by anybody there, so no signa
 5. Then come the same lines as on the Mac: `{"thirdhand":1,"want":"mcp"}`, the answer, and MCP.
 6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it and with its output to `NUL`, waits for that process alone, and joins again. `status` starts the process that stays if there is none, and its exit code 0 means that the pipe is there. From then on the name is never free while that process runs: the next instance is there before a connection is handed on. So who still finds no such pipe has an older thirdhand before them, which serves PurePoint through `thirdhand mcp`. That takes 5 seconds at most, and 20 more if an older thirdhand has to end first. So PurePoint allows it at least 30.
 
+**From 0.3.3 on `thirdhand.exe` says its version in its file's `VERSIONINFO`.** Up to 0.3.2 it had none. So PurePoint knows from the file alone whether to join, or to start `thirdhand mcp`. The release reads it back from both finished archives.
+
+**A thirdhand that runs as administrator** isn't measured. If PurePoint can't open its process, nothing is sent.
+
 **`quit`, an update, and the names from before.** Up to 0.3.2 every copy called its pipe `\\.\pipe\thirdhand-<SID>-<16 hex digits of a hash of its path>`. The installed program serves that name of its own path besides the new one, for agents that began before an update. Nobody is vouched for who comes by that name.
 
 - `thirdhand quit` ends the process that serves the new name, and an older one that has only the old name. Steps under way end first. Then both names are gone.
-- As it starts, thirdhand takes the new name, ends an older one that still has the old name, and then takes that too.
+- As it starts, thirdhand takes the new name, ends an older one that still has the old name, and then takes that too. If that one doesn't end in 20 seconds, it is tried again and again.
 - While it is updated there is no pipe for a moment. A connection that was open closes, and what was being done is told as unknown. A process that still ends runs a file with another name by then (`thirdhand.exe.<id>.old`), so PurePoint's check fails. It tries again for 10 seconds, and then the call fails.
 
 **Its version counts.** The first PurePoint that is trusted has to join like this, and has to take whatever only the person can say from its app alone, or from a phone or machine that the person confirmed. Before that, any program that it couldn't trace to an agent passed for the person there. Older ones never join. They start `thirdhand mcp`, and are asked about in thirdhand's window. `SINCE` in `app/windows/src/callers.rs` names the first that is trusted. It is set last, to a published version that was tried with thirdhand. Until then none is trusted.
 
-PurePoint keeps to this: **every Windows build that isn't a release is marked** with `VS_FF_PRERELEASE` in that file's `VERSIONINFO`, and none carries a release's number. thirdhand refuses a marked one whatever its number, a number below `SINCE`, and a file that says none or can't be read. A trial build without the mark is made inside a hosted job and kept nowhere.
+PurePoint keeps to this: **every Windows build that isn't a release is marked** with `VS_FF_PRERELEASE` in that file's `VERSIONINFO`, and none carries a release's number. thirdhand refuses a marked one whatever its number, a number below `SINCE`, and a file that says none or can't be read. A trial build without the mark is made inside a hosted job and kept nowhere. A PurePoint that can't find its account's folder or its app takes nobody for the person: a test there holds that, and it has to stay.
 
 **thirdhand vouches for it only if all of these hold:**
 
