@@ -93,7 +93,7 @@ pub(crate) fn pass(form: &Form, ms: u64) {
 
 /// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
 #[allow(dead_code)]
-pub(crate) fn unheard(hands: &Windows, does: impl FnOnce()) {
+pub(crate) fn unheard<T>(hands: &Windows, does: impl FnOnce() -> T) -> T {
     // SAFETY: a thread of this program, and it goes on whatever happens in between.
     unsafe {
         let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
@@ -110,7 +110,7 @@ pub(crate) fn unheard(hands: &Windows, does: impl FnOnce()) {
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
         assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
         CloseHandle(ears).unwrap();
-        done.unwrap();
+        done.unwrap()
     }
 }
 

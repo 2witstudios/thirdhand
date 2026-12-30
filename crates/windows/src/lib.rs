@@ -54,6 +54,7 @@ mod start_menu;
 mod taken;
 mod ticks;
 mod turn;
+mod typed;
 mod uia;
 mod used;
 
