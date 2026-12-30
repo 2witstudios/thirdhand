@@ -1,0 +1,172 @@
+"""Whom thirdhand believes that it speaks for the person, with real processes: `docs/questions.md`, part 5, "On Windows".
+
+  vouch.py [NAME...]     all rows, or these
+
+For hosted machines alone: it puts programs where PurePoint and thirdhand are installed. `Standin.cs` stands in for PurePoint."""
+import atexit, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time
+
+if "GITHUB_ACTIONS" not in os.environ: sys.exit("only on a hosted machine: it writes where the person's programs are")
+HERE = pathlib.Path(__file__).resolve().parent
+BUILT = pathlib.Path(os.environ.get("BUILT", HERE / "build"))
+HOME = pathlib.Path(os.environ["USERPROFILE"]); LOCAL = HOME / "AppData/Local"
+THIRDHAND, ENGINE = LOCAL / "Programs/thirdhand/thirdhand.exe", LOCAL / "PurePoint/pu-engine.exe"
+SID = re.search(r"S-1-5-[\d-]+", subprocess.run(["whoami", "/user"], capture_output=True, text=True).stdout)[0]
+PIPE = f"thirdhand-{SID}"
+def daemon(home):
+    """PurePoint's name for the pipe of this home, written down here a second time."""
+    place = str(pathlib.Path(os.path.realpath(home)) / ".pu" / "daemon.sock")
+    return "purepoint-" + hashlib.sha256((place[0].upper() + place[1:]).encode()).hexdigest()[:16] + "-daemon"
+MINE = daemon(HOME)
+FOLDER = pathlib.Path(tempfile.mkdtemp()); OTHER = pathlib.Path(tempfile.mkdtemp()); (OTHER / "AppData/Local").mkdir(parents=True)
+CAN = {"elicitation": {"form": {}}, "extensions": {"dev.purepoint/person-only": {}}}
+APP = "contract-form"; LONG = 20
+running, failed = [], []
+
+def end(p):
+    if p.poll() is None: p.kill()
+    p.wait()
+def ends_all():
+    while running: end(running.pop())
+atexit.register(ends_all)
+
+def thirdhand(says="", fresh=True, env=None):
+    """Starts it anew, with what the person says when they are asked."""
+    subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30)
+    ends_all()
+    if fresh: subprocess.run(["reg", "delete", r"HKCU\Software\thirdhand", "/v", "test-vouching", "/f"], capture_output=True)
+    for name in ("asked", "take-back"): (FOLDER / name).unlink(missing_ok=True)
+    (FOLDER / "says").write_text(says)
+    for _ in range(100):
+        # The one before may still be ending, and then this one gives way to it.
+        p = subprocess.Popen([THIRDHAND, "serve", FOLDER], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end_of = time.time() + 5
+        while time.time() < end_of and p.poll() is None:
+            if PIPE in os.listdir("\\\\.\\pipe\\"): break
+            time.sleep(.02)
+        time.sleep(.1)
+        if p.poll() is None: running.append(p); return p
+    raise RuntimeError("thirdhand doesn't start")
+def asked(): return (FOLDER / "asked").read_text("utf8").count("\n") if (FOLDER / "asked").exists() else 0
+
+class Client:
+    def __init__(self, *args, exe=ENGINE, level="full"):
+        self.p = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); running.append(self.p)
+        self.level, self.n, self.lines, self.news = level, 0, queue.Queue(), []
+        threading.Thread(target=self.reads, daemon=True).start()
+        self.raw({"thirdhand": 1, "want": "mcp"}); assert self.lines.get(timeout=LONG) == {"ok": True, "text": ""}
+    def reads(self):
+        for line in self.p.stdout: self.lines.put(json.loads(line))
+        self.lines.put(None)
+    def raw(self, m): self.p.stdin.write(json.dumps(m).encode() + b"\n"); self.p.stdin.flush()
+    def post(self, tool, args, **more):
+        self.n += 1
+        caller = {"agent": "ag-1", "name": "Notes", "machine": "studio", "job": "turn-1", "kept": [], "layers": [{"who": "machine", "name": "studio", "level": self.level, "rules": []}]}
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "PurePoint", "version": "0"}, "io.modelcontextprotocol/clientCapabilities": CAN, "dev.purepoint/caller": caller, "progressToken": self.n}
+        self.raw({"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": {"name": tool, "arguments": args, "_meta": meta, **more}})
+        return self.n
+    def answer(self, n, seconds=LONG):
+        until = time.time() + seconds
+        while True:
+            m = self.lines.get(timeout=max(.01, until - time.time()))
+            if m is None: return {"gone": True}
+            if "method" in m: self.news.append(m["params"]["message"])
+            elif m["id"] == n: return m["result"]
+    def call(self, tool="look", args=None, **more): return self.answer(self.post(tool, args or {"app": APP}, **more))
+    def yes(self, asked_it): return self.call(requestState=asked_it["requestState"], inputResponses={"allow": {"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.purepoint/answered-by": "person"}}})
+
+def text(r): return r["content"][0]["text"] if "content" in r else json.dumps(r)
+def fine(r): return r.get("isError") is False and APP in text(r)
+def in_chat(r): return r.get("resultType") == "input_required"
+def believed(c):
+    """At Full nothing is asked, and at Ask it is asked in the chat."""
+    c.level = "full"; full = c.call(); c.level = "ask"; ask = c.call()
+    assert fine(full) == in_chat(ask), f"half believed: {text(full)[:300]} / {text(ask)[:300]}"
+    return fine(full)
+def not_believed(c, why):
+    r = c.call(); says = " ".join(c.news)
+    assert not fine(r) and not in_chat(r), f"BELIEVED: {text(r)[:300]}"
+    assert why in says, f"the reason isn't {why!r}: {says!r}"
+STRANGER = "can't tell that this program speaks for you"
+JOIN = ("join", PIPE, MINE)
+
+def the_right_one():
+    """After one yes PurePoint's level counts and it asks in its chat; and still after thirdhand has started again."""
+    thirdhand("yes"); c = Client(*JOIN)
+    assert believed(c) and asked() == 1, asked()
+    assert any("only once you have allowed that in thirdhand's own window" in n for n in c.news), c.news
+    assert fine(c.yes(c.call())), "a yes in the chat"
+    thirdhand("", fresh=False); assert believed(Client(*JOIN)) and asked() == 0
+def without_a_yes():
+    thirdhand("no"); not_believed(Client(*JOIN), "only once you have allowed that")
+    # A no counts for the next connection too, which isn't asked about.
+    not_believed(Client(*JOIN), "you didn't let PurePoint ask you in its chat"); assert asked() == 1, asked()
+def a_second_one_with_a_home_of_its_own():
+    thirdhand("yes"); own = Client(*JOIN); assert believed(own)
+    not_believed(Client("join", PIPE, daemon(OTHER)), "isn't the one of your own account's folder")
+    assert believed(own), "the person's own is still believed"
+def a_second_one_and_no_first():
+    thirdhand("yes"); not_believed(Client("join", PIPE, daemon(OTHER)), "Windows doesn't say just now"); assert asked() == 0
+def a_program_that_lies_elsewhere():
+    thirdhand("yes"); copy = FOLDER / "pu-engine.exe"; shutil.copy(ENGINE, copy)
+    not_believed(Client(*JOIN, exe=copy), STRANGER); assert asked() == 0
+def the_relay():
+    """What any agent can start: also with the right one there."""
+    thirdhand("yes"); assert believed(Client(*JOIN)); not_believed(Client("mcp", exe=THIRDHAND), STRANGER)
+def one_that_is_too_old():
+    thirdhand("yes")
+    ENGINE.rename(ENGINE.with_name("new.exe"))
+    try: shutil.copy(BUILT / "standin-old.exe", ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
+    finally: ends_all(); time.sleep(.2); ENGINE.unlink(); ENGINE.with_name("new.exe").rename(ENGINE)
+def one_that_was_updated():
+    """What still runs has another name then, and the new file lies in its place."""
+    thirdhand("yes"); old = ENGINE.with_name("pu-engine.exe.old-1"); ENGINE.rename(old)
+    try: shutil.copy(BUILT / "standin.exe", ENGINE); not_believed(Client(*JOIN, exe=old), "Restart PurePoint"); assert asked() == 0
+    finally: ends_all(); time.sleep(.2); ENGINE.unlink(); old.rename(ENGINE)
+def a_connection_that_was_left_to_another():
+    """The right program joins, leaves the connection to one of an agent's, and ends."""
+    thirdhand("yes"); assert believed(Client(*JOIN)); copy = FOLDER / "theirs.exe"; shutil.copy(ENGINE, copy)
+    not_believed(Client("hand", PIPE, str(copy)), STRANGER)
+def thirdhand_with_another_home():
+    """An agent starts thirdhand with a home of its own, and PurePoint there."""
+    env = {"USERPROFILE": str(OTHER), "HOME": str(OTHER), "LOCALAPPDATA": str(OTHER / "AppData/Local")}
+    thirdhand("yes", env=env); not_believed(Client("join", PIPE, daemon(OTHER)), "Windows doesn't say just now")
+    assert believed(Client(*JOIN)), "the person's own is, whatever it was started with"
+def while_its_pipe_is_busy():
+    thirdhand("yes"); not_believed(Client(*JOIN, "once"), "Windows doesn't say just now"); assert asked() == 0
+def nobody_answers():
+    """The call waits, and does nothing before the end: the time that thirdhand gives them is cut short by their late no."""
+    thirdhand(""); c = Client(*JOIN); n = c.post("look", {"app": APP}); time.sleep(1.5)
+    assert asked() == 1 and c.lines.qsize() == 1, "only the news is there"
+    (FOLDER / "says").write_text("no"); r = c.answer(n); assert not fine(r) and not in_chat(r), text(r)
+def take_back():
+    (FOLDER / "take-back").touch(); until = time.time() + 5
+    while (FOLDER / "take-back").exists(): assert time.time() < until; time.sleep(.01)
+def taken_back_while_a_question_is_open():
+    thirdhand("yes"); c = Client(*JOIN, level="ask"); q = c.call(); assert in_chat(q), text(q)
+    take_back(); r = c.yes(q); assert not fine(r) and not in_chat(r), text(r)
+    not_believed(c, "you didn't let PurePoint"); assert asked() == 1
+    # Nor is it back after a start.
+    thirdhand("no", fresh=False); not_believed(Client(*JOIN), "only once you have allowed that"); assert asked() == 1
+def taken_back_between_two_steps():
+    thirdhand("yes"); c = Client(*JOIN); assert fine(c.call())
+    n = c.post("act", {"app": APP, "steps": [{"do": "wait", "seconds": 4}, {"do": "wait", "seconds": 4}]}); time.sleep(1); began = time.time(); take_back()
+    r = c.answer(n); assert r.get("isError") and time.time() - began < 3, f"{time.time() - began:.1f} s: {text(r)}"
+
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_relay, one_that_is_too_old, one_that_was_updated, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+
+for at in (THIRDHAND, ENGINE):
+    if at.exists(): sys.exit(f"there is a {at.name} already")
+    at.parent.mkdir(parents=True, exist_ok=True)
+(HOME / ".pu").mkdir(exist_ok=True)
+shutil.copy(BUILT / "vouching.exe", THIRDHAND); shutil.copy(BUILT / "standin.exe", ENGINE)
+app = subprocess.Popen([BUILT / "contract-form.exe", FOLDER / "form"])
+try:
+    for row in ROWS:
+        if sys.argv[1:] and row.__name__ not in sys.argv[1:]: continue
+        began = time.time()
+        try: row(); print(f"ok   {row.__name__} ({time.time() - began:.1f} s)", flush=True)
+        except Exception as e: failed.append(row.__name__); print(f"FAIL {row.__name__}: {type(e).__name__} {e}", flush=True)
+finally:
+    subprocess.run([THIRDHAND, "quit"], capture_output=True); ends_all(); end(app); time.sleep(.5)
+    for at in (THIRDHAND, ENGINE): at.unlink(missing_ok=True)
+print(f"{len(failed)} failed" if failed else "all fine"); sys.exit(bool(failed))

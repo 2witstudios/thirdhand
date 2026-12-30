@@ -1,0 +1,45 @@
+// In PurePoint's place for vouch.py: serves a pipe as its daemon does, joins thirdhand, and passes lines between that and whoever
+// started it. The version it says is chosen as it is built.
+//   Standin.exe join THIRDHAND [SERVES [once]]     serves the pipe SERVES meanwhile; with "once" for a single caller, itself
+//   Standin.exe hand THIRDHAND EXE                 joins, leaves the connection to EXE, and ends
+//   Standin.exe goes-on HANDLE                     goes on with the connection that was left to it
+using System; using System.Diagnostics; using System.IO; using System.IO.Pipes; using System.Reflection; using System.Security.Principal; using System.Threading;
+using Microsoft.Win32.SafeHandles;
+#if OLD
+[assembly: AssemblyFileVersion("0.22.9.0")]
+#else
+[assembly: AssemblyFileVersion("0.23.0.0")]
+#endif
+static class Standin {
+    static void Say(string what) { Console.Error.WriteLine(what); Console.Error.Flush(); }
+    static NamedPipeServerStream One(string name, int most) { return new NamedPipeServerStream(name, PipeDirection.InOut, most, PipeTransmissionMode.Byte, PipeOptions.Asynchronous); }
+    static void Serve(string name, bool once) {
+        if (once) {
+            var only = One(name, 1); var self = new NamedPipeClientStream(".", name, PipeDirection.InOut); var came = only.BeginWaitForConnection(null, null);
+            self.Connect(5000); only.EndWaitForConnection(came); GC.KeepAlive(only); held = new object[] { only, self }; return;
+        }
+        var next = One(name, -1);
+        new Thread(() => { while (true) { next.WaitForConnection(); var was = next; next = One(name, -1); was.Dispose(); } }) { IsBackground = true }.Start();
+    }
+    static object[] held;
+    static NamedPipeClientStream Join(string name, HandleInheritability left) {
+        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification, left);
+        pipe.Connect(20000); return pipe;
+    }
+    static void Copy(Stream from, Stream to) {
+        var bytes = new byte[65536]; int n;
+        try { while ((n = from.Read(bytes, 0, bytes.Length)) > 0) { to.Write(bytes, 0, n); to.Flush(); } } catch (IOException) { }
+    }
+    static void Pass(Stream pipe) {
+        new Thread(() => { Copy(pipe, Console.OpenStandardOutput()); Environment.Exit(0); }) { IsBackground = true }.Start();
+        Copy(Console.OpenStandardInput(), pipe);
+    }
+    static void Main(string[] args) {
+        if (args[0] == "goes-on") { Say("goes on"); Pass(new NamedPipeClientStream(PipeDirection.InOut, true, true, new SafePipeHandle(new IntPtr(long.Parse(args[1])), true))); return; }
+        if (args.Length > 2 && args[0] == "join") Serve(args[2], args.Length > 3);
+        var pipe = Join(args[1], args[0] == "hand" ? HandleInheritability.Inheritable : HandleInheritability.None);
+        Say("joined");
+        if (args[0] == "join") { Pass(pipe); return; }
+        Process.Start(new ProcessStartInfo(args[2], "goes-on " + pipe.SafePipeHandle.DangerousGetHandle()) { UseShellExecute = false });
+    }
+}

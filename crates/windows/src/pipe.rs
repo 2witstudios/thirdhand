@@ -155,38 +155,32 @@ fn named(user: &str, this: &Path, installed: Option<&Path>) -> String {
 
 /// Joins the process that stays, if there is one.
 pub fn connect() -> Option<Pipe> {
-    join(&name(&me().ok()?), GENERIC_READ.0 | GENERIC_WRITE.0, 20).ok().flatten()
+    let me = me().ok()?;
+    let pipe = join(&name(&me), GENERIC_READ.0 | GENERIC_WRITE.0, 20).ok()??;
+    // Someone else could have taken the name first.
+    (owner(pipe.0.0).ok()? == me).then_some(pipe)
 }
 
 /// It can't be told now.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Unclear;
 
-impl From<windows::core::Error> for Unclear {
-    fn from(_: windows::core::Error) -> Unclear {
-        Unclear
-    }
-}
-
-/// The process that serves the pipe of this name for this user, without a word to it. Nothing if there is none, and an
+/// The process that serves the pipe of this name, without a word to it. Nothing if there is none, and an
 /// error if that can't be told now.
 pub fn serves(name: &str) -> std::result::Result<Option<u32>, Unclear> {
-    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0, 2)? {
+    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0, 2)? {
         Some(pipe) => pipe.server().map(Some).ok_or(Unclear),
         None => Ok(None),
     }
 }
 
-/// Opens the pipe, if it is there and this user's own. Someone else could have taken the name first.
+/// Opens the pipe, if it is there.
 fn join(name: &HSTRING, access: u32, tries: usize) -> std::result::Result<Option<Pipe>, Unclear> {
     let how = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
     for _ in 0..tries {
         // SAFETY: the name outlives the call.
         match unsafe { CreateFileW(name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None) } {
-            Ok(h) => {
-                let pipe = Pipe(Arc::new(Handle(h)));
-                return Ok((owner(h)? == me()?).then_some(pipe));
-            }
+            Ok(h) => return Ok(Some(Pipe(Arc::new(Handle(h))))),
             Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => {
                 // SAFETY: as above.
                 let _ = unsafe { WaitNamedPipeW(name, 500) };

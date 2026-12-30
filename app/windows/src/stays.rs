@@ -121,14 +121,17 @@ fn note() -> Result<PathBuf, String> {
     Ok(home.join(".thirdhand").join("stopped"))
 }
 
+/// What agents are served by. With `refuse_all` nobody is asked.
+pub(crate) fn host(refuse_all: bool, who: Box<dyn Who>) -> Result<Arc<Host>, String> {
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    Ok(Arc::new(Host::new(engine, Box::new(Screen { refuse_all }), who, note()?)))
+}
+
 /// Serves. With `callers` those who join are known to them, and the settings show what the person said of PurePoint.
-pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>, callers: Option<Callers>) -> Said {
+pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     if !person::has_a_desktop() {
         return Err("this isn't the person's desktop; start `thirdhand serve` there".to_owned());
     }
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
-    let host = Arc::new(host);
     let (shows, theirs) = (Arc::clone(&host), callers.clone());
     // Before anybody can join. The icon has to go on hearing while they stand there.
     icon::show(move || {

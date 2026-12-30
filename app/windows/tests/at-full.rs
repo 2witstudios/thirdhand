@@ -72,32 +72,13 @@ impl server::Window for Paper {
     }
 }
 
-/// `stays::serve`, with that paper.
+/// thirdhand with that paper.
 #[cfg(windows)]
-fn serve(paper: Paper, who: Everyone) -> Result<String, String> {
-    use std::sync::Arc;
-    use windows_hands::{Windows, person, pipe};
-    let engine = engine::Engine::new(Arc::new(Windows::new()), engine::Limits::default());
+fn with(paper: Paper, who: Everyone) -> std::sync::Arc<server::Host> {
+    let hands = std::sync::Arc::new(windows_hands::Windows::new());
+    let engine = engine::Engine::new(hands, engine::Limits::default());
     let note = std::env::temp_dir().join("thirdhand-stopped-in-tests");
-    let host = Arc::new(server::Host::new(engine, Box::new(paper), Box::new(who), note));
-    let serves = Arc::clone(&host);
-    std::thread::spawn(move || {
-        let taken = pipe::listen(|pipe| {
-            let host = Arc::clone(&serves);
-            std::thread::spawn(move || {
-                let peer = server::Peer { process: pipe.client(), token: None };
-                if host.serve(pipe.clone(), pipe, peer) == server::Served::Quit {
-                    person::end();
-                }
-            });
-        });
-        drop(taken);
-        person::end();
-    });
-    person::stop_key(|| {
-        let _ = host.stop();
-    });
-    Err("Windows ended its messages".to_owned())
+    std::sync::Arc::new(server::Host::new(engine, Box::new(paper), Box::new(who), note))
 }
 
 /// Writes down when the front begins to be held and when that ends, in milliseconds since 1970.
@@ -134,8 +115,8 @@ fn main() {
                 }
                 let who = Everyone { asks: said("--asks"), chat: said("--chat") };
                 match std::env::args().skip_while(|a| a != "--answers").nth(1) {
-                    Some(file) => serve(Paper(file.into()), who),
-                    None => stays::serve(true, Box::new(who), None),
+                    Some(file) => stays::serve(with(Paper(file.into()), who), None),
+                    None => stays::host(true, Box::new(who)).and_then(|host| stays::serve(host, None)),
                 }
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),

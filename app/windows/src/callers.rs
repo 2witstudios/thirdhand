@@ -38,7 +38,7 @@ pub(crate) struct Wanted {
 
 impl Wanted {
     /// The one that belongs to this account. Nothing here goes by the environment, which an agent can make up.
-    fn here() -> Option<Wanted> {
+    pub(crate) fn here() -> Option<Wanted> {
         let program = programs::local()?.join("PurePoint").join("pu-engine.exe");
         let home = programs::profile()?;
         // As PurePoint names it: `naming.rs` in its `pu-transport`.

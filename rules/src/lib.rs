@@ -25,10 +25,9 @@ pub const LONGEST_FILE: usize = 400;
 /// waits for still hands. And 4 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
-/// which list. And 29 for a permit that says whose it is. 16 for a control
-/// that isn't used in front once another of its name has come. And 10 for an
-/// answer that doesn't show a window that is gone as it is now. And 77 for an
-/// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
+/// which list. And 29 for a permit that says whose it is. 16 for a control that isn't used in front once another of its
+/// name has come. And 10 for an answer that doesn't show a window that is gone as it is now. And 77 for an app that says
+/// only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
@@ -45,9 +44,8 @@ pub const LONGEST_FILE: usize = 400;
 /// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
 /// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
 /// nobody was asked about. In these are 73 for one that would be lost on the way: by a double click that ends its dialog, by a stop, by a dialog that comes back, by a page that turns it, or
-/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
-/// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
-/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
+/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a question in our own window:
+/// its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
 /// or would take the person's next key. And 72 for a window whose page is missing, which was told as if that were all
 /// there is, and for a locked Mac: nobody is asked anything meanwhile. And 147 for a page that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent
@@ -78,9 +76,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 20 so that a yes for once to a frame of another website shows that frame, and its question says how much it is for.
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered.
-/// And 7 so that a question speaks of a yes that lasts only where the person can give one.
+/// And 7 so that a question speaks of a yes that lasts only where the person can give one. And 28 so that nothing goes on by what
+/// somebody said in the person's name once they may not any more.
 /// A change that needs more finds something to take out first.
-/// 28 so that nothing goes on by what somebody said in the person's name once they may not any more, on either system.
 pub const MOST_SHIPPED: usize = 16_650;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
@@ -159,8 +157,7 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    // 578 so that PurePoint can ask in its chat here too: a pipe that both know, what Windows says of the process that joined,
-    // and the person's own yes, which is kept and can be taken back.
+    // 578 so that PurePoint can ask in its chat here too: a pipe that both know, who joined it, and the person's own yes.
     (&["crates/windows/", "app/windows/"], 11_169),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
