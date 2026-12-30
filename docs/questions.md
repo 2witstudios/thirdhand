@@ -503,36 +503,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Before #215 it ended at once: an app that was lent the front then stayed there in 33 of 50 tries on Server 2025 and in 49 of 50 on ARM, and what the person typed next would have gone into it. With #215 it was 0 of 50 on both. One hosted row quits it at many moments around a press with Shift, while the person drags and their mouse is held back for a menu, and while the front is lent. It is red if a key or a button stays held, if the front isn't back with the person's window, or if it takes longer than 3 s. The change is #215, and the row's numbers from before and after it are in that PR
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
-<<<<<<< HEAD
-**What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
-
-- **Keys you type while an agent's app is in front for a moment** can go into that app and do something there. The agent is told and asked to tell you; thirdhand shows you nothing itself. If such a key is noticed only after the last answer, and no agent asks about that app again, nobody hears of it
-- **An agent's window of a browser can come over your window of the same browser.** Your next click then lands in the agent's page
-- **After a step in a page's field the cursor stays there.** When you come back to that browser, your next letters can go into that field and not where you had the cursor
-- **Your windows can be in another order** after an app was in front for an agent, above all if you have two windows of one app open. A window that a step opens can stay in front of yours
-- **An app can come in front of you by itself.** HandSettings did in 2 of 59 and 6 of 59 rounds. It isn't known whether a key you press in that moment is lost
-- **A click with a key held for less than 100 ms** can lose the key while an agent's app is brought forward. _To be counted: none lost or wrong in 400 each at 100 and 120 ms, and any other told_
-- **Letters typed right after a message box came** can be lost. The answer to the agent is meant to say so (#168). _To be counted_
-- **A step that worked can be told as "It didn't change".** Seen with a tick in Chrome behind the lock. An agent may then do it once more
-- **A button without a name is called by the words in it**, on Windows also by those in a frame of a website that is at "never". A few words of that website can be told that way. _Known; the shared mend comes before the first release for Windows_
-- **Where a link leads isn't told.** So a rule for a website doesn't stop a link that leads there, and the question can't name the address
-- **The question about a dialog may not name its website**
-- **A Store app in full screen** may not count as yours while an agent's app is in front. It isn't measured
-- **The window for choosing a folder, and the older windows that show files as the Explorer does,** aren't measured. By the code an agent is kept from everything there that isn't known, as in today's. So it may be refused more than it has to be
-- **Two sorts of windows for files aren't recognised**, and an agent can use them as any other window: very old ones that show plain lists of names, and those that a program makes itself. In the second sort an agent can rename a file if the program lets you do that there. Neither is measured
-- **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
-- **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
-- **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. A drag of yours can break off. The agent may not hear whether its step was done. “Quit thirdhand” in its settings, or `thirdhand quit`, lets the step end first
-- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
-- **You can answer from anywhere while your PC is unlocked and awake.** For web pages its display has to be on as well. While it is locked, agents only read
-- **After thirdhand restarts, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then
-- **Each yes is for one step**, at the phone and in thirdhand's window on the PC. To allow more at once there is only "Never ask me", for every program on the PC that uses thirdhand
-- **While a question to you is open, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. The stop ends that
-- **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there
-- **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
-=======
 **What comes after it** are the known limits of the first Windows release. They stand in `docs/known-limits-windows.md` and nowhere else, and go out with it. **The first to be mended after the release:** thirdhand's window can be answered with the keyboard and with a screen reader (#59), and has a longer time for those who do. Until then no key answers it, and a question there ends after 60 s.
->>>>>>> refs/tmp/wl
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
 
