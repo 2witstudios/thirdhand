@@ -36,6 +36,14 @@ impl server::Who for Everyone {
             times: None,
         };
         caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+        // Nothing is allowed beforehand, as with a caller nobody knows yet.
+        if std::env::var_os("TRIAL_ASK").is_some() {
+            caller.layers[0].rules.clear();
+        }
+        if let Ok(host) = std::env::var("TRIAL_NEVER") {
+            let site = Where::Site(engine::place::Site::Host(host));
+            caller.layers[0].rules.push(Rule { answer: Answer::Never, id: "never".to_owned(), ..all(site) });
+        }
         caller.name = says.to_owned();
         server::Known { caller, speaks_for_person: self.chat }
     }
@@ -51,6 +59,23 @@ impl server::Window for Paper {
     fn ask(&self, question: &engine::guard::Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
         let yes = std::fs::read_to_string(&self.0).is_ok_and(|answer| answer == "yes");
         let asked = format!("{}\n{}", server::heading(question), server::words(question, false));
+        // A person who says yes to everything: `once`, or `closes` for as long as it can be. To a page in another it is always a yes for
+        // once, or a no with `TRIAL_PART=no`. What they were asked is added to the paper.
+        if let Ok(how) = std::env::var("TRIAL_ASK") {
+            use std::io::Write;
+            let book = std::fs::OpenOptions::new().create(true).append(true).open(&self.0);
+            let line = format!("{}\n", asked.replace('\n', " / "));
+            if !book.is_ok_and(|mut book| book.write_all(line.as_bytes()).is_ok()) {
+                return engine::guard::Said::No;
+            }
+            let part = asked.contains("Open and use every part of ")
+                || asked.lines().any(|l| l.starts_with("Open and use ") && l.contains(" in "));
+            return match std::env::var("TRIAL_PART") {
+                Ok(no) if part && no == "no" => engine::guard::Said::No,
+                _ if how == "closes" && !part && question.for_job.is_some() => engine::guard::Said::Job,
+                _ => engine::guard::Said::Once,
+            };
+        }
         // Nobody could tell later what a yes was given to.
         if std::fs::write(&self.0, asked).is_ok() && yes {
             engine::guard::Said::Once

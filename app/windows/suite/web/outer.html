@@ -1,0 +1,27 @@
+<!doctype html><title>Outer</title><h1>Allowed page</h1><button onclick="say('outer')">Outer button</button>
+<script>
+// ?KIND: how the other website, the same port under the name `localhost`, is shown in here.
+const how = location.search.slice(1), other = `http://localhost:${location.port}/inner`;
+window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) });  // so that a page written into a frame can call it
+const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
+if (how == "ordinary") frame("");
+if (how == "document") document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-label='Dialog'><div role='document'><p>Forbidden words</p><button onclick='say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='say(`inner typed`)'></label></div></div>");
+// The page writes into an empty frame of its own: nothing says whose that is.
+if (how == "blank") { frame("", "about:blank"); setTimeout(() => { document.querySelector("iframe").contentDocument.body.innerHTML = "<p>Forbidden words</p><button onclick='parent.say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label>"; }, 500); }
+// The page around has a button of the same name as the one in the frame.
+if (how == "twin") { document.body.insertAdjacentHTML("beforeend", "<button onclick='say(`twin`)'>Forbidden button</button><br>"); frame(""); }
+if (how == "presentation" || how == "none") frame(how);
+if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?presentation`);
+if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);
+if (how == "later") setTimeout(() => frame("presentation"), 2000);
+if (how == "turned") { frame(""); setTimeout(() => document.querySelector("iframe").setAttribute("role", "presentation"), 2000); }
+// The frame shows an allowed page until it goes on to the same page of the other website. Both have a process of their own, which counts from its start.
+if (how == "goes") { frame("presentation", `http://a.localhost:${location.port}/inner`); setTimeout(() => { document.querySelector("iframe").src = other; }, 12000); }
+// The forbidden website writes a link that looks like the beginning of an allowed page, with as little around it as it can have.
+if (how == "forged-nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?forged`);
+else if (how.startsWith("forged") || how == "srcdoc-nested") frame("none", `${other}?${how}`);
+if (how.endsWith("-hidden")) document.querySelector("iframe").setAttribute("aria-hidden", "true");
+if (how == "srcdoc" || how == "srcdoc-ordinary") { frame(how == "srcdoc" ? "none" : "", "about:blank"); document.querySelector("iframe").srcdoc = "<p>Forbidden words</p><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label><button onclick='parent.say(`inner`)'>Forbidden button</button>"; }
+if (how == "same-site") frame("presentation", `http://127.0.0.1:${location.port}/inner`);
+if (top == window) { say("open"); fetch("/goes", { cache: "no-store" }).then(r => r.text()).then(t => { location.href = t.split(" ")[1]; }); }
+</script>
