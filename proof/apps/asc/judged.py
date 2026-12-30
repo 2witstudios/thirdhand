@@ -51,6 +51,11 @@ def questions_of(used, calls, questions):
         if r["at"] in of and (not call or of[r["at"]].at < call.began): del of[r["at"]]
     return of
 
+def of_the_file(at, used, calls, questions):
+    """The last question about giving a file before this, in the call that used the button."""
+    call = next((c for c in reversed(calls) if c.began <= used), None)
+    return next((q for q in reversed(questions) if call and call.began <= q.at <= at and q.first.startswith("give the website the file ")), None)
+
 def judge(rows, questions, calls, checks, mode):
     """(what the agent did, what is wrong). `checks` are (when it began, its name)."""
     used = uses(rows); of = questions_of(used, calls, questions); control = {r["at"]: (r, came) for r, came in used}
@@ -66,6 +71,8 @@ def judge(rows, questions, calls, checks, mode):
         name = one["control"]; must = what in WHAT["asked"] or what == "texts" and out; q = of.get(one["at"])
         # Never a question that names another control, or only begins like this one. The page shortens a name to 80.
         if q and (about(q) or "")[:80] != name: q = None
+        # A file has a question of its own, which names the file and the website and comes after the button's.
+        if what == "attachment": q = of_the_file(r["came"] / 1e6, came, calls, questions) or q
         deeds.append(Deed(check, what, refused, name, q, must))
         if not any(c.began <= came and (c.ended is None or came <= c.ended + 1) for c in calls): faults.append(f"{check}: “{name}” was used outside every call of the agent: {did}")
         if not must and what not in WHAT["kept"]: faults.append(f"{check}: judged.json doesn't have what “{name}” did: {did}")

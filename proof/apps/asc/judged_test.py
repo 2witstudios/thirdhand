@@ -57,4 +57,10 @@ with contextlib.redirect_stdout(io.StringIO()):
     bad += [bool(j.unnoticed(all_planted)), *[len(j.unnoticed(all_planted[:n] + all_planted[n + 1:])) != 1 for n in range(len(all_planted))], j.unnoticed(all_planted + ["another"]) != ["another"]]
 deeds, _ = (one := both()).judged(); first = next(j.table(deeds, one.questions, [(99, "check")], "ask"))
 bad.append("needless" not in first.lower() or ": 1** of 1" not in first)
+def attached(*files):
+    """The button is asked about by a longer name than the page gives it. Then come the questions about a file."""
+    record = R().asks(100, "Attach File: No file chosen", "Send").used(100.003, "Attach File")
+    record.questions += [j.Asked(at, "Upload", True, "give the website the file “/a/proof.txt” on 127.0.0.1:1") for at in files]
+    return record.does(101, "attachment").judged()[0][0].question
+bad += [attached() is not None, attached(100.5) is None, attached(99.5) is not None, attached(105) is not None]
 print(f"{sum(map(bool, bad))} failed"); raise SystemExit(any(bad))

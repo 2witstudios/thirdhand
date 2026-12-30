@@ -1,14 +1,14 @@
 [
-  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["Windows 26100", "macOS 26"],
-   "why": "The new hands open the window and read it, but have no way yet to hand it a file: typing the path into “File name” fails on Windows. On the Mac no control has the name of the folder that the window shows, and “Open” stays disabled.",
-   "goes": "with HAND-4.2, when a file can be handed to a page's file button"},
+  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["macOS 26"],
+   "why": "The new hands open the window and read it, but have no way yet to hand it a file on the Mac. No control has the name of the folder that the window shows, and “Open” stays disabled.",
+   "goes": "with HAND-ISSUE.64, when `choose` hands a page a file by its path on the Mac too"},
   {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100", "macOS 26"],
    "why": "The page makes only the rows in view, the list itself has no line in a look, and no step scrolls. On this page there is a way round: a click on the last row in view brings the next ones (`chooses_a_language_row_by_row`), and chooses each on the way.",
-   "goes": "with HAND-4.3, when a step scrolls a list, or looks for a row in it"},
+   "goes": "with HAND-ISSUE.66 (HAND-4.3), when a step scrolls a list, or looks for a row in it"},
   {"name": "keys don't get to a list that the page draws", "checks": ["chooses_a_language_with_the_arrow_keys"], "systems": ["Windows 26100", "macOS 26"],
-   "why": "After a click on a row the first arrow key is refused: “It keeps changing, so it wasn't used.” Nothing is sent, and the answer says so. The prototype answered ok. On the Mac the keys are sent, each with “NOT CONFIRMED”, and the choice doesn't move.",
-   "goes": "with HAND-4.3, when a click on a row puts the focus where a person's click does"},
+   "why": "After a click on a row the first arrow key is refused on Windows: a browser loses nearly every key while the person is in another app. Nothing is sent, and the answer says what works instead. On the Mac the keys are sent, each with “NOT CONFIRMED”, and the choice doesn't move.",
+   "goes": "with HAND-ISSUE.67 (HAND-4.3), when a click on a row puts the focus where a person's click does"},
   {"name": "the browser's own list on a page isn't opened", "checks": ["chooses_in_the_browsers_own_lists"], "systems": ["macOS 26"],
    "why": "On purpose: open, it would take the keyboard over the person's work, so the hands say that the list can't be read. “Bundle ID” (`creates_the_app`) and “Role” (`lets_a_person_in`) are such lists here. In the walk the person chooses there, and the agent does the rest.",
-   "goes": "when the Mac hands find a way to choose there from behind"}
+   "goes": "with HAND-ISSUE.65, when the Mac hands find a way to choose there from behind"}
 ]
