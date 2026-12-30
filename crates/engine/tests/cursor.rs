@@ -332,6 +332,48 @@ fn a_cursor_that_leaves_the_page_or_comes_back_is_no_other_website() {
     }
 }
 
+/// Whichever of the two is said then, no key goes that was judged for the other one.
+#[test]
+fn a_cursor_that_leaves_with_its_page_is_refused_too() {
+    let (own, field) = (Id(1002), Id(1004));
+    for (from, to) in [(own, field), (field, own)] {
+        let mut refused = 0;
+        for nth in 0..40 {
+            let shows = |page: &str| {
+                vec![
+                    w(Role::Window, "Shop"),
+                    w(Role::Field, "Address and search bar"),
+                    w(Role::Page, "Shop").at(page),
+                    w(Role::Field, "Name").at(page),
+                ]
+            };
+            let mut app = FakeApp::new(1, "App", shows("https://example.com/"));
+            (app.app.kind, app.focus) = (Kind::Browser, Some(from));
+            let mut desk = Desk::new(vec![app]);
+            desk.caller = common::known(Caller::at(Level::Full));
+            desk.person.yes.store(true, Ordering::SeqCst);
+            desk.fake.world().front = Some(1);
+            let calls = std::cell::Cell::new(0);
+            let moves = || {
+                calls.set(calls.get() + 1);
+                if calls.get() == nth + 1 {
+                    let mut world = desk.fake.world();
+                    let other = FakeApp::new(1, "App", shows("https://example.org/")).widgets;
+                    (world.apps[0].widgets, world.apps[0].focus) = (other, Some(to));
+                }
+                false
+            };
+            let steps = serde_json::json!([{"do": "press", "target": "x"}]);
+            let out = desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "App", &steps);
+            let went = landed(&desk);
+            assert!(went.is_empty() || went == [Some(from)] || went == [Some(to)], "{went:?}");
+            assert!(!out.failed || went.is_empty(), "{nth}: {}", out.text);
+            refused += usize::from(out.failed);
+        }
+        assert!(refused > 0, "it never came in between");
+    }
+}
+
 /// A key and a menu item are no control's name: one called like them that shows only in front changes nothing.
 #[test]
 fn a_control_called_like_the_key_changes_nothing() {

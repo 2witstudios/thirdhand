@@ -38,6 +38,7 @@ TESTS = {
     # A key that may not have gone is told as one that went, one for the address field isn't counted, and a form that is gone is a password that changed.
     "silent-lost": ("landed::tests::a_key_that_may", "landed.rs", "        Answer::Silent => Answer::Silent,\n", ""),
     "own-uncounted": ("landed::tests::a_key_judged", "landed.rs", "alone && !untold", "(alone || true) && !untold"),
+    "read-for-long": ("landed::tests::a_page_that_takes", "landed.rs", "until.min(clock::now() + quirks::READS)", "until"),
     "gone-counts": ("landed::tests::a_password", "landed.rs", "was.is_some() && now.is_some() && was", "was.is_some() && was"),
     "clipped": ("question::plan::tests::no_name_is_wider", "question/plan.rs", "DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0)", "DT_WORDBREAK"),
     "higher-than-the-screen": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && height <= screen.bottom - screen.top", ""),

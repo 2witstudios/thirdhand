@@ -269,3 +269,36 @@ fn a_cursor_in_another_field_after_the_key_is_told() {
     );
     assert!(!beside("x", 1004, Some(0)).contains(GONE) && !beside("return", 1003, None).contains(GONE));
 }
+
+/// Return in the browser's own field brings a page that puts the cursor in its field, or the page that was there does.
+#[test]
+fn a_page_that_comes_by_the_address_may_have_the_cursor() {
+    for (was_there, told) in [(true, true), (false, false)] {
+        let page = "https://example.com/";
+        let field = w(Role::Field, "Search").at(page);
+        let widgets = vec![
+            w(Role::Window, "Shop"),
+            w(Role::Field, "Address and search bar"),
+            w(Role::Page, "Shop").at(page),
+            if was_there { field } else { field.hidden() },
+        ];
+        let mut app = FakeApp::new(1, "Shop", widgets);
+        (app.app.kind, app.focus) = (hands::Kind::Browser, Some(hands::Id(1002)));
+        let mut desk = Desk::new(vec![app]);
+        desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Ask));
+        desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+        desk.fake.world().front = Some(1);
+        let moves = || {
+            let mut world = desk.fake.world();
+            if !world.journal.is_empty() {
+                world.apps[0].focus = Some(hands::Id(1004));
+                world.apps[0].widgets[3].hidden = false;
+            }
+            false
+        };
+        let steps = serde_json::json!([{"do": "press", "target": "return"}]);
+        let text = desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "Shop", &steps).text;
+        assert!(text.contains("1. ") && !text.contains("REFUSED"), "{text}");
+        assert_eq!(text.contains("another field after it"), told, "there before: {was_there}: {text}");
+    }
+}

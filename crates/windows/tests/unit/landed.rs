@@ -79,3 +79,13 @@ fn looking_leaves_nothing_behind_that_stops_the_next() {
     keys.of(1, &other).goes(&n);
     assert!(keys.landed(1, &other, &n, 0), "nothing like it is on its way into that page");
 }
+
+#[test]
+fn a_page_that_takes_long_is_left_without_a_sign() {
+    let (from, hour) = (clock::now(), std::time::Duration::from_secs(3600));
+    assert_eq!(soon(from + hour, || Some(1)), Some(1));
+    // It never answers while the other end is kept.
+    let (_kept, never) = std::sync::mpsc::channel::<i32>();
+    assert_eq!(soon(from + std::time::Duration::from_secs(5), move || never.recv().ok()), None);
+    assert!(clock::now().since(from) < std::time::Duration::from_secs(3), "the front was lent all the while");
+}

@@ -516,6 +516,7 @@ password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::
 moved-cursor-called-a-website@cursor ~ run.rs ~ _ if on_cursor(&action) && was.is_some() ~ _ if false && was.is_some()
 other-field-not-told@landing ~ receipt.rs ~ (field && (sends || key.puts())).then_some ~ (field && !field).then_some
 new-page-taken-for-a-move@landing ~ receipt.rs ~ (seen.get(seen.focus?)?, seen.get(at.id)?) ~ (seen.get(seen.focus?)?, ())
+new-page-by-the-address-taken-for-a-move@landing ~ receipt.rs ~ now.in_page() && acted.before.get(now.id).is_some(); ~ now.in_page();
 withheld-field-named@landing ~ receipt.rs ~ told.get(now.id) ~ seen.get(now.id)
 gone-field-not-told@landing ~ receipt.rs ~ (key.is("return") && at.in_page() && ~ (key.is("never") && at.in_page() &&
 gone-field-of-any-return@landing ~ receipt.rs ~ && at.in_page() && seen.get(at.id).is_none() ~ && at.in_page()

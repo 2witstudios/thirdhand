@@ -317,7 +317,7 @@ pub enum What {
     /// The app said it handled the action with this ticket. Never a guess from what changed.
     Handled(Ticket),
     /// The field that the key with this ticket was judged for shows just the text that was foretold: see
-    /// [`crate::landing`]. Looked for once the front is back, never while it is held.
+    /// [`crate::landing`]. Nobody waits for it, and the front is given back meanwhile.
     Landed(Ticket),
     /// Since the key with this ticket, a password field in its window got longer or shorter. Only the length is read.
     InPassword(Ticket),

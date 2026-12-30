@@ -146,6 +146,11 @@ fn page(s: &Session, control: &Control) -> Option<Key> {
     pages.map(|n| n.key.clone()).min()
 }
 
+/// What this reads of a page, if it is done soon.
+fn soon<T: Send + 'static>(until: Moment, read: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    clock::in_time(until.min(clock::now() + quirks::READS), read)
+}
+
 /// Read before the cursor is asked for the last time, so that nothing comes between that and the key. Nothing if it is judged for no page.
 /// The front is lent meanwhile, so a page that takes longer is left without a sign, and the key goes all the same.
 pub(crate) fn before(
@@ -164,7 +169,7 @@ pub(crate) fn before(
         Some((if told { field(&of) } else { None }, secrets))
     };
     let reads = key.puts() && s.nodes.len() <= MOST;
-    let found = if reads { clock::in_time(until.min(began + quirks::READS), read) } else { None };
+    let found = if reads { soon(until, read) } else { None };
     if reads {
         let took = clock::now().since(began).as_millis();
         clock::trace(&format!("the page was read in {took} ms for its sign: {}", found.is_some()));
