@@ -103,6 +103,9 @@ impl Trial {
         self.until("\"On\"");
         self.does(&json!([{"do": "click", "target": "On"}]));
         self.until("\"Buy 500\"");
+        // Else the browser's own buttons are there three times (run 52647684286, on 15 and 26).
+        raw::alone(self.pid, "Kept");
+        pause(2000);
         self.comes_to_the_front();
         let mut was = 500;
         let area = || raw::find(self.pid, "AXWebArea", "").expect("no page");

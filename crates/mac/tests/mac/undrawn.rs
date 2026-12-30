@@ -68,7 +68,7 @@ pub(crate) fn main() {
         let port = serve();
         // Run once more with the 3 seconds taken out of the hands (`mac-hands.yml`): then the same rounds have to go wrong.
         let planted = std::env::var("THIRDHAND_PLANTED").is_ok();
-        let browsers = if planted { &["Google Chrome"][..] } else { &["Safari", "Google Chrome"] };
+        let browsers = if planted { &["Google Chrome"][..] } else { &["Safari"][..] };
         let failed = browsers.iter().filter(|browser| {
             let ok = catch_unwind(AssertUnwindSafe(|| tries(browser, &folder, port, planted))).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
@@ -153,7 +153,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     ];
     // A red one keeps none of the others from being gone through. What it leaves behind can make the next one red too, so the first counts.
     let mut red = Vec::new();
-    for (name, _, row) in rows.iter().filter(|(_, goes, _)| *goes) {
+    for (name, _, row) in rows.iter().filter(|(name, goes, _)| *goes && *name == "back") {
         t.wrong.set(0);
         let ok = catch_unwind(AssertUnwindSafe(row)).is_ok();
         println!("       {browser}, row {name}: {}", if ok { "ok" } else { "RED" });

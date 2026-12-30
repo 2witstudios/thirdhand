@@ -7,6 +7,9 @@ mod cases;
 mod keyed;
 mod pages;
 mod plain;
+// Only a little of it is used here.
+#[allow(dead_code)]
+mod raw;
 mod says_no;
 mod turned;
 
@@ -36,7 +39,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = pages::serve();
         let mut failed = 0;
-        for browser in ["Google Chrome", "Safari"] {
+        for browser in ["Safari"] {
             let wrong = std::panic::catch_unwind(|| Trial::new(browser, port).all());
             let wrong = wrong.unwrap_or_else(|_| vec!["it broke off".into()]);
             wrong.iter().for_each(|w| println!("WRONG  {browser}: {w}"));

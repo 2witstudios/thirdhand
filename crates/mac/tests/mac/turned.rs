@@ -16,6 +16,7 @@ use serde_json::json;
 
 use super::Trial;
 use super::pages::{DID, NEXT};
+use super::raw;
 use super::says_no::{Person, Willing, pause, rule, words};
 
 /// The menus and lists that are on the screen now: the number of each and whose it is.
@@ -257,6 +258,8 @@ impl Trial {
     /// for both.
     pub(super) fn paper(&mut self) {
         println!("\n       ## {}, paper: by itself in a tab", self.browser);
+        raw::alone(i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap(), "Case plain.");
+        pause(2000);
         self.open(&format!("http://{}/i/paper", self.own));
         let from = clock::now();
         let there = |v: &View| {

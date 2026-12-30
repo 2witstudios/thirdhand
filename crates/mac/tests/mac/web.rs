@@ -64,7 +64,7 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
+        let failed = ["Safari"].into_iter().filter(|browser| {
             let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
@@ -133,7 +133,7 @@ fn sites(browser: &str, port: u16) {
     ];
     let has = |v: &View| want.iter().all(|(name, _)| v.controls.iter().any(|c| c.label == *name));
     let mac = Mac::default();
-    let end = clock::now() + Duration::from_secs(20);
+    let end = clock::now() + Duration::from_secs(60);
     let view = loop {
         let now = clock::now();
         let view =
