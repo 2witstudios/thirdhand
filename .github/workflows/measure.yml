@@ -1,0 +1,177 @@
+name: measure
+on: { push: { branches: ["pu/measure-249"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    # On ARM it takes 27 to 31 minutes, by runs 52735345040 and 52800558191. Whatever builds or tests has a limit of its own too.
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Build, lints and what needs no desktop
+        timeout-minutes: 8
+        run: |
+          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
+          cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        timeout-minutes: 5
+        run: python app/windows/suite/plant.py --tests
+      - name: The server's tests, here too
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p server -p asking --locked
+      - name: Clear the desktop
+        # Without it Windows' own first windows lie over everything, and all that follows is red for that.
+        if: success() || failure()
+        run: ./.github/clear-desktop.ps1
+      - name: The contract
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture the_contract
+      - name: Lists tell their app, and how long reading takes
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late menu
+      - name: What the person does goes first
+        if: success() || failure()
+        timeout-minutes: 7
+        run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+      - name: A click of theirs that isn't heard yet
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: The window worked in, and theirs in the same app
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
+      - name: A key of theirs that went to the agent's app is told
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture
+      - name: A field of a dialog brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test over -- --ignored --nocapture
+      - name: A key goes into the agent's window or nowhere
+        if: success() || failure()
+        timeout-minutes: 8
+        run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1
+      - name: What they choose with Alt+Tab goes first
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture --test-threads 1
+      - name: Nobody answers for the person
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p windows-hands --bin contract-form; if ($LASTEXITCODE) { exit 1 }
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/contract-form.exe, target/release/examples/at-full.exe, target/release/examples/vouching.exe app/windows/suite/build -Force
+          # In PurePoint's place.
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /out:app\windows\suite\build\standin.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
+          # An app with nothing but Windows' own window for files.
+          & $csc /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  suite:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
+    timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [web/undrawn.py edge heavy 8] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: The prototype, for its timings on this machine
+        if: false
+        timeout-minutes: 5
+        continue-on-error: true
+        run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
+      - name: Test
+        timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 9 }}
+        run: python app/windows/suite/${{ matrix.suite }}
+      - name: A question about the window for files, with two windows of the browser
+        if: (success() || failure()) && matrix.suite == 'names.py open'
+        timeout-minutes: 4
+        run: python app/windows/suite/web/two.py; $bad = $LASTEXITCODE; python app/windows/suite/web/two.py edge; exit ($bad -bor $LASTEXITCODE)
+      # The last one here, since nothing unlocks the machine again.
+      - name: Nothing is done behind the lock, and no key goes to a screen saver
+        if: (success() || failure()) && matrix.suite == 'quick.py'
+        timeout-minutes: 3
+        run: python app/windows/suite/locked.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
+  toolkits:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { os: [windows-2025, windows-11-arm], apps: [electron] } }
+    env: { PYTHONUTF8: 1, PROOF: proof-apps }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/proof-win, path: proof-apps }
+      - id: apps
+        uses: actions/cache@v4
+        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
+      - name: Their test apps
+        if: steps.apps.outputs.cache-hit != 'true'
+        run: proof-apps/proof/apps/windows/build.ps1
+      - name: Electron
+        if: contains(matrix.apps, 'electron')
+        working-directory: proof-apps/proof/apps/electron
+        run: npm install --no-audit --no-fund; npx install-electron
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 8
+        run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
+      - name: Keys into a page from behind, in Electron and in WebView2
+        if: (success() || failure()) && contains(matrix.apps, 'electron')
+        timeout-minutes: 5
+        run: |
+          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
+          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
