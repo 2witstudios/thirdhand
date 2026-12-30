@@ -6,13 +6,14 @@ use super::*;
 const HERE: &str = r"D:\a\AppData\Local\PurePoint\pu-engine.exe";
 const COPY: &str = r"D:\a\.pu\bin\pu-engine.exe";
 const NUMBER: u32 = 7;
+const FROM: Version = [0, 23, 0];
 
 fn wanted() -> Wanted {
-    Wanted { programs: vec![HERE.into(), COPY.into()], pipe: String::new() }
+    Wanted { programs: vec![HERE.into(), COPY.into()], pipe: String::new(), since: Some(FROM) }
 }
 
 fn judge(file: Option<&str>, serves: Result<Option<u32>, Unclear>) -> Judged {
-    wanted().weigh(NUMBER, false, file.map(PathBuf::from), &|| serves)
+    wanted().weigh(NUMBER, false, &|| file.map(PathBuf::from), &|_| Some(FROM), &|| serves)
 }
 
 #[test]
@@ -22,7 +23,7 @@ fn the_purepoint_that_serves_the_person_is_believed() {
     }
 }
 
-/// Nor is PurePoint's pipe opened for each of them.
+/// Nor is its file read, or PurePoint's pipe opened, for each of them.
 #[test]
 fn a_program_that_lies_elsewhere_is_a_stranger() {
     for file in [
@@ -31,7 +32,10 @@ fn a_program_that_lies_elsewhere_is_a_stranger() {
         r"D:\a\AppData\Local\PurePoint\pu.exe",
         r"D:\a\AppData\Local\PurePoint\pu-engine.exe\pu-engine.exe",
     ] {
-        let judged = wanted().weigh(NUMBER, false, Some(file.into()), &|| unreachable!("{file}"));
+        let judged =
+            wanted().weigh(NUMBER, false, &|| Some(file.into()), &|_| unreachable!("{file}"), &|| {
+                unreachable!("{file}")
+            });
         assert_eq!(judged, Judged::Stranger, "{file}");
     }
 }
@@ -48,7 +52,9 @@ fn another_one_than_the_person_s_own_isn_t_believed() {
 /// Its number may be another's by then. If only the clock was set back, it hears so.
 #[test]
 fn one_that_began_after_it_joined_isn_t_believed() {
-    let later = |file: &str| wanted().weigh(NUMBER, true, Some(file.into()), &|| Ok(Some(NUMBER)));
+    let later = |file: &str| {
+        wanted().weigh(NUMBER, true, &|| Some(file.into()), &|_| Some(FROM), &|| Ok(Some(NUMBER)))
+    };
     assert_eq!((later(HERE), later("other.exe")), (Judged::No(CLOCK), Judged::Stranger));
 }
 
@@ -56,7 +62,34 @@ fn one_that_began_after_it_joined_isn_t_believed() {
 fn one_that_was_updated_hears_that_it_has_to_start_again() {
     for old in [format!("{HERE}.old-1"), format!("{COPY}.old-20")] {
         assert_eq!(judge(Some(&old), Ok(Some(NUMBER))), Judged::No(OLD));
+        // The same while it is looked at: the version is then the one of the new file in its place.
+        let looks = AtomicUsize::new(0);
+        let file = || Some(if looks.fetch_add(1, Ordering::SeqCst) == 0 { HERE } else { &old }.into());
+        let judged = wanted().weigh(NUMBER, false, &file, &|_| Some(FROM), &|| Ok(Some(NUMBER)));
+        assert_eq!(judged, Judged::Unclear(UNCLEAR));
     }
+}
+
+/// It is the version of the file that runs, and not of the other place.
+#[test]
+fn one_that_is_too_old_hears_which_isn_t() {
+    let with = |here, since| {
+        let version = |file: &Path| if file == Path::new(COPY) { here } else { Some(FROM) };
+        Wanted { since, ..wanted() }
+            .weigh(NUMBER, false, &|| Some(COPY.into()), &version, &|| Ok(Some(NUMBER)))
+    };
+    for old in [None, Some([0, 22, 9]), Some([0, 0, 24]), Some([0, 0, 0]), Some([0, 1, 0])] {
+        assert_eq!(with(old, Some(FROM)), Judged::Older(FROM), "{old:?}");
+    }
+    for new in [FROM, [0, 23, 1], [1, 0, 0]] {
+        assert_eq!(with(Some(new), Some(FROM)), Judged::Yes, "{new:?}");
+    }
+    // As long as none is named none is believed, and the one of a trial is never released.
+    assert_eq!(with(Some([99, 0, 0]), None), Judged::No(NONE));
+    assert!(SINCE.is_none_or(|since| since[0] == 0), "{SINCE:?}");
+    let callers = callers("older", |_| unreachable!("somebody is asked"));
+    let why = callers.why(&joins(&callers, 1, Judged::Older(FROM)));
+    assert!(why.ends_with("PurePoint 0.23.0 can"), "{why}");
 }
 
 /// Nothing that names an account is written down here, so this only holds its form.
@@ -82,7 +115,8 @@ fn kept_as(name: &str) -> String {
 }
 
 fn again(name: &str, asks: impl Fn(&dyn Fn() -> bool) -> Pressed + Send + Sync + 'static) -> Callers {
-    let wanted = Wanted { programs: vec![std::env::current_exe().unwrap()], pipe: String::new() };
+    let wanted =
+        Wanted { programs: vec![std::env::current_exe().unwrap()], pipe: String::new(), since: Some(FROM) };
     Callers::new(Some(wanted), name, Box::new(asks))
 }
 

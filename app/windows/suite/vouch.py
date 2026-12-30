@@ -141,6 +141,12 @@ def the_copy_that_pu_starts():
     """PurePoint's daemon can run from the person's `.pu` too."""
     thirdhand("yes"); COPY.parent.mkdir(exist_ok=True); shutil.copy(ENGINE, COPY); assert believed(Client(*JOIN, exe=COPY))
     not_believed(Client("join", PIPE, daemon(OTHER), exe=COPY), "isn't the one of your own account's folder")
+def one_that_is_too_old():
+    """In either place it is the version of the program that joined."""
+    thirdhand("yes"); shutil.copy(BUILT / "standin-old.exe", COPY); not_believed(Client(*JOIN, exe=COPY), "PurePoint 0.23.0 can"); ends_all()
+    thirdhand("yes"); ENGINE.rename(ENGINE.with_name("new.exe"))
+    try: shutil.copy(BUILT / "standin-old.exe", ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
+    finally: ends_all(); time.sleep(.2); ENGINE.unlink(); ENGINE.with_name("new.exe").rename(ENGINE)
 def one_that_was_updated():
     """It is renamed while it runs, and the new file lies in its place, before it joins."""
     thirdhand("yes"); old = ENGINE.with_name("pu-engine.exe.old-1")
@@ -188,7 +194,7 @@ def taken_back_between_two_steps():
 
 def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
 
-ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_that_is_too_old, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
     if at.exists(): sys.exit(f"there is a {at.name} already")

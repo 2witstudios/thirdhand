@@ -39,3 +39,14 @@ fn a_link_leads_to_what_it_stands_for() {
     assert!(same(&found, &Path::new(&windows).join("System32")), "{found:?}");
     assert_eq!(resolved(Path::new(r"C:\there is\nothing here")), None);
 }
+
+#[test]
+fn a_file_says_its_version_or_none() {
+    let shell = Path::new(&std::env::var("SystemRoot").unwrap()).join("explorer.exe");
+    // Windows says of its own files what an older program expects.
+    let said = version(&shell);
+    assert!(said.is_some_and(|v| v[0] >= 6), "{said:?} {}", shell.display());
+    // This one was given none.
+    assert_eq!(version(&std::env::current_exe().unwrap()), None);
+    assert_eq!(version(Path::new("nothing.exe")), None);
+}

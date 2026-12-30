@@ -121,7 +121,11 @@ const SMALL: i32 = 672;
 
 /// Those of a PC where PurePoint is installed.
 fn callers(name: &str) -> Callers {
-    let wanted = Wanted { programs: vec![std::env::current_exe().unwrap()], pipe: String::new() };
+    let wanted = Wanted {
+        programs: vec![std::env::current_exe().unwrap()],
+        pipe: String::new(),
+        since: Some([0, 1, 0]),
+    };
     let kept = format!("test-settings-{name}-{}", std::process::id());
     assert!(windows_hands::kept::forget(&kept));
     Callers::new(Some(wanted), &kept, Box::new(|_| unreachable!("nobody asks but the settings")))

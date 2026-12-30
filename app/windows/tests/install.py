@@ -102,14 +102,15 @@ def former(turn, at):
     t = threading.Thread(target=asks); t.start(); time.sleep(1); out = install("powershell"); time.sleep(1); over.set(); t.join(30)
     old = [pid for pid, file in images() if pid != a.pid and hashlib.sha256(file.read_bytes()).hexdigest() == was and serves(pid)]
     check(f"round {turn}: it was at work before, and has ended", "0.3.2" in said and not old and not out.stderr.strip(), (said[:3], old, out.stderr[-300:]))
-    return a, said
+    return a, said, out.stdout.strip().split("\n")[-1]
 if len(sys.argv) > 3:
     assert version != "0.3.2", "then nobody could tell them apart"
     for turn in range(5):
-        a, said = former(turn, home); check("and the same agent goes on with the new one", said[-1] == version, said[-5:]); a.kill(); a.wait()
+        a, said, last = former(turn, home); check("no agent has to change anything", "settings" not in last, last); check("and the same agent goes on with the new one", said[-1] == version, said[-5:]); a.kill(); a.wait()
     first = home.parent.parent / "thirdhand"
     for turn in range(3):
-        a, said = former(f"first tries, {turn}", first); a.kill(); a.wait()
+        a, said, last = former(f"first tries, {turn}", first)
+        check("the last line says what to change", last == f"Your agents' settings still name {first}\\thirdhand.exe. Change it to {home}\\thirdhand.exe.", last); a.kill(); a.wait()
         check("it can't be started again there", not (first / "thirdhand.exe").exists(), list(first.glob("*")))
         subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=30)
 print("BAD:", BAD, flush=True); sys.stdout.flush(); os._exit(bool(BAD))
