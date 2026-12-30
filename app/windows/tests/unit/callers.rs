@@ -4,80 +4,62 @@ use std::sync::atomic::AtomicUsize;
 use super::*;
 
 const HERE: &str = r"D:\a\AppData\Local\PurePoint\pu-engine.exe";
-const SINCE: [u16; 3] = [0, 23, 0];
+const COPY: &str = r"D:\a\.pu\bin\pu-engine.exe";
 const NUMBER: u32 = 7;
 
-fn wanted(since: Option<[u16; 3]>) -> Wanted {
-    Wanted { program: HERE.into(), pipe: String::new(), since }
+fn wanted() -> Wanted {
+    Wanted { programs: vec![HERE.into(), COPY.into()], pipe: String::new() }
 }
 
-/// What is thought of a program that has all of it, but for what is said here.
-struct Seen {
-    file: Option<&'static str>,
-    version: Option<[u16; 3]>,
-    serves: Result<Option<u32>, Unclear>,
-}
-
-const RIGHT: Seen = Seen { file: Some(HERE), version: Some(SINCE), serves: Ok(Some(NUMBER)) };
-
-fn judge(seen: &Seen, since: Option<[u16; 3]>) -> Judged {
-    wanted(since).weigh(NUMBER, &|| seen.file.map(PathBuf::from), &|| seen.version, &|| seen.serves)
+fn judge(file: Option<&str>, serves: Result<Option<u32>, Unclear>) -> Judged {
+    wanted().weigh(NUMBER, file.map(PathBuf::from), &|| serves)
 }
 
 #[test]
-fn the_installed_purepoint_that_serves_the_person_is_believed() {
-    assert_eq!(judge(&RIGHT, Some(SINCE)), Judged::Yes);
-    assert_eq!(judge(&Seen { version: Some([1, 0, 0]), ..RIGHT }, Some(SINCE)), Judged::Yes);
+fn the_purepoint_that_serves_the_person_is_believed() {
+    for file in [HERE, COPY, &HERE.to_uppercase()] {
+        assert_eq!(judge(Some(file), Ok(Some(NUMBER))), Judged::Yes, "{file}");
+    }
 }
 
+/// Nor is PurePoint's pipe opened for each of them.
 #[test]
 fn a_program_that_lies_elsewhere_is_a_stranger() {
     for file in [
-        None,
-        Some("pu-engine.exe"),
-        Some(r"D:\a\.pu\bin\pu-engine.exe"),
-        Some(r"D:\a\AppData\Local\PurePoint\pu.exe"),
-        Some(r"D:\a\AppData\Local\PurePoint\pu-engine.exe\pu-engine.exe"),
+        "pu-engine.exe",
+        r"D:\b\.pu\bin\pu-engine.exe",
+        r"D:\a\AppData\Local\PurePoint\pu.exe",
+        r"D:\a\AppData\Local\PurePoint\pu-engine.exe\pu-engine.exe",
     ] {
-        assert_eq!(judge(&Seen { file, ..RIGHT }, Some(SINCE)), Judged::Stranger, "{file:?}");
+        let judged = wanted().weigh(NUMBER, Some(file.into()), &|| unreachable!("{file}"));
+        assert_eq!(judged, Judged::Stranger, "{file}");
     }
 }
 
 #[test]
 fn another_one_than_the_person_s_own_isn_t_believed() {
-    assert_eq!(judge(&Seen { serves: Ok(Some(8)), ..RIGHT }, Some(SINCE)), Judged::No(ELSEWHERE.into()));
-    // Whether there is one can't be told, or there is none just now.
+    assert_eq!(judge(Some(HERE), Ok(Some(8))), Judged::No(ELSEWHERE));
+    // Whether there is one can't be told, or there is none just now. Or it isn't told what runs there.
     for serves in [Err(Unclear), Ok(None)] {
-        assert_eq!(judge(&Seen { serves, ..RIGHT }, Some(SINCE)), Judged::Unclear);
+        assert_eq!(judge(Some(HERE), serves), Judged::Unclear);
     }
-}
-
-#[test]
-fn one_that_is_too_old_hears_which_isn_t() {
-    for version in [None, Some([0, 22, 9]), Some([0, 0, 24])] {
-        let Judged::No(why) = judge(&Seen { version, ..RIGHT }, Some(SINCE)) else { panic!("{version:?}") };
-        assert!(why.contains("PurePoint 0.23.0 can"), "{why}");
-    }
-    // As long as none is named, none is believed.
-    assert!(matches!(judge(&RIGHT, None), Judged::No(_)));
+    assert_eq!(judge(None, Ok(Some(NUMBER))), Judged::Unclear);
 }
 
 #[test]
 fn one_that_was_updated_hears_that_it_has_to_start_again() {
-    let old = r"D:\a\AppData\Local\PurePoint\pu-engine.exe.old-1";
-    assert_eq!(judge(&Seen { file: Some(old), ..RIGHT }, Some(SINCE)), Judged::No(OLD.into()));
-    // The same while it is looked at: what was read of the file is then another's.
-    let looks = AtomicUsize::new(0);
-    let file = || Some(if looks.fetch_add(1, Ordering::SeqCst) == 0 { HERE } else { old }.into());
-    let judged = wanted(Some(SINCE)).weigh(NUMBER, &file, &|| Some(SINCE), &|| Ok(Some(NUMBER)));
-    assert_eq!(judged, Judged::Unclear);
+    for old in [format!("{HERE}.old-1"), format!("{COPY}.old-20")] {
+        assert_eq!(judge(Some(&old), Ok(Some(NUMBER))), Judged::No(OLD));
+    }
 }
 
 /// Nothing that names an account is written down here, so this only holds its form.
 #[test]
 fn the_person_s_own_is_known_by_their_account() {
     let here = Wanted::here().unwrap();
-    assert!(here.program.is_absolute() && here.program.ends_with(r"PurePoint\pu-engine.exe"));
+    assert!(here.programs.iter().all(|program| program.is_absolute()));
+    let ends = |n: usize, with| here.programs[n].ends_with(with);
+    assert!(ends(0, r"AppData\Local\PurePoint\pu-engine.exe") && ends(1, r".pu\bin\pu-engine.exe"));
     let hash = here.pipe.strip_prefix(r"\\.\pipe\purepoint-").and_then(|rest| rest.strip_suffix("-daemon"));
     assert!(hash.is_some_and(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit())));
 }
@@ -94,7 +76,7 @@ fn kept_as(name: &str) -> String {
 }
 
 fn again(name: &str, asks: impl Fn(&dyn Fn() -> bool) -> Pressed + Send + Sync + 'static) -> Callers {
-    let wanted = Wanted { program: std::env::current_exe().unwrap(), ..wanted(Some(SINCE)) };
+    let wanted = Wanted { programs: vec![std::env::current_exe().unwrap()], pipe: String::new() };
     Callers::new(Some(wanted), name, Box::new(asks))
 }
 
@@ -138,14 +120,14 @@ fn without_the_person_s_yes_even_the_right_one_doesn_t_speak() {
 #[test]
 fn only_the_right_one_is_asked_about() {
     let callers = callers("wrong", |_| unreachable!("somebody is asked"));
-    for (n, judged) in [(1, Judged::Stranger), (2, Judged::No("why".into()))] {
+    for (n, judged) in [(1, Judged::Stranger), (2, Judged::No("why"))] {
         let peer = joins(&callers, n, judged);
         assert!(!waits(&callers, &peer));
     }
     assert!(!waits(&callers, &Peer { process: Some(std::process::id()), token: None }));
     // The yes is for nobody else either.
     callers.give();
-    for (n, judged) in [(3, Judged::Stranger), (4, Judged::No("why".into()))] {
+    for (n, judged) in [(3, Judged::Stranger), (4, Judged::No("why"))] {
         let peer = joins(&callers, n, judged);
         assert!(!speaks(&callers, &peer));
     }
@@ -167,8 +149,7 @@ fn a_yes_is_kept_for_that_program_alone() {
     // After thirdhand has started again.
     let next = again(&first.0.kept, |_| unreachable!("they are asked again"));
     assert!(speaks(&next, &joins(&next, 1, Judged::Yes)));
-    let other = Wanted { program: HERE.into(), ..wanted(Some(SINCE)) };
-    let other = Callers::new(Some(other), &first.0.kept, Box::new(|_| Pressed::Dont));
+    let other = Callers::new(Some(wanted()), &first.0.kept, Box::new(|_| Pressed::Dont));
     assert!(!speaks(&other, &joins(&other, 1, Judged::Yes)));
     assert!(kept::forget(&first.0.kept));
 }
@@ -226,7 +207,7 @@ fn a_stranger_hears_only_that_it_is_one() {
     let stranger = Strangers.why(&Peer::default());
     assert_eq!(callers.why(&Peer::default()), stranger);
     assert_eq!(callers.why(&joins(&callers, 1, Judged::Stranger)), stranger);
-    assert_eq!(callers.why(&joins(&callers, 2, Judged::No(OLD.into()))), OLD);
+    assert_eq!(callers.why(&joins(&callers, 2, Judged::No(OLD))), OLD);
 }
 
 #[test]

@@ -656,7 +656,7 @@ One thing no introduction closes. On a Mac the delivered daemon takes answers at
 
 ### On Windows
 
-PurePoint's programs and thirdhand's aren't signed by anybody there, so no signature says which program it is. thirdhand goes by what Windows says of the live process that joined, and by the person's own yes. **PurePoint's daemon joins thirdhand itself, as on the Mac.** What comes through `thirdhand mcp` is never vouched for, and nobody guesses who started it. It is built in `app/windows/src/callers.rs`. It vouches for nobody until `SINCE` there names a version of PurePoint.
+PurePoint's programs and thirdhand's aren't signed by anybody there, so no signature says which program it is. thirdhand goes by what Windows says of the live process that joined, and by the person's own yes. **PurePoint's daemon joins thirdhand itself, as on the Mac.** What comes through `thirdhand mcp` is never vouched for, and nobody guesses who started it. It is built in `app/windows/src/callers.rs`.
 
 **The pipe.** Both sides are built against this.
 
@@ -667,21 +667,22 @@ PurePoint's programs and thirdhand's aren't signed by anybody there, so no signa
 5. Then come the same lines as on the Mac: `{"thirdhand":1,"want":"mcp"}`, the answer, and MCP.
 6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it, and joins again.
 
+**No version is asked for.** The first PurePoint that joins like this has to be also the first that takes whatever only the person can say from its app alone, or from a phone or machine that the person confirmed. Before that, any program that it couldn't trace to an agent passed for the person there. Older ones never join. They start `thirdhand mcp`, and are asked about in thirdhand's window.
+
 **thirdhand vouches for it only if all of these hold:**
 
-1. **It is the installed PurePoint**: the process runs `<profile>\AppData\Local\PurePoint\pu-engine.exe`, compared as a whole path. One that an update has renamed (`pu-engine.exe.old-…`) isn't it any more, and the reason says to restart PurePoint.
+1. **It is the installed PurePoint**: the process runs `<profile>\AppData\Local\PurePoint\pu-engine.exe`, or the copy that `pu` starts, `<profile>\.pu\bin\pu-engine.exe`. Each is compared as a whole path. One that an update has renamed (`pu-engine.exe.old-…`) isn't one of them any more, and the reason says to restart PurePoint.
 2. **It serves the person's own PurePoint**: it is the process that `GetNamedPipeServerProcessId` names for the pipe of `<profile>\.pu\daemon.sock`. An agent can run the same program with a home of its own, and that one serves another pipe.
-3. **Its version is `SINCE` or later**, as its file says. The first one that counts has to join as above, and has to take whatever only the person can say from PurePoint's app alone, or from a phone or machine that the person confirmed. Before that, any program that PurePoint couldn't trace to an agent passed for the person there. A file that says no version is too old.
-4. **The person said yes once**, in thirdhand's own window.
+3. **The person said yes once**, in thirdhand's own window.
 
-thirdhand opens the process as soon as it has joined, and holds it as long as the connection lasts, so its number can't come to mean another. One that began only after it joined isn't it. The first three are looked at once for each connection. If Windows can't say, that is no yes, and it is looked at again with the next call. Whether the process still runs, and whether the yes still holds, is asked for each call.
+thirdhand opens the process as soon as it has joined, and holds it as long as the connection lasts, so its number can't come to mean another. One that began only after it joined isn't it. The first two are looked at once for each connection. If Windows can't say, that is no yes, and it is looked at again with the next call. Whether the process still runs, and whether the yes still holds, is asked for each call.
 
 **The yes.** The window says: "Let PurePoint answer for you from now on? What PurePoint says you allowed counts, with its level, its rules, its “Never ask me” and your phones."
 
-- It comes when a PurePoint that passes the first three first calls a tool. The call waits, and nothing is done before. All that come meanwhile wait for the same answer. The client hears that it is asked for.
+- It comes when a PurePoint that passes the first two first calls a tool. The call waits, and nothing is done before. All that come meanwhile wait for the same answer. The client hears that it is asked for.
 - Only a real click in that window gives it. "Never ask me" doesn't, a phone doesn't, nothing in a chat does, and on a locked PC nobody is asked.
 - A no holds until thirdhand ends. No answer isn't a no: the questions then come in thirdhand's window, and it isn't asked again for that connection.
-- It is kept for this account and that path (`HKEY_CURRENT_USER\Software\thirdhand`), so it outlives a restart and an update of either program.
+- It is kept for this account and the PurePoint that is installed in that place (`HKEY_CURRENT_USER\Software\thirdhand`), so it outlives a restart and an update of either program.
 - **It can be taken back in thirdhand's settings, and that counts at once.** Whatever runs ends, an answer that comes to an open question doesn't count, and all that was allowed for a job is gone. Then it is taken out of the registry. If Windows doesn't let that happen, the settings say that it would count again after a restart.
 
 From then on it is as on the Mac: the questions come in the chat with every answer it has there, and PurePoint's level and rules hold. For everybody else nothing changes.
