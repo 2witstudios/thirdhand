@@ -5,7 +5,7 @@ concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   vouch:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     env: { PYTHONUTF8: 1 }
     steps:
@@ -22,6 +22,10 @@ jobs:
       - run: ./.github/clear-desktop.ps1
       - timeout-minutes: 6
         run: python app/windows/suite/vouch.py
+      - if: (success() || failure()) && matrix.os == 'windows-2025'
+        run: |
+          python app/windows/suite/plant.py former-believed stays-open; if ($LASTEXITCODE) { exit 1 }
+          python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"
   install:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

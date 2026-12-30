@@ -132,6 +132,11 @@ def somebody_else_has_the_name():
 def the_relay():
     """What any agent can start: also with the right one there."""
     thirdhand("yes"); assert believed(Client(*JOIN)); not_believed(Client("mcp", exe=THIRDHAND, greets=False), STRANGER)
+def who_comes_by_the_former_name():
+    """0.3.2's, which this one still serves for agents that began before. Nobody is vouched for there."""
+    thirdhand("yes"); c = Client(*JOIN); assert believed(c); end(c.p); ends = time.time() + 5; former = []
+    while not former: former = [n for n in os.listdir("\\\\.\\pipe\\") if re.fullmatch(re.escape(PIPE) + "-[0-9a-f]{16}", n)]; assert time.time() < ends
+    not_believed(Client("join", former[0], MINE), STRANGER)
 def the_copy_that_pu_starts():
     """PurePoint's daemon can run from the person's `.pu` too."""
     thirdhand("yes"); COPY.parent.mkdir(exist_ok=True); shutil.copy(ENGINE, COPY); assert believed(Client(*JOIN, exe=COPY))
@@ -183,7 +188,7 @@ def taken_back_between_two_steps():
 
 def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
 
-ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, the_copy_that_pu_starts, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
     if at.exists(): sys.exit(f"there is a {at.name} already")
