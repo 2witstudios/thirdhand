@@ -18,11 +18,12 @@ pub struct Client {
     pub number: u32,
     /// When it began, as Windows counts.
     began: u64,
+    /// It began only after it had joined, by the clock. Then another has its number, or the clock was set back.
+    pub later: bool,
 }
 
 impl Client {
-    /// To be called as soon as it has joined. Nothing if it has ended since, or began only now: then another has its
-    /// number. So has nobody whose PC's clock was set back since it began.
+    /// To be called as soon as it has joined. Nothing if it has ended since.
     pub fn of(pipe: &Pipe) -> Option<Client> {
         // SAFETY: takes nothing.
         let now = count(unsafe { GetSystemTimePreciseAsFileTime() });
@@ -33,8 +34,9 @@ impl Client {
         let [mut began, mut a, mut b, mut c] = [FILETIME::default(); 4];
         // SAFETY: writes to structures of ours.
         unsafe { GetProcessTimes(process.0, &mut began, &mut a, &mut b, &mut c) }.ok()?;
-        let client = Client { process, number, began: count(began) };
-        (client.began <= now && client.runs()).then_some(client)
+        let began = count(began);
+        let client = Client { process, number, began, later: began > now };
+        client.runs().then_some(client)
     }
 
     /// Its number and when it began, which together are no other's.

@@ -12,7 +12,7 @@ fn wanted() -> Wanted {
 }
 
 fn judge(file: Option<&str>, serves: Result<Option<u32>, Unclear>) -> Judged {
-    wanted().weigh(NUMBER, file.map(PathBuf::from), &|| serves)
+    wanted().weigh(NUMBER, false, file.map(PathBuf::from), &|| serves)
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn a_program_that_lies_elsewhere_is_a_stranger() {
         r"D:\a\AppData\Local\PurePoint\pu.exe",
         r"D:\a\AppData\Local\PurePoint\pu-engine.exe\pu-engine.exe",
     ] {
-        let judged = wanted().weigh(NUMBER, Some(file.into()), &|| unreachable!("{file}"));
+        let judged = wanted().weigh(NUMBER, false, Some(file.into()), &|| unreachable!("{file}"));
         assert_eq!(judged, Judged::Stranger, "{file}");
     }
 }
@@ -40,10 +40,16 @@ fn a_program_that_lies_elsewhere_is_a_stranger() {
 fn another_one_than_the_person_s_own_isn_t_believed() {
     assert_eq!(judge(Some(HERE), Ok(Some(8))), Judged::No(ELSEWHERE));
     // Whether there is one can't be told, or there is none just now. Or it isn't told what runs there.
-    for serves in [Err(Unclear), Ok(None)] {
-        assert_eq!(judge(Some(HERE), serves), Judged::Unclear);
-    }
-    assert_eq!(judge(None, Ok(Some(NUMBER))), Judged::Unclear);
+    assert_eq!(judge(Some(HERE), Err(Unclear)), Judged::Unclear(UNCLEAR));
+    assert_eq!(judge(Some(HERE), Ok(None)), Judged::Unclear(NOWHERE));
+    assert_eq!(judge(None, Ok(Some(NUMBER))), Judged::Unclear(UNCLEAR));
+}
+
+/// Its number may be another's by then. If only the clock was set back, it hears so.
+#[test]
+fn one_that_began_after_it_joined_isn_t_believed() {
+    let later = |file: &str| wanted().weigh(NUMBER, true, Some(file.into()), &|| Ok(Some(NUMBER)));
+    assert_eq!((later(HERE), later("other.exe")), (Judged::No(CLOCK), Judged::Stranger));
 }
 
 #[test]
@@ -84,7 +90,7 @@ fn again(name: &str, asks: impl Fn(&dyn Fn() -> bool) -> Pressed + Send + Sync +
 fn joins(callers: &Callers, n: u8, judged: Judged) -> Peer {
     let pipe = Pipe::to_itself().unwrap();
     let client = Client::of(&pipe).unwrap();
-    let end = End { client, judged: Mutex::new(judged), asked: AtomicBool::new(false) };
+    let end = End { client, pipe, judged: Mutex::new(judged), asked: AtomicBool::new(false) };
     lock(&callers.0.ends).push(([n; 32], Arc::new(end)));
     Peer { process: None, token: Some([n; 32]) }
 }
@@ -160,6 +166,8 @@ fn no_answer_is_no_no_and_asks_once_for_each_connection() {
     let asked = Arc::clone(&count);
     let callers = callers("nobody", move |_| {
         asked.fetch_add(1, Ordering::SeqCst);
+        // As if the time was up.
+        std::thread::sleep(PATIENCE);
         Pressed::Nothing
     });
     let (one, two) = (joins(&callers, 1, Judged::Yes), joins(&callers, 2, Judged::Yes));
@@ -197,6 +205,20 @@ fn all_that_come_meanwhile_wait_for_one_answer() {
         assert!(all.map(|one| one.join().unwrap()).iter().all(|yes| *yes));
     });
     assert_eq!(ask.load(Ordering::SeqCst), 1);
+    assert!(kept::forget(&callers.0.kept));
+}
+
+/// The agent's client gave up on its call. That says nothing of the person.
+#[test]
+fn a_call_that_ended_early_doesn_t_use_up_the_question() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&count);
+    let callers = callers("early", move |_| match asked.fetch_add(1, Ordering::SeqCst) {
+        0 => Pressed::Nothing,
+        _ => Pressed::Allow,
+    });
+    let peer = joins(&callers, 1, Judged::Yes);
+    assert!(!waits(&callers, &peer) && waits(&callers, &peer));
     assert!(kept::forget(&callers.0.kept));
 }
 

@@ -74,6 +74,12 @@ impl Pipe {
         unsafe { GetNamedPipeClientProcessId(self.0.0, &mut pid) }.ok().map(|()| pid)
     }
 
+    /// Ends the connection for both sides, from the end that serves.
+    pub fn close(&self) {
+        // SAFETY: the handle is open as long as this is.
+        let _ = unsafe { DisconnectNamedPipe(self.0.0) };
+    }
+
     /// The process that serves it.
     pub fn server(&self) -> Option<u32> {
         let mut pid = 0;
@@ -168,6 +174,26 @@ fn formerly(user: &str, this: &Path) -> String {
 /// Joins the process that stays, if there is one.
 pub fn connect() -> Option<Pipe> {
     joins(name)
+}
+
+/// Has no process that we start get what we read from and write to.
+pub fn keeps_its_own() {
+    use std::os::windows::io::AsRawHandle;
+    let (from, to, errors) = (io::stdin(), io::stdout(), io::stderr());
+    for its in [from.as_raw_handle(), to.as_raw_handle(), errors.as_raw_handle()] {
+        // SAFETY: a handle of this process, or none, which Windows refuses.
+        let _ = unsafe { SetHandleInformation(HANDLE(its), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+    }
+}
+
+/// Whether something else has the name, as any account on this PC could: then nobody can serve here.
+pub fn is_taken() -> bool {
+    let Ok(me) = me() else { return false };
+    match join(&name(&me), GENERIC_READ.0 | GENERIC_WRITE.0, 1) {
+        Ok(Some(pipe)) => !owner(pipe.0.0).is_ok_and(|owner| owner == me),
+        Ok(None) => false,
+        Err(Unclear) => true,
+    }
 }
 
 /// The same by the former name. That may be an older version, or the same process.

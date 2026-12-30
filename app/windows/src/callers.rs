@@ -15,7 +15,9 @@ use windows_hands::{kept, person, signed};
 /// Under this name the yes is kept: where the PurePoint is installed that it was given to.
 const KEPT: &str = "speaks-for-the-person";
 /// How long the person is asked.
-const PATIENCE: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(60) };
+/// How long the calls that ran have to say how far they came, once the yes is taken back.
+const SAYS: Duration = Duration::from_secs(2);
 /// How long the end of a call can go unnoticed while another one asks.
 const LOOK: Duration = Duration::from_millis(30);
 
@@ -53,16 +55,17 @@ impl Wanted {
 
     /// Why this program isn't the person's PurePoint, or that it is.
     fn judge(&self, client: &Client) -> Judged {
-        self.weigh(client.number, client.file(), &|| pipe::serves(&self.pipe))
+        self.weigh(client.number, client.later, client.file(), &|| pipe::serves(&self.pipe))
     }
 
     fn weigh(
         &self,
         number: u32,
+        later: bool,
         file: Option<PathBuf>,
         serves: &dyn Fn() -> Result<Option<u32>, Unclear>,
     ) -> Judged {
-        let Some(file) = file else { return Judged::Unclear };
+        let Some(file) = file else { return Judged::Unclear(UNCLEAR) };
         if !self.programs.iter().any(|program| programs::same(&file, program)) {
             let (file, old) = (file.to_string_lossy().to_lowercase(), |program: &PathBuf| {
                 format!("{}.old-", program.display()).to_lowercase()
@@ -70,10 +73,14 @@ impl Wanted {
             let is_old = self.programs.iter().any(|program| file.starts_with(&old(program)));
             return if is_old { Judged::No(OLD) } else { Judged::Stranger };
         }
+        if later {
+            return Judged::No(CLOCK);
+        }
         match serves() {
             Ok(Some(who)) if who == number => Judged::Yes,
             Ok(Some(_)) => Judged::No(ELSEWHERE),
-            _ => Judged::Unclear,
+            Ok(None) => Judged::Unclear(NOWHERE),
+            Err(Unclear) => Judged::Unclear(UNCLEAR),
         }
     }
 }
@@ -81,6 +88,9 @@ impl Wanted {
 const OLD: &str = "PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in \
     its chat";
 const ELSEWHERE: &str = "this PurePoint isn't the one of your own account's folder";
+const NOWHERE: &str =
+    "this PurePoint doesn't run from your own account's folder. That can be because HOME is set on this PC";
+const CLOCK: &str = "this PC's clock was set back since PurePoint started. Restart PurePoint, then it can ask you in its chat";
 const UNCLEAR: &str = "Windows doesn't say just now whether this is your own PurePoint";
 const NOT_YET: &str =
     "PurePoint may ask you in its chat only once you have allowed that in thirdhand's own window";
@@ -93,7 +103,7 @@ enum Judged {
     Stranger,
     No(&'static str),
     /// Can't be told now, so it isn't believed, and is looked at again with the next call.
-    Unclear,
+    Unclear(&'static str),
 }
 
 /// What the person said to it.
@@ -108,6 +118,7 @@ pub(crate) enum Leave {
 /// One connection.
 struct End {
     client: Client,
+    pipe: Pipe,
     judged: Mutex<Judged>,
     /// Whether the person has been asked for it.
     asked: AtomicBool,
@@ -128,6 +139,8 @@ struct All {
     /// What they said, and whether they are being asked.
     said: Mutex<(Leave, bool)>,
     answered: Condvar,
+    /// Held while they say so or take it back, so that neither gets into the other.
+    changes: Mutex<()>,
 }
 
 /// Known as long as this is there.
@@ -168,6 +181,7 @@ impl Callers {
             joined: AtomicU64::new(0),
             said: Mutex::new((if still { Leave::Yes } else { Leave::Unasked }, false)),
             answered: Condvar::new(),
+            changes: Mutex::default(),
         }))
     }
 
@@ -178,7 +192,12 @@ impl Callers {
         token[..12].copy_from_slice(&client.name());
         // Each connection is looked at by itself.
         token[12..20].copy_from_slice(&self.0.joined.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        let end = End { client, judged: Mutex::new(Judged::Unclear), asked: AtomicBool::new(false) };
+        let end = End {
+            client,
+            pipe: pipe.clone(),
+            judged: Mutex::new(Judged::Unclear(UNCLEAR)),
+            asked: AtomicBool::new(false),
+        };
         lock(&self.0.ends).push((token, Arc::new(end)));
         Some(Joined { callers: self.clone(), token })
     }
@@ -195,7 +214,7 @@ impl Callers {
             return Judged::Stranger;
         }
         let mut judged = lock(&end.judged);
-        if *judged == Judged::Unclear {
+        if matches!(*judged, Judged::Unclear(_)) {
             *judged = wanted.judge(&end.client);
         }
         *judged
@@ -215,14 +234,23 @@ impl Callers {
     /// The person said yes. If it can't be kept they are asked again after the next start.
     pub(crate) fn give(&self) {
         let Some(wanted) = &self.0.wanted else { return };
+        let _changes = lock(&self.0.changes);
         lock(&self.0.said).0 = Leave::Yes;
         let _ = kept::write(&self.0.kept, &wanted.installed().to_string_lossy());
     }
 
     /// They take it back. It counts from now on, also for what is being done, and only then is it taken off the disk.
     pub(crate) fn take_back(&self, host: &Host) -> Result<(), &'static str> {
+        let _changes = lock(&self.0.changes);
         lock(&self.0.said).0 = Leave::No;
         host.begin_anew();
+        // PurePoint takes the open cards back once its connection closes. Before that a call that ran says how far it came.
+        let ends: Vec<_> = lock(&self.0.ends).iter().map(|(_, end)| Arc::clone(end)).collect();
+        std::thread::spawn(move || {
+            std::thread::sleep(SAYS);
+            let its = |end: &&Arc<End>| *lock(&end.judged) == Judged::Yes;
+            ends.iter().filter(its).for_each(|end| end.pipe.close());
+        });
         let gone = kept::forget(&self.0.kept);
         gone.then_some(()).ok_or(
             "PurePoint can’t answer for you any more. But Windows didn’t let that be written down, so once thirdhand \
@@ -279,8 +307,9 @@ impl Who for Callers {
         match pressed {
             Pressed::Allow => self.give(),
             Pressed::Dont => lock(&self.0.said).0 = Leave::No,
-            // It couldn't be shown, so with the next call it is tried again.
+            // It couldn't be shown, or its client gave up before the time was: with the next call it is tried again.
             Pressed::Unseen => end.asked.store(false, Ordering::SeqCst),
+            Pressed::Nothing if began.elapsed() < PATIENCE => end.asked.store(false, Ordering::SeqCst),
             _ => {}
         }
         let mut said = lock(&self.0.said);
@@ -294,7 +323,7 @@ impl Who for Callers {
         let says = match (judged, lock(&self.0.said).0) {
             (Judged::Stranger, _) => return Strangers.why(peer),
             (Judged::No(why), _) => why,
-            (Judged::Unclear, _) => UNCLEAR,
+            (Judged::Unclear(why), _) => why,
             (Judged::Yes, Leave::No) => NO,
             (Judged::Yes, _) => NOT_YET,
         };

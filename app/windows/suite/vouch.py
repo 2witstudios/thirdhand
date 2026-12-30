@@ -3,7 +3,7 @@
   vouch.py [NAME...]     all rows, or these
 
 For hosted machines alone: it puts programs where PurePoint and thirdhand are installed. `Standin.cs` stands in for PurePoint."""
-import atexit, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time
+import atexit, ctypes, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time
 
 if "GITHUB_ACTIONS" not in os.environ: sys.exit("only on a hosted machine: it writes where the person's programs are")
 HERE = pathlib.Path(__file__).resolve().parent
@@ -29,16 +29,16 @@ def ends_all():
     while running: end(running.pop())
 atexit.register(ends_all)
 
-def thirdhand(says="", fresh=True, env=None):
+def thirdhand(says="", fresh=True, env=None, exe=None):
     """Starts it anew, with what the person says when they are asked."""
     subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30)
     ends_all()
     if fresh: subprocess.run(["reg", "delete", r"HKCU\Software\thirdhand", "/v", "test-vouching", "/f"], capture_output=True)
-    for name in ("asked", "take-back"): (FOLDER / name).unlink(missing_ok=True)
+    for name in ("asked", "take-back", "give"): (FOLDER / name).unlink(missing_ok=True)
     (FOLDER / "says").write_text(says)
     for _ in range(100):
         # The one before may still be ending, and then this one gives way to it.
-        p = subprocess.Popen([THIRDHAND, "serve", FOLDER], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen([exe or THIRDHAND, "serve", FOLDER], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end_of = time.time() + 5
         while time.time() < end_of and p.poll() is None:
             if PIPE in os.listdir("\\\\.\\pipe\\"): break
@@ -49,10 +49,11 @@ def thirdhand(says="", fresh=True, env=None):
 def asked(): return (FOLDER / "asked").read_text("utf8").count("\n") if (FOLDER / "asked").exists() else 0
 
 class Client:
-    def __init__(self, *args, exe=ENGINE, level="full"):
+    def __init__(self, *args, exe=ENGINE, level="full", before=None):
         self.p = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); running.append(self.p)
         self.level, self.n, self.lines, self.news = level, 0, queue.Queue(), []
         threading.Thread(target=self.reads, daemon=True).start()
+        if before: time.sleep(.5); before(); self.p.stdin.write(b"\n"); self.p.stdin.flush()
         self.raw({"thirdhand": 1, "want": "mcp"}); assert self.lines.get(timeout=LONG) == {"ok": True, "text": ""}
     def reads(self):
         for line in self.p.stdout: self.lines.put(json.loads(line))
@@ -105,10 +106,28 @@ def a_second_one_with_a_home_of_its_own():
     not_believed(Client("join", PIPE, daemon(OTHER)), "isn't the one of your own account's folder")
     assert believed(own), "the person's own is still believed"
 def a_second_one_and_no_first():
-    thirdhand("yes"); not_believed(Client("join", PIPE, daemon(OTHER)), "Windows doesn't say just now"); assert asked() == 0
+    thirdhand("yes"); not_believed(Client("join", PIPE, daemon(OTHER)), "doesn't run from your own account's folder"); assert asked() == 0
 def a_program_that_lies_elsewhere():
     thirdhand("yes"); copy = FOLDER / "pu-engine.exe"; shutil.copy(ENGINE, copy)
     not_believed(Client(*JOIN, exe=copy), STRANGER); assert asked() == 0
+def the_same_file_by_other_names():
+    """In capitals, by its short name, and by way of a folder that leads there. thirdhand itself is started so too."""
+    def ways(file):
+        short = ctypes.create_unicode_buffer(600); ctypes.windll.kernel32.GetShortPathNameW(str(file), short, 600)
+        link = OTHER / f"to-{file.stem}"
+        if not link.exists(): subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(file.parent)], check=True, capture_output=True)
+        if short.value.lower() == str(file).lower(): print("     no short names on this disk, so that isn't tried")
+        return [str(file).upper(), short.value, str(link / file.name)]
+    for its, engine in zip(ways(THIRDHAND), ways(ENGINE)):
+        thirdhand("yes", exe=its); assert believed(Client(*JOIN, exe=engine)), (its, engine)
+def somebody_else_has_the_name():
+    """thirdhand says so, and doesn't run without its pipe or with another."""
+    subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30); ends_all(); time.sleep(.3)
+    p = subprocess.Popen([ENGINE, "take", PIPE], stderr=subprocess.PIPE); running.append(p); assert p.stderr.readline().strip() == b"taken"
+    out = subprocess.run([THIRDHAND, "status"], capture_output=True, text=True, timeout=40)
+    assert out.returncode == 1 and "has the name of thirdhand's pipe" in out.stderr, (out.returncode, out.stdout, out.stderr)
+    left = subprocess.run(["tasklist", "/fi", "imagename eq thirdhand.exe", "/nh"], capture_output=True, text=True).stdout
+    assert "thirdhand.exe" not in left, left
 def the_relay():
     """What any agent can start: also with the right one there."""
     thirdhand("yes"); assert believed(Client(*JOIN)); not_believed(Client("mcp", exe=THIRDHAND), STRANGER)
@@ -117,10 +136,17 @@ def the_copy_that_pu_starts():
     thirdhand("yes"); COPY.parent.mkdir(exist_ok=True); shutil.copy(ENGINE, COPY); assert believed(Client(*JOIN, exe=COPY))
     not_believed(Client("join", PIPE, daemon(OTHER), exe=COPY), "isn't the one of your own account's folder")
 def one_that_was_updated():
-    """What still runs has another name then, and the new file lies in its place."""
-    thirdhand("yes"); old = ENGINE.with_name("pu-engine.exe.old-1"); ENGINE.rename(old)
-    try: shutil.copy(BUILT / "standin.exe", ENGINE); not_believed(Client(*JOIN, exe=old), "Restart PurePoint"); assert asked() == 0
+    """It is renamed while it runs, and the new file lies in its place, before it joins."""
+    thirdhand("yes"); old = ENGINE.with_name("pu-engine.exe.old-1")
+    def updated(): ENGINE.rename(old); shutil.copy(BUILT / "standin.exe", ENGINE)
+    try: not_believed(Client(*JOIN, "late", before=updated), "Restart PurePoint"); assert asked() == 0
     finally: ends_all(); time.sleep(.2); ENGINE.unlink(); old.rename(ENGINE)
+def an_older_purepoint():
+    """The right program, serving the person's PurePoint, but it starts `thirdhand mcp` and never joins itself."""
+    thirdhand("yes"); not_believed(Client("starts", str(THIRDHAND), MINE), STRANGER); assert asked() == 0
+def full_before_and_after_the_yes():
+    """What the very same connection says of its level counts for nothing before."""
+    thirdhand("no"); c = Client(*JOIN); not_believed(c, "only once you have allowed that"); take_back("give"); assert believed(c)
 def a_connection_that_was_left_to_another():
     """The right program joins, leaves the connection to one of an agent's, and ends."""
     thirdhand("yes"); assert believed(Client(*JOIN)); copy = FOLDER / "theirs.exe"; shutil.copy(ENGINE, copy)
@@ -128,7 +154,7 @@ def a_connection_that_was_left_to_another():
 def thirdhand_with_another_home():
     """An agent starts thirdhand with a home of its own, and PurePoint there."""
     env = {"USERPROFILE": str(OTHER), "HOME": str(OTHER), "LOCALAPPDATA": str(OTHER / "AppData/Local")}
-    thirdhand("yes", env=env); not_believed(Client("join", PIPE, daemon(OTHER)), "Windows doesn't say just now")
+    thirdhand("yes", env=env); not_believed(Client("join", PIPE, daemon(OTHER)), "doesn't run from your own account's folder")
     assert believed(Client(*JOIN)), "the person's own is, whatever it was started with"
 def while_its_pipe_is_busy():
     thirdhand("yes"); not_believed(Client(*JOIN, "once"), "Windows doesn't say just now"); assert asked() == 0
@@ -137,13 +163,16 @@ def nobody_answers():
     thirdhand(""); c = Client(*JOIN); n = c.post("look", {"app": APP}); time.sleep(1.5)
     assert asked() == 1 and c.lines.qsize() == 1, "only the news is there"
     (FOLDER / "says").write_text("no"); r = c.answer(n); assert not fine(r) and not in_chat(r), text(r)
-def take_back():
-    (FOLDER / "take-back").touch(); until = time.time() + 5
-    while (FOLDER / "take-back").exists(): assert time.time() < until; time.sleep(.01)
+def take_back(how="take-back"):
+    (FOLDER / how).touch(); until = time.time() + 5
+    while (FOLDER / how).exists(): assert time.time() < until; time.sleep(.01)
 def taken_back_while_a_question_is_open():
     thirdhand("yes"); c = Client(*JOIN, level="ask"); q = c.call(); assert in_chat(q), text(q)
     take_back(); r = c.yes(q); assert not fine(r) and not in_chat(r), text(r)
-    not_believed(c, "you didn't let PurePoint"); assert asked() == 1
+    # The connection closes, so that PurePoint takes its card back. It may join again, as a stranger.
+    try: assert c.lines.get(timeout=6) is None, "something came"
+    except queue.Empty: raise AssertionError("the connection stays open") from None
+    not_believed(Client(*JOIN), "you didn't let PurePoint"); assert asked() == 1
     # Nor is it back after a start.
     thirdhand("no", fresh=False); not_believed(Client(*JOIN), "only once you have allowed that"); assert asked() == 1
 def taken_back_between_two_steps():
@@ -151,7 +180,7 @@ def taken_back_between_two_steps():
     n = c.post("act", {"app": APP, "steps": [{"do": "wait", "seconds": 4}, {"do": "wait", "seconds": 4}]}); time.sleep(1); began = time.time(); take_back()
     r = c.answer(n); assert r.get("isError") and time.time() - began < 3, f"{time.time() - began:.1f} s: {text(r)}"
 
-ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_relay, the_copy_that_pu_starts, one_that_was_updated, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, the_copy_that_pu_starts, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
     if at.exists(): sys.exit(f"there is a {at.name} already")
