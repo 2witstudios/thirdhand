@@ -109,13 +109,15 @@ fn a_file_in_a_file_is_asked_about_by_itself() {
     let more = "A yes for once holds in this page alone. A longer yes is for every page that is no website's";
     assert_eq!(seen.asked[0].told(true, false), format!("{own}. {more}"));
     assert_eq!((seen.asked(), seen.asked[0].told(false, false).as_str()), (vec![own], own));
-    let text = &seen.out.text;
-    assert!(text.contains("the page") && !text.contains("another in it"), "{text}");
+    let told = &seen.out.text;
+    assert!(told.contains("the page") && !told.contains("another in it"), "{told}");
+    // A part goes by the page around it.
+    let mut desk = shop(vec![text("a file in the shop", &["file:///two.html", SHOP])]);
+    desk.caller.job = Some("a".into());
+    let _ = look(&desk, Said::Once, None);
     let part = look(&desk, Said::Once, Some("a page that is no website's"));
-    assert_eq!(
-        part.asked[1].what,
-        "open and use every part of a page that is no website's that is no website's"
-    );
-    assert!(part.asked[1].told(true, false).ends_with(more), "{}", part.asked[1].told(true, false));
-    assert!(part.out.text.contains("another in it"), "{}", part.out.text);
+    let every = "open and use every part of example.com that is no website's";
+    assert_eq!(part.asked(), [OWN, every]);
+    assert_eq!(part.asked[1].told(true, false), format!("{every}. {more}"));
+    assert!(part.out.text.contains("a file in the shop"), "{}", part.out.text);
 }
