@@ -1,0 +1,72 @@
+name: measure
+on: { push: { branches: ["pu/measure-contract-arm"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  # The whole job, which its limit of 30 minutes cut off in run 52800558191.
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Build, lints and what needs no desktop
+        run: |
+          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
+          cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        run: python app/windows/suite/plant.py --tests
+      - name: The server's tests, here too
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p server -p asking --locked
+      - name: Clear the desktop
+        # Without it Windows' own first windows lie over everything, and all that follows is red for that.
+        if: success() || failure()
+        run: ./.github/clear-desktop.ps1
+      - name: The contract
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture the_contract
+      - name: Lists tell their app, and how long reading takes
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late menu
+      - name: What the person does goes first
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+      - name: A click of theirs that isn't heard yet
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: The window worked in, and theirs in the same app
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
+      - name: A key of theirs that went to the agent's app is told
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture
+      - name: A field of a dialog brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test over -- --ignored --nocapture
+      - name: A key goes into the agent's window or nowhere
+        if: success() || failure()
+        timeout-minutes: 8
+        run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1
+      - name: What they choose with Alt+Tab goes first
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture --test-threads 1
+      - name: Nobody answers for the person
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
