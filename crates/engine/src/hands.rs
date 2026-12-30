@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: thirteen operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: fifteen operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
