@@ -35,6 +35,7 @@ TESTS = {
     "wider-than-the-screen": ("question::plan::tests::a_screen_that_is_too_narrow", "question/plan.rs", "width <= screen.right - screen.left && ", ""),
     "not-measured": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && heading.len() + words.len() < 20_000", ""),
     "another-key-unsaid": ("person::tests::the_key_that_was_taken", "person.rs", "free(*held | MOD_NOREPEAT, *key))", "free(*held | MOD_NOREPEAT, *key)).map(|_| 0)"),
+    "one-form-of-the-key": ("person::tests::the_key_that_was_taken", "person.rs", "free(*held, *key) && ", ""),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
     "opened-by-the-key": ("keys::tests::a_window_that_the_key", "keys.rs", "|| open.contains(&now.0))", "|| now.0 != 0)"),
     "only-what-was-there": ("keys::tests::another_app_may", "keys.rs", "(now.1 != to.1 || ", "("),
