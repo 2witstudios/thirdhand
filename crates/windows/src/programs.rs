@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{FILETIME, WAIT_TIMEOUT};
 use windows::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FF_PRERELEASE, VS_FIXEDFILEINFO, VerQueryValueW,
 };
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::*;
@@ -102,7 +102,7 @@ pub fn same(a: &Path, b: &Path) -> bool {
     plain(a).is_some_and(|a| Some(a) == plain(b))
 }
 
-/// The version that a program's file says it is.
+/// The version that a program's file says it is. None if it isn't a release: its maker marks it so.
 pub fn version(file: &Path) -> Option<[u16; 3]> {
     let file = HSTRING::from(file);
     // SAFETY: takes a name of ours.
@@ -116,10 +116,15 @@ pub fn version(file: &Path) -> Option<[u16; 3]> {
         if !found || (size as usize) < size_of::<VS_FIXEDFILEINFO>() {
             return None;
         }
-        let about = at.cast::<VS_FIXEDFILEINFO>().read_unaligned();
-        let (high, low) = (about.dwFileVersionMS, about.dwFileVersionLS);
-        Some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
+        released(&at.cast::<VS_FIXEDFILEINFO>().read_unaligned())
     }
+}
+
+/// The mark counts whatever the mask beside it says.
+fn released(about: &VS_FIXEDFILEINFO) -> Option<[u16; 3]> {
+    let (high, low) = (about.dwFileVersionMS, about.dwFileVersionLS);
+    let marked = about.dwFileFlags.contains(VS_FF_PRERELEASE);
+    (!marked).then_some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
 }
 
 #[cfg(test)]

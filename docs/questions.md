@@ -676,7 +676,7 @@ PurePoint's programs and thirdhand's aren't signed by anybody there, so no signa
 
 **Its version counts.** The first PurePoint that is trusted has to join like this, and has to take whatever only the person can say from its app alone, or from a phone or machine that the person confirmed. Before that, any program that it couldn't trace to an agent passed for the person there. Older ones never join. They start `thirdhand mcp`, and are asked about in thirdhand's window. `SINCE` in `app/windows/src/callers.rs` names the first that is trusted. It is set last, to a published version that was tried with thirdhand. Until then none is trusted.
 
-PurePoint keeps to this: **no Windows build but the release carries the release's number.** Its dry runs say 0.0.0, other builds that aren't released 0.1.0, and a tag for a candidate builds nothing for Windows. So a number below `SINCE`, or none, is refused, and nothing else tells a trial from a release.
+PurePoint keeps to this: **every Windows build that isn't a release is marked** with `VS_FF_PRERELEASE` in that file's `VERSIONINFO`, and none carries a release's number. thirdhand refuses a marked one whatever its number, a number below `SINCE`, and a file that says none or can't be read. A trial build without the mark is made inside a hosted job and kept nowhere.
 
 **thirdhand vouches for it only if all of these hold:**
 
@@ -708,7 +708,7 @@ thirdhand opens the process as soon as it has joined, and holds it as long as th
 |---|---|
 | it is no `pu-engine.exe` at one of the two places, or came through `thirdhand mcp`, as an older PurePoint does | thirdhand can't tell that this program speaks for you |
 | it was renamed by an update | PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in its chat |
-| its version is below `SINCE`, or it says none | this PurePoint is too old to ask you in its chat on Windows. PurePoint *a.b.c* can |
+| its version is below `SINCE`, it says none, or it is marked as no release | this PurePoint is too old to ask you in its chat on Windows. PurePoint *a.b.c* can |
 | `SINCE` names none yet | no version of PurePoint for Windows is trusted with your answers yet |
 | another process serves the person's PurePoint | this PurePoint isn't the one of your own account's folder |
 | nobody serves the person's PurePoint, as when `HOME` is set for good | this PurePoint doesn't run from your own account's folder. That can be because HOME is set on this PC |

@@ -50,3 +50,15 @@ fn a_file_says_its_version_or_none() {
     assert_eq!(version(&std::env::current_exe().unwrap()), None);
     assert_eq!(version(Path::new("nothing.exe")), None);
 }
+
+#[test]
+fn a_file_marked_as_no_release_says_no_version() {
+    let with = |flags| VS_FIXEDFILEINFO {
+        dwFileVersionMS: 99 << 16,
+        dwFileVersionLS: 7 << 16 | 8,
+        dwFileFlags: flags,
+        ..Default::default()
+    };
+    assert_eq!(released(&with(Default::default())), Some([99, 0, 7]));
+    assert_eq!(released(&with(VS_FF_PRERELEASE)), None);
+}
