@@ -10,7 +10,7 @@ fn main() {
         let version =
             ["CARGO_PKG_VERSION_MAJOR", "CARGO_PKG_VERSION_MINOR", "CARGO_PKG_VERSION_PATCH"].map(number);
         if let Err(why) = std::fs::write(&made, resource(version)) {
-            println!("cargo:error=the version can't be written: {why}");
+            println!("cargo::error=the version can't be written: {why}");
         }
         for kind in ["bins", "examples"] {
             println!("cargo:rustc-link-arg-{kind}=/MANIFEST:EMBED");
