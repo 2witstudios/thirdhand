@@ -18,7 +18,15 @@ For the newest version later: `/Applications/thirdhand.app/Contents/MacOS/thirdh
 
     irm https://github.com/2witstudios/thirdhand/releases/latest/download/install.ps1 | iex
 
-The programs for Windows aren't signed yet. The script compares the download with the release's checksum, which shows a broken one and not who made it. If you download the zip in a browser instead, Windows warns you before the first start. Where Smart App Control is on, Windows blocks thirdhand, and it lets nobody make an exception for one program: wait for a signed version, and leave that protection on. The script's last line says how to give thirdhand to Claude Code. For the newest version later, run the script again.
+The programs for Windows aren't signed yet. The script compares the download with the release's checksum, which shows a broken one and not who made it. If you download the zip in a browser instead and start it with a double click, Windows says "Windows protected your PC", and "More info" there leads to "Run anyway". Where Smart App Control is on, Windows blocks thirdhand, and it lets nobody make an exception for one program: wait for a signed version, and leave that protection on. The script's last line says how to give thirdhand to Claude Code. For the newest version later, run the script again.
+
+To remove it, take it out of Claude Code and end it before its folder goes:
+
+    claude mcp remove thirdhand
+    & "$env:LOCALAPPDATA\Programs\thirdhand\thirdhand.exe" quit
+    Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\thirdhand"
+
+Its log stays in `.thirdhand` in your user folder.
 
 To build the Mac's app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
 

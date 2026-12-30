@@ -24,8 +24,9 @@ Our tests ran on Windows 11 for ARM and on Windows Server 2025. Most of the advi
 
 **Installing and updating**
 
-- **The programs aren't signed.** Windows can't tell you who made them. If you download the zip in a browser, Windows warns you before the first start. The installer compares the download with the release's checksum, which shows a broken one and not who made it. _Instead:_ take it only from this repository's releases.
+- **The programs aren't signed.** Windows can't tell you who made them. If you download the zip in a browser and start a program from it with a double click, Windows says "Windows protected your PC"; "More info" there leads to "Run anyway". When an agent starts it, Windows says nothing, and neither does it with the installer. The installer compares the download with the release's checksum, which shows a broken one and not who made it. _Instead:_ take it only from this repository's releases.
 - **Where Smart App Control is on, Windows blocks thirdhand**, and it lets nobody make an exception for one program. _Instead:_ wait for a signed version, and leave that protection on.
+- **`thirdhand status` can keep a script waiting.** If thirdhand isn't running, the command starts it, and a script that reads the answer to its end then waits until thirdhand has ended. In a window it answers at once. _Instead:_ in a script, read one line and don't wait for the end.
 - **There is no `thirdhand update`, and no command that goes back a version.** _Instead:_ for a newer version, run the line for installing again.
 
 **What it refuses or is slow at, and says why**
