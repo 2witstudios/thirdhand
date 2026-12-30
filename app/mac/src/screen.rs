@@ -92,7 +92,7 @@ impl Window for Screen {
             return Said::No;
         }
         let longer = server::longer(question).map(|(button, _)| button);
-        match confirm(&server::heading(question), &server::words(question), longer, over) {
+        match confirm(&server::heading(question), &server::words(question, true), longer, over) {
             Pressed::Once => Said::Once,
             Pressed::Longer => Said::Job,
             Pressed::Dont => Said::No,

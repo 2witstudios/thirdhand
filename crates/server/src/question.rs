@@ -39,24 +39,24 @@ fn reason(question: &Question) -> Option<String> {
     risk.or(question.hint.map(str::to_owned)).map(|words| format!("It {words}."))
 }
 
-/// What would be done, as a sentence of its own, and what goes along with it.
-fn step(question: &Question) -> (String, String) {
-    let Question { what, first, .. } = question;
+/// What would be done, as a sentence of its own, and what goes along with it, where these yeses can be given.
+fn step(question: &Question, longer: bool, always: bool) -> (String, String) {
+    let (what, first) = (&question.told(longer, always), &question.first);
     let (deed, along) = what.strip_prefix(&**first).map_or((&**what, ""), |along| (first, along));
     let mut rest = flat(deed).chars().collect::<Vec<_>>().into_iter();
     let deed = rest.next().map_or(String::new(), |first| first.to_uppercase().chain(rest).collect());
     (deed, flat(along.trim_start_matches(['.', ' '])))
 }
 
-/// What it says below that, each thing on a line of its own: what is done, why that is asked, and what goes along.
-pub fn words(question: &Question) -> String {
-    lines(question, "Asked by", true).join("\n")
+/// What it says below that, line by line: the deed, why it is asked, what goes along, and [`longer`] if the window has it.
+pub fn words(question: &Question, has_longer: bool) -> String {
+    lines(question, "Asked by", has_longer).join("\n")
 }
 
-/// These lines, the agent's name after `by`. The last may be about [`longer`].
-pub(crate) fn lines(question: &Question, by: &str, tells_longer: bool) -> Vec<String> {
+/// These lines, the agent's name after `by`.
+pub(crate) fn lines(question: &Question, by: &str, has_longer: bool) -> Vec<String> {
     let Question { window, caller, .. } = question;
-    let (deed, along) = step(question);
+    let (deed, along) = step(question, has_longer, false);
     let mut room = SHOWN;
     let mut fits = |text: &str| {
         let more = text.chars().count().saturating_sub(room);
@@ -69,7 +69,7 @@ pub(crate) fn lines(question: &Question, by: &str, tells_longer: bool) -> Vec<St
     let mut lines: Vec<String> = [Some(deed), reason(question), along].into_iter().flatten().collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("{by}: {}", flat(caller))));
-    lines.extend(longer(question).filter(|_| tells_longer).map(|(_, words)| words.to_owned()));
+    lines.extend(longer(question).filter(|_| has_longer).map(|(_, words)| words.to_owned()));
     lines
 }
 
@@ -90,7 +90,7 @@ pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
 fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(&question.window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
-    let (deed, rest) = step(question);
+    let (deed, rest) = step(question, true, true);
     // What is said of a rule is nothing that is agreed to, and gives way too.
     let short = rest.trim_end_matches(FOR_FILES.trim_start_matches(". ")).trim_end_matches(". ").to_owned();
     let along = |t: String| Some(t).filter(|t| !t.is_empty()).map(|t| format!("{t}."));

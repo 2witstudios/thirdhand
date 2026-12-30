@@ -28,7 +28,7 @@ struct Screen {
 
 impl Window for Screen {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> guard::Said {
-        Signs::ask(self, question, &server::words(question), over)
+        Signs::ask(self, question, &server::words(question, false), over)
     }
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {

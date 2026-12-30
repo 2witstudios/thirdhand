@@ -253,20 +253,20 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     question.what = "“OK”\r\nIt sends nothing.".into();
     question.caller = "x\ny".into();
     assert_eq!(server::heading(&question), "An agent wants to do this in Bank Asked by: you:");
-    let words = server::words(&question);
+    let words = server::words(&question, true);
     assert_eq!(words, "“OK”  It sends nothing.\nIt costs money.\nWindow: a b\nAsked by: x y");
     // Longer than anyone reads, and it says so. Nothing in it turns the text around.
     question.what = format!("\u{202e}{}", "a".repeat(1500));
-    has(&server::words(&question), "a… and 501 more characters\nIt costs money.\nWindow: a b");
-    assert!(server::words(&question).starts_with(" a"));
+    has(&server::words(&question, true), "a… and 501 more characters\nIt costs money.\nWindow: a b");
+    assert!(server::words(&question, true).starts_with(" a"));
     // Where nothing was recognised, what would be done says all there is.
     (question.risk, question.what) = (Risk::Unclear, "click “Mute”".into());
-    assert_eq!(server::words(&question), "Click “Mute”\nWindow: a b\nAsked by: x y");
+    assert_eq!(server::words(&question, true), "Click “Mute”\nWindow: a b\nAsked by: x y");
     // Unless its name speaks of something, though it is on no list of risks. A risk goes before that.
     question.hint = Some("may sign you in");
-    has(&server::words(&question), "Click “Mute”\nIt may sign you in.\nWindow: a b");
+    has(&server::words(&question, true), "Click “Mute”\nIt may sign you in.\nWindow: a b");
     question.risk = Risk::Pay;
-    has(&server::words(&question), "Click “Mute”\nIt costs money.\nWindow: a b");
+    has(&server::words(&question, true), "Click “Mute”\nIt costs money.\nWindow: a b");
 }
 
 #[test]
@@ -289,11 +289,11 @@ fn nothing_hidden_in_a_name_reaches_the_person() {
         let name = format!("Del{hidden}ete");
         (question.app, question.window, question.caller) = (name.clone(), name.clone(), name.clone());
         question.what = format!("“{name}”");
-        let all = format!("{}\n{}", server::heading(&question), server::words(&question));
+        let all = format!("{}\n{}", server::heading(&question), server::words(&question, true));
         assert!(!all.contains(hidden), "U+{:04X}", hidden as u32);
         assert_eq!(all.matches("Del ete").count(), 4, "U+{:04X}", hidden as u32);
     }
     // What anyone can see stays as it is.
     question.what = "“Löschen 删除 حذف 👍🏽 ❤️”".into();
-    has(&server::words(&question), "“Löschen 删除 حذف 👍🏽 ❤️”");
+    has(&server::words(&question, true), "“Löschen 删除 حذف 👍🏽 ❤️”");
 }
