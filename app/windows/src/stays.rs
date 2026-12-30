@@ -12,7 +12,7 @@ use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
 use windows_hands::question::{Pressed, ask as put, confirm};
-use windows_hands::{Windows, icon, person, pipe, signed};
+use windows_hands::{Windows, icon, person, pipe, programs, signed};
 
 use crate::callers::Callers;
 use crate::settings;
@@ -204,6 +204,8 @@ fn end_former() {
 /// Starts the process that stays, so that it outlives whoever asked for it.
 fn start() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // PurePoint goes by the whole path of the one that stays.
+    let exe = programs::resolved(&exe).unwrap_or(exe);
     // No window, a group of its own, and out of the caller's job where that is allowed: ending the job
     // would end it too. And in the ordinary way, also for a caller that is less urgent.
     let alone = 0x0800_0000 | 0x200 | 0x20;

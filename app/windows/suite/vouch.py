@@ -236,6 +236,7 @@ try:
         try: row(); print(f"ok   {row.__name__} ({time.time() - began:.1f} s)", flush=True)
         except Exception as e: failed.append(row.__name__); print(f"FAIL {row.__name__}: {type(e).__name__} {e}, line {[f.lineno for f in traceback.extract_tb(e.__traceback__)]}\n{errors()}", flush=True)
 finally:
-    subprocess.run([THIRDHAND, "quit"], capture_output=True); ends_all(); end(app); time.sleep(.5)
+    # A relay that a stand-in started outlives it.
+    subprocess.run([THIRDHAND, "quit"], capture_output=True); ends_all(); end(app); subprocess.run(["taskkill", "/f", "/im", "thirdhand.exe"], capture_output=True); time.sleep(1)
     for at in (THIRDHAND, ENGINE, COPY): at.unlink(missing_ok=True)
 print(f"{len(failed)} failed" if failed else "all fine"); sys.exit(bool(failed))
