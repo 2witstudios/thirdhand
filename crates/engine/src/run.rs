@@ -327,7 +327,7 @@ impl<'a> Run<'a> {
             Receipt::Sent(Reason::new(words).done().stopping())
         };
         // A form that is sent takes its field along, so this is asked at every look.
-        let mut beside = None;
+        let (mut beside, mut twice) = (None, false);
         loop {
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 return unseen(why);
@@ -342,6 +342,11 @@ impl<'a> Run<'a> {
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let hopes = receipt::may_come(acted, &self.seen, heard);
             if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
+                // What has the cursor is read before the page, so a look that shows what a key wrote elsewhere can still have the cursor as it was.
+                if beside.is_none() && !twice && matches!(acted.action, Action::Keys(_, Some(_))) {
+                    twice = true;
+                    continue;
+                }
                 let which = beside.or_else(|| receipt::unseen(acted, &self.seen));
                 return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost).because(which);
             }

@@ -153,14 +153,27 @@ struct Trial {
 fn tries(browser: &'static str, folder: &Path, port: u16) {
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let (address, folder) = (format!("http://127.0.0.1:{port}/"), folder.to_owned());
-    let mut t = Trial { browser, address, folder, engine, round: 0, takes: Vec::new() };
+    let mut t = Trial {
+        browser,
+        address,
+        folder,
+        engine,
+        round: 1000 * usize::from(browser == "Safari"),
+        takes: Vec::new(),
+    };
     t.opens();
     let rounds = |name, usual| std::env::var(name).map_or(usual, |n| n.parse().unwrap());
     // How long the key takes, with a page that keeps still until long after it.
-    for _ in 0..7 {
-        t.goes("z", "Second", 3000, 0, false, &mut Count::default());
+    let mut still = Count::default();
+    for key in ["z", "return"] {
+        for _ in 0..7 {
+            t.goes(key, "Second", 3000, 0, false, &mut still);
+        }
+        println!("STILL {browser}, {key}: {still:?}");
     }
-    assert!(t.takes.len() > 3, "no key arrived in a page that keeps still");
+    // Safari doesn't say where the cursor is, so no letter goes there (docs/known-limits.md).
+    assert!(browser == "Safari" || t.takes.len() > 9, "no key arrived in a page that keeps still");
+    assert_eq!(still.told + still.untold, 0, "a key went elsewhere on a page that keeps still");
     let mut untold = 0;
     let (aimed, evenly) = (rounds("THIRDHAND_AIMED", 24), rounds("THIRDHAND_EVENLY", 0));
     for (key, to) in [("z", "Second"), ("z", "Secret"), ("return", "Third")] {
@@ -172,7 +185,14 @@ fn tries(browser: &'static str, folder: &Path, port: u16) {
                 last.sort_unstable();
                 // The key is to arrive while the page is busy, from its first moment to its last.
                 let into = busy * (n / 3 % 8) / 8;
-                t.goes(key, to, last[last.len() / 2].saturating_sub(into), busy, behind, &mut count);
+                t.goes(
+                    key,
+                    to,
+                    last.get(last.len() / 2).unwrap_or(&60).saturating_sub(into),
+                    busy,
+                    behind,
+                    &mut count,
+                );
             }
             println!("AIMED {browser}, {key} and the cursor goes to {to}, behind {behind}: {count:?}");
             untold += count.untold;
@@ -274,6 +294,9 @@ impl Trial {
         println!(
             "       {n}: {key} after {after} busy {busy} to {to}, behind {behind}: {said:?}, told {told}: {step}"
         );
+        if !told && into.is_none_or(|(_, field)| field != "Name") || n % 1000 < 3 || n % 1000 == 9 {
+            println!("{}", out.text.lines().map(|l| format!("          {l}\n")).collect::<String>());
+        }
         // A form that went took the page along.
         if into.is_some_and(|(_, field)| field == "Third") {
             pause(300);
