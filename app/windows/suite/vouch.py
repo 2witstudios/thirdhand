@@ -109,8 +109,11 @@ def a_second_one_with_a_home_of_its_own():
 def a_second_one_and_no_first():
     thirdhand("yes"); not_believed(Client("join", PIPE, daemon(OTHER)), "doesn't run from your own account's folder"); assert asked() == 0
 def a_program_that_lies_elsewhere():
-    thirdhand("yes"); copy = FOLDER / "pu-engine.exe"; shutil.copy(ENGINE, copy)
-    not_believed(Client(*JOIN, exe=copy), STRANGER); assert asked() == 0
+    """Though it serves the person's PurePoint. With the right name it hears that it is the folder."""
+    thirdhand("yes")
+    for name, why in ("other.exe", STRANGER), ("pu-engine.exe", "isn't in the folder that its installer suggests"):
+        copy = FOLDER / name; shutil.copy(ENGINE, copy); c = Client(*JOIN, exe=copy); not_believed(c, why); end(c.p)
+    assert asked() == 0
 def the_same_file_by_other_names():
     """In capitals, by its short name, and by way of a folder that leads there. thirdhand itself is started so too."""
     def ways(file):

@@ -666,7 +666,7 @@ PurePoint's programs and thirdhand's aren't signed by anybody there, so no signa
 4. **PurePoint checks who serves it before the first byte.** The pipe's owner is this account. `GetNamedPipeServerProcessId` gives a number, and PurePoint opens that process and holds it. `QueryFullProcessImageNameW` on it gives exactly the path above, as a whole and whatever the case. The process still runs, and the pipe gives the same number again. If anything is unclear nothing is sent. So nobody gets anything by taking the name first.
    **Every account on the PC can take it.** Then thirdhand doesn't run: it falls back to no other name, and whoever wants it hears that something else has the name of its pipe. `status` ends with 1 then.
 5. Then come the same lines as on the Mac: `{"thirdhand":1,"want":"mcp"}`, the answer, and MCP.
-6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it and with its output to `NUL`, waits for that process alone, and joins again. `status` starts the process that stays if there is none, and its exit code 0 means that the pipe is there. From then on the name is never free while that process runs: the next instance is there before a connection is handed on. So who still finds no such pipe has an older thirdhand before them, which serves PurePoint through `thirdhand mcp`. That takes 5 seconds at most, and 20 more if an older thirdhand has to end first.
+6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it and with its output to `NUL`, waits for that process alone, and joins again. `status` starts the process that stays if there is none, and its exit code 0 means that the pipe is there. From then on the name is never free while that process runs: the next instance is there before a connection is handed on. So who still finds no such pipe has an older thirdhand before them, which serves PurePoint through `thirdhand mcp`. That takes 5 seconds at most, and 20 more if an older thirdhand has to end first. So PurePoint allows it at least 30.
 
 **`quit`, an update, and the names from before.** Up to 0.3.2 every copy called its pipe `\\.\pipe\thirdhand-<SID>-<16 hex digits of a hash of its path>`. The installed program serves that name of its own path besides the new one, for agents that began before an update. Nobody is vouched for who comes by that name.
 
@@ -702,11 +702,12 @@ thirdhand opens the process as soon as it has joined, and holds it as long as th
 
   Two seconds later thirdhand closes PurePoint's connections. By then a call that ran has mostly said how far it came. PurePoint takes back the cards that are open as a connection closes. It may join again at once: its next call is a stranger's, and the reason is the one for a no.
 
-**What the client hears when it isn't vouched for.** Its questions then come in thirdhand's window, and the news of that (part 1) ends with one of these. Only the first is said to a program that isn't PurePoint.
+**What the client hears when it isn't vouched for.** Its questions then come in thirdhand's window, and the news of that (part 1) ends with one of these. Only the first is said to a program that doesn't look like PurePoint.
 
 | When | The reason |
 |---|---|
-| it is no `pu-engine.exe` at one of the two places, or came through `thirdhand mcp`, as an older PurePoint does | thirdhand can't tell that this program speaks for you |
+| it is neither of the two programs above, or it came through `thirdhand mcp`, as an older PurePoint does | thirdhand can't tell that this program speaks for you |
+| it has the name `pu-engine.exe` and serves the person's PurePoint, but lies in another folder | this PurePoint isn't in the folder that its installer suggests. Install it there, then it can ask you in its chat |
 | it was renamed by an update | PurePoint was updated, and the one from before still runs. Restart PurePoint, then it can ask you in its chat |
 | its version is below `SINCE`, it says none, or it is marked as no release | this PurePoint is too old to ask you in its chat on Windows. PurePoint *a.b.c* can |
 | `SINCE` names none yet | no version of PurePoint for Windows is trusted with your answers yet |
