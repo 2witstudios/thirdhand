@@ -23,3 +23,21 @@ jobs:
       - run: ./.github/clear-desktop.ps1
       - timeout-minutes: 6
         run: python app/windows/suite/vouch.py
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
+    env: { PYTHONUTF8: 1, RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows -p app-store --bins; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory thirdhand | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/app-store.exe, LICENSE thirdhand
+          Compress-Archive thirdhand/* $env:ZIP
+      - timeout-minutes: 10
+        run: |
+          Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
+          python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip

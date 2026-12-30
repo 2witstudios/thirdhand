@@ -139,31 +139,52 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
         std::thread::spawn(move || settings::show(&host, callers.as_ref()));
     });
     let serves = Arc::clone(&host);
-    std::thread::spawn(move || {
-        let taken = pipe::listen(|pipe| {
-            person::begins();
-            let host = Arc::clone(&serves);
-            // Before anything else, while it is surely the one that joined.
-            let joined = callers.as_ref().and_then(|callers| callers.joins(&pipe));
-            std::thread::spawn(move || {
-                let token = joined.as_ref().map(|joined| joined.token);
-                let peer = Peer { process: pipe.client(), token };
-                if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
-                    person::end();
-                }
-            });
+    let each = move |pipe: pipe::Pipe| {
+        person::begins();
+        let host = Arc::clone(&serves);
+        // Before anything else, while it is surely the one that joined.
+        let joined = callers.as_ref().and_then(|callers| callers.joins(&pipe));
+        std::thread::spawn(move || {
+            let token = joined.as_ref().map(|joined| joined.token);
+            let peer = Peer { process: pipe.client(), token };
+            if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
+                person::end();
+            }
         });
-        // Another one already serves, and that one will do.
-        drop(taken);
+    };
+    let each = Arc::new(each);
+    let also = Arc::clone(&each);
+    std::thread::spawn(move || {
+        // It comes back if another one already serves, and that one will do.
+        let _ = pipe::listen(&*each);
         person::end();
     });
     // Two that start at once would take the key from each other, and only one stays.
     pipe::OURS.wait();
+    end_former();
+    std::thread::spawn(move || pipe::listen_formerly(&*also));
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
     });
     Err("Windows ended its messages".to_owned())
+}
+
+/// How long an older version has to end what it is doing. It answers once that is over.
+const ENDS: Duration = Duration::from_secs(20);
+
+/// Ends an older version, which an agent may have started again while it was exchanged for this one.
+fn end_former() {
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Some(pipe) = pipe::connect_formerly() {
+            let _ = link::ask(Want::Quit, &mut BufReader::new(pipe.clone()), &mut pipe.clone());
+            // It answers before it has ended, and its end closes this.
+            let _ = std::io::copy(&mut pipe.clone(), &mut std::io::sink());
+        }
+        let _ = tell.send(());
+    });
+    let _ = told.recv_timeout(ENDS);
 }
 
 /// Starts the process that stays, so that it outlives whoever asked for it.
@@ -211,8 +232,13 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
     }
     let want = Want::named(want)?;
     if want == Want::Quit {
-        let Some(pipe) = pipe::connect() else { return Some(Ok("it wasn't running".to_owned())) };
-        return Some(link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone()));
+        let (now, former) = (pipe::connect(), pipe::connect_formerly());
+        // The same process has both names. An older version has only the former one.
+        let same = |pipe: &pipe::Pipe| now.as_ref().is_some_and(|now| now.server() == pipe.server());
+        let former = former.filter(|pipe| !same(pipe));
+        let quit = |pipe: pipe::Pipe| link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone());
+        let said = now.into_iter().chain(former).map(quit).collect::<Result<Vec<_>, _>>();
+        return Some(said.map(|all| all.into_iter().next().unwrap_or("it wasn't running".to_owned())));
     }
     if want == Want::Mcp {
         // Again whenever the process that stays has ended and the agent asks for something.
