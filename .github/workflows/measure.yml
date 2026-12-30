@@ -1,0 +1,77 @@
+name: measure
+on: { push: { branches: ["pu/measure-release"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  vouch:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --example vouching; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p windows-hands --bin contract-form; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/contract-form.exe, target/release/examples/vouching.exe app/windows/suite/build -Force
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /out:app\windows\suite\build\standin.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 6
+        run: python app/windows/suite/vouch.py
+      - if: (success() || failure()) && matrix.os == 'windows-2025'
+        timeout-minutes: 6
+        run: |
+          $bad = 0; foreach ($n in 1..20) { python app/windows/suite/vouch.py the_right_one; if ($LASTEXITCODE) { $bad++ } }; "$bad of 20 red"; exit $bad
+      - if: (success() || failure()) && matrix.os == 'windows-2025'
+        run: |
+          python app/windows/suite/plant.py former-believed stays-open not-held not-taken-back; if ($LASTEXITCODE) { exit 1 }
+          python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
+    env: { PYTHONUTF8: 1, RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows -p app-store --bins; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory thirdhand | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/app-store.exe, LICENSE thirdhand
+          Compress-Archive thirdhand/* $env:ZIP
+      - timeout-minutes: 22
+        run: |
+          Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
+          Expand-Archive $env:ZIP tried
+          python .github/try-windows.py tried 0.3.3; if ($LASTEXITCODE) { exit 1 }
+          python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip; if ($LASTEXITCODE) { exit 1 }
+      # The planted fault: the installer doesn't start the new one.
+      - if: (success() || failure()) && matrix.chip == 'x64'
+        timeout-minutes: 8
+        run: |
+          taskkill /f /im thirdhand.exe; Start-Sleep 1; Remove-Item -Recurse -Force "$env:LOCALAPPDATA/Programs/thirdhand", "$env:LOCALAPPDATA/thirdhand" -ErrorAction SilentlyContinue
+          $was = Get-Content app/windows/install.ps1; $now = $was | Where-Object { $_ -notmatch '^ +Tell "\$to.thirdhand.exe" status' }
+          if ($was.Count - $now.Count -ne 1) { throw 'not planted' }
+          $now | Set-Content app/windows/install.ps1
+          $out = python app/windows/tests/install.py $env:ZIP 0.3.3 before.zip late; $out
+          if (-not ($out -match "FAIL one that was only just starting gives way")) { throw 'NOT NOTICED' }; 'noticed'; exit 0
+  units:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - name: The server's tests
+        run: cargo test -p server -p asking --locked
+      - if: success() || failure()
+        run: cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        if: success() || failure()
+        run: python app/windows/suite/plant.py --tests
