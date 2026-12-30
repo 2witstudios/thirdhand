@@ -1,0 +1,25 @@
+name: measure
+on: { push: { branches: ["pu/measure-vouch"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  vouch:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --example vouching; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p windows-hands --bin contract-form; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/contract-form.exe, target/release/examples/vouching.exe app/windows/suite/build -Force
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /out:app\windows\suite\build\standin.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
+          & $csc /nologo /define:OLD /out:app\windows\suite\build\standin-old.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 6
+        run: python app/windows/suite/vouch.py
