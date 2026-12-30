@@ -110,6 +110,8 @@ fn leave_for(node: &Node, until: Moment) -> Result<bool, No> {
             // Another field can have the focus, and isn't left then.
             Err(No::Front) if all.is_empty() => false,
             Err(no) if all.is_empty() || matches!(no, No::Hung | No::CAME) => return Err(no),
+            // Else no button of it could be pressed as long as they are there. The agent is told.
+            Err(No::THEIRS) if focus::is_behind_its_own(node.window) => false,
             has => has.map_err(|_| No::UNLEFT)?,
         };
     }

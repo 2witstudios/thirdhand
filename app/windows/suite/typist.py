@@ -20,13 +20,13 @@ def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_eve
 
 class Person(threading.Thread):
     """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile, and when each letter went."""
-    def __init__(self, app=None): super().__init__(daemon=True); self.typed, self.on, self.front, self.app, self.saw, self.began = "", True, collections.Counter(), app, [], time.time(); self.start()
+    def __init__(self, app=None, letters="abcdefghijklmnopqrstuvwxy"): super().__init__(daemon=True); self.letters = letters; self.typed, self.on, self.front, self.app, self.saw, self.began = "", True, collections.Counter(), app, [], time.time(); self.start()
     def note(self, letter=""):
         """What is in front now, if that is new or a letter goes."""
         if self.app and ((now := whose(self.app)) != (self.saw[-1][2] if self.saw else None) or letter): self.saw.append((round((time.time() - self.began) * 1000), letter, now))
     def run(self):
         while self.on:
-            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter; self.note(letter)
+            letter = self.letters[len(self.typed) % len(self.letters)]; key = ord(letter.upper()); self.typed += letter; self.note(letter)
             u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
             for _ in range(10): self.front[title()] += 1; self.note(); time.sleep(.006)
     def stop(self): self.on = False; self.join(); time.sleep(.2); return self

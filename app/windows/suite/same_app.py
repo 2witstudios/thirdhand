@@ -18,7 +18,7 @@ NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
 # Why no key goes: by the rule in which window of an app one may. The sentences stand there.
 OF_KEYS = re.findall(r'pub const (?:THEIRS|ELSEWHERE): &str =\s*"([^"]+)"', (PROOF / "crates/engine/src/claims.rs").read_text("utf8")); assert len(OF_KEYS) == 2
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
-NOT_PRESSED, CLASSIC = "Nothing was pressed. Text you typed", NAME in ("win32", "winforms")
+NOT_PRESSED, LOOK, CLASSIC = "Nothing was pressed. Text you typed", "look at what it saved", NAME in ("win32", "winforms")
 c = mcp.start(full=True); app = check.App(NAME); ours, theirs, wrong, table = f"Proof {NAME}", "Theirs", [], collections.defaultdict(collections.Counter)
 into_theirs = lambda: into(field)
 def into_ours(): r = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, ours)), ctypes.byref(r)); click(r.left + 150, r.top + 12); time.sleep(.3)
@@ -102,15 +102,22 @@ try:
         time.sleep(.4); named = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]; told = KEY in out or KEY in c.look(app.id)[1]
         table["a dialog in the window they are in"]["it tells of a key" if told else "done" if ok else "refused", "yes" if named == [f"Ida {n}"] else "NO", "–", "–"] += 1
         if there != ours or told or named != [f"Ida {n}"]: wrong.append(f"a dialog in the window they are in, round {n}: {there} was in front; {'a key is told of that never was; ' * told}renamed to {named}: {out[:600]}")
-    # This one comes without the front in Win32: its window stays there, switched off, and takes nothing they type. So they count as being in the dialog. Not in
-    # a window that isn't its own, nor if its window is still on, nor once they are in another.
-    name = ("type", "New name", "Uwe"); use = [name, ("click", "Use this name")]; on = lambda: u.EnableWindow(t.HWND(u.FindWindowW(None, ours)), True)
+    # In Win32 this one comes without the front: its window stays there, switched off, and still gets what they type. So the dialog gets no focus. Its buttons are
+    # pressed without, the app can save the old text, and the agent is told. Not if the window in front isn't its own, or is still on, nor once they are in
+    # another. They have the cursor in a field, and type letters and spaces all the while. Nobody but them opens another dialog, and it comes by itself here.
+    handle = lambda of: t.HWND(u.FindWindowW(None, of)); email = t.HWND(u.GetDlgItem(handle(ours), 102)); on = lambda: u.EnableWindow(handle(ours), True); off = lambda: (into_theirs(), u.EnableWindow(handle(theirs), False))
+    drawn = lambda: u.SendMessageW(t.HWND(u.FindWindowExW(handle("Rename"), None, "Button", "Use this name")), 0xF4, 0xB, 0)  # the kind that its app draws goes by the mouse alone
     for n in range(ROUNDS if NAME == "win32" else 0):
-        for row, (comes, do, front, says) in {"Cancel": (int, [name, ("click", "Cancel")], ours, ""), "another window than its own": (int, None, ours, WHY), "its window is still on": (on, use, ours, NOT_PRESSED), "they went to another": (into_theirs, use, theirs, NOT_PRESSED)}.items():
-            into_ours(); shows = c.act(app.id, ("click", "Rename…"))[1] + c.look(app.id)[1]; comes(); time.sleep(.2); was, before = title(), len(app.rows())
-            out = c.act(app.id, *do or [("click", re.search(r'window "Theirs".*\n\s*\[(e\d+)\] textfield', shows)[1])])[1]; time.sleep(.4); now = title(); rows = [r["what"] + " " + r["control"] for r in app.rows()[before:]]; closed = {"renamed New name", "pressed Cancel"} & {*rows}
-            row = "a dialog without the front, " + row; table[row]["done" if closed else "refused" if says and says in out else "neither", "yes" if closed else "NO", "–", "yes" if now != front else "no"] += 1
-            if 'dialog "Rename"' not in shows or was != front or now != front or bool(closed) == bool(says) or says not in out: wrong.append(f"{row}, round {n}: {was} was in front, and then {now}; {rows}: {out[:500]}")
+        for row, (comes, button, front, says) in {"Save": (int, "Use this name", ours, LOOK), "Cancel": (int, "Cancel", ours, LOOK), "Save, drawn by the app": (drawn, "Use this name", ours, WHY), "a window that is off, but not its own": (off, "Use this name", theirs, NOT_PRESSED),
+                "its window is still on": (on, "Use this name", ours, NOT_PRESSED), "they went to another": (into_theirs, "Use this name", theirs, NOT_PRESSED)}.items():
+            into_ours(); u.SendMessageW(email, 12, 0, ""); r = t.RECT(); u.GetWindowRect(email, ctypes.byref(r)); click(r.left + 60, r.top + 12); time.sleep(.2); u.PostMessageW(handle(ours), 0x111, 107, 0); time.sleep(.3); shows = c.look(app.id)[1]
+            comes(); time.sleep(.2); was, past = title(), app.rows(); person = Person(letters="ab cd efg h "); time.sleep(.3); wrote = c.act(app.id, ("type", "New name", "Uwe"))[1]; out = c.act(app.id, ("click", button))[1]; time.sleep(.4); person.stop(); fronts = {was, *person.front, title()}; u.EnableWindow(handle(theirs), True)
+            rows = [(r["what"], r["control"], r["value"]) for r in app.rows()[len(past):]]; closed = [r for r in rows if r[:2] in (("renamed", "New name"), ("pressed", "Cancel"))]; texts = {r[2] for r in rows if r[:2] in (("changed", "New name"), ("renamed", "New name"))}
+            whole = next((v for w, of, v in reversed(rows) if (w, of) == ("changed", "Email")), "") == person.typed if front == ours else arrived(past, app.rows(), person.typed); old = ("kept", "New name", "") in rows
+            table["a dialog without the front, " + row]["not pressed" if NOT_PRESSED in out else "refused" if WHY in out else "pressed, and told to look" if LOOK in out else "pressed", "yes" if closed else "NO", "yes" if whole else "NO", "yes" if fronts != {front} else "no"] += 1
+            for w, so in {"it didn't open": 'dialog "Rename"' not in shows, f"in front: {fronts}": fronts != {front}, "pressed or not, against the rule": bool(closed) != (says == LOOK), "the agent isn't told why, or to look": says not in out, "called confirmed": "confirmed: click" in out, f"the name isn't the agent's: {texts}": texts != {"Uwe"},
+                f"keys astray: they typed {person.typed!r}": not whole or len(person.typed) < 12, "it opened again": ("pressed", "Rename…", None) in rows, "the field was left, so this shows nothing of an old text": row == "Save" and not old}.items():
+                if so: wrong.append(f"a dialog without the front, {row}, round {n}: {w}: {rows[-9:]}: {wrote[:200]}\n{out[:400]}")
             if not closed: order.leave(); c.act(app.id, ("click", "Cancel"))
     # One that opens while they type in the other window could come in front of them. So it isn't opened.
     for n in range(ROUNDS):

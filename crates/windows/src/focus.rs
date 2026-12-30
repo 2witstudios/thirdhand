@@ -39,14 +39,17 @@ pub(crate) fn window_of(control: isize) -> isize {
 }
 
 /// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere. Who brought
-/// their app there says nothing: once we have given the front back, that was us. A window that is switched off for a dialog of
-/// its own takes nothing they type. If it is still in front, because the dialog came without the front, they are in the dialog.
+/// their app there says nothing: once we have given the front back, that was us.
 fn theirs_beside(window: isize) -> Option<isize> {
     let app = desk::app_of(window);
     let front = front::theirs().filter(|f| desk::app_of(*f) == app)?;
-    let (mine, off) = (root(window), !desk::usable(front));
-    let there = if off && is_over(mine, front) { mine } else { front };
-    (front::known().theirs == Some(app.into())).then_some(there)
+    (front::known().theirs == Some(app.into())).then_some(front)
+}
+
+/// Whether a dialog came without the front, and its window is still there, switched off. With the focus the dialog would get what
+/// they type.
+pub(crate) fn is_behind_its_own(dialog: isize) -> bool {
+    theirs_beside(dialog).is_some_and(|f| !desk::usable(f) && is_over(root(dialog), f))
 }
 
 /// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
