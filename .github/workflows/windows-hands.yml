@@ -118,6 +118,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
 
   # The prototype's checks, on the new program. Its test apps are used as they are.
   build:

@@ -13,11 +13,16 @@ use super::Pressed;
 /// How long it has to stand before it can be answered. A click may already be on its way as it appears.
 pub(super) const NOT_YET: Duration = Duration::from_millis(700);
 
+/// Also inside a word that is longer than a line. The end of a website's name says whose it is.
+pub(super) const LINES: DRAW_TEXT_FORMAT = DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0);
+
 pub(super) struct Asking {
     pub(super) heading: String,
     pub(super) words: String,
     /// Where it stands on the screen, and where its buttons are inside.
     pub(super) place: RECT,
+    /// Whether all of it is on the screen. Else nobody is asked.
+    pub(super) whole: bool,
     pub(super) buttons: Vec<(RECT, String, Pressed)>,
     pub(super) fonts: (HFONT, HFONT),
     pub(super) margin: i32,
@@ -75,7 +80,7 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
         for (font, text) in [(fonts.0, heading), (fonts.1, words)] {
             let was = SelectObject(dc, font.into());
             let mut r = RECT { left: margin, top: 0, right: width - margin, bottom: 0 };
-            height += draw(dc, text, &mut r, DT_WORDBREAK | DT_CALCRECT) + margin / 2;
+            height += draw(dc, text, &mut r, LINES | DT_CALCRECT) + margin / 2;
             SelectObject(dc, was);
         }
         let was = SelectObject(dc, fonts.1.into());
@@ -113,6 +118,8 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
         heading: heading.to_owned(),
         words: words.to_owned(),
         place: RECT { left, top, right: left + width, bottom: top + height },
+        // Windows measures a text that is far longer as nothing.
+        whole: height <= screen.bottom - screen.top && heading.len() + words.len() < 20_000,
         buttons: placed,
         fonts,
         margin,

@@ -37,6 +37,42 @@ fn each_button_is_its_own_answer() {
     assert_eq!(pressed(&mut a, 0, 0, true), None, "too soon");
 }
 
+/// What the text needs beyond the room there is for it, to the right. That is clipped, and with a website it's the part that says whose it is.
+fn clipped(words: &str) -> i32 {
+    let a = plan("An agent wants to do this in Browser:", words, &CODE);
+    let room = a.place.right - a.place.left - 2 * a.margin;
+    let mut r = RECT { left: 0, top: 0, right: room, bottom: 0 };
+    // SAFETY: measures on the screen's own surface, which is given back.
+    unsafe {
+        let dc = GetDC(None);
+        let was = SelectObject(dc, a.fonts.1.into());
+        draw(dc, words, &mut r, LINES | DT_CALCRECT);
+        SelectObject(dc, was);
+        ReleaseDC(None, dc);
+    }
+    r.right - room
+}
+
+#[test]
+fn no_name_is_wider_than_the_window() {
+    let label = "w".repeat(63);
+    let site = format!("{label}.{label}.{label}.{}", "w".repeat(61));
+    assert_eq!(site.len(), 253, "the longest there is");
+    let path = format!("C:\\{}\\report.pdf", "folder_without_a_space".repeat(11));
+    for name in [site, path, "bank.example.net".into()] {
+        assert!(clipped(&format!("Open and use {name}")) <= 0, "{name}");
+    }
+}
+
+#[test]
+fn a_question_that_the_screen_has_no_room_for_is_not_asked() {
+    let of = |words: &str| plan("An agent wants to do this:", words, &CODE);
+    // The most that a step shows, and a long window title with it.
+    assert!(of(&"open the next page ".repeat(60)).whole);
+    // More than a screen holds, and more than Windows can measure.
+    assert!(!of(&"W".repeat(9000)).whole && !of(&"W".repeat(45_000)).whole);
+}
+
 #[test]
 fn all_buttons_are_inside_and_apart() {
     let a = stood(&CODE);
