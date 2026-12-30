@@ -165,6 +165,10 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
             }
             let no = act(&desk, Said::No, &[("press", key, "")]);
             assert!(no.out.failed && no.asked.len() == 1 && desk.record().is_empty(), "{}", no.out.text);
+            // Nor after a yes to the page around alone.
+            let page = |question: &Question| if question.what == OWN { Said::Once } else { Said::No };
+            let no = act_as(&desk, &page, &[("press", key, "")]);
+            assert!(no.out.failed && no.asked.len() <= 2 && desk.record().is_empty(), "{}", no.out.text);
             let yes = act(&desk, Said::Once, &[("press", key, "")]);
             // Being there comes first. What the key does is asked about after that, as anywhere.
             let asked: Vec<_> = yes.asked().into_iter().filter(|q| q.starts_with("open and use")).collect();
@@ -174,6 +178,7 @@ fn a_key_in_a_closed_part_goes_nowhere_unasked() {
             // What writes needs to know where.
             let refused = yes.out.text.contains("It can't be told what the cursor is in");
             assert_eq!(refused, !seen && key == "x", "{seen} {key}\n{}", yes.out.text);
+            assert_eq!(yes.out.failed, refused, "{seen} {key}\n{}", yes.out.text);
             assert_eq!(desk.record().len(), usize::from(key == "cmd+b"), "{seen} {key}\n{}", yes.out.text);
         }
     }
