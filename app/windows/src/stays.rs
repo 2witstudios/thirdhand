@@ -1,9 +1,7 @@
 //! The process that stays, and how the short-lived ones find or start it.
 
 use std::io::BufReader;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -206,22 +204,7 @@ fn start() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // PurePoint goes by the whole path of the one that stays.
     let exe = programs::resolved(&exe).unwrap_or(exe);
-    // No window, a group of its own, and out of the caller's job where that is allowed: ending the job
-    // would end it too. And in the ordinary way, also for a caller that is less urgent.
-    let alone = 0x0800_0000 | 0x200 | 0x20;
-    // Or whoever reads what we say would wait for the end of that one.
-    pipe::keeps_its_own();
-    let start = |flags| {
-        Command::new(&exe)
-            .arg("serve")
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(flags)
-            .spawn()
-    };
-    start(alone | 0x0100_0000).or_else(|_| start(alone)).map(drop).map_err(|e| e.to_string())
+    programs::begin_to_stay(&exe, " serve").map(drop).map_err(|e| e.to_string())
 }
 
 fn join() -> Result<pipe::Pipe, String> {

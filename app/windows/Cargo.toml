@@ -23,6 +23,10 @@ name = "vouching"
 path = "tests/vouching.rs"
 
 [[test]]
+name = "lets_go"
+path = "tests/lets_go.rs"
+
+[[test]]
 name = "mute"
 path = "tests/mute.rs"
 
