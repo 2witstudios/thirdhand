@@ -24,9 +24,7 @@ use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
-use objc2_core_graphics::{
-    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGWindowLevelKey,
-};
+use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use serde_json::{Value, json};
 
 /// Nobody is there to answer. At Full only what always asks comes to them.
