@@ -90,3 +90,25 @@ fn all_buttons_are_inside_and_apart() {
         }
     }
 }
+
+/// The longest questions about a part of a page, on the smallest screen: 1280 by 720, or 1920 by 1080 at 150 %, beside the taskbar.
+#[test]
+fn a_part_of_a_page_with_the_longest_names_fits() {
+    let long = |c: &str| format!("{0}.{0}.{0}.{1}.example.com", c.repeat(60), c.repeat(58));
+    let (inner, middle, outer) = (long("c"), long("b"), format!("{}.example.com", "a".repeat(60)));
+    let once = format!("Open and use {inner} in {middle} in {outer}");
+    let longer = format!("A yes for once is for no more than that. A longer yes is for {inner} everywhere");
+    let rest = format!(
+        "It could send something to somebody else.\nWindow: {}\nAsked by: tests",
+        "Title ".repeat(41)
+    );
+    let buttons = [
+        ("Don’t Allow", Pressed::Dont),
+        ("Allow until it closes", Pressed::Choice(0)),
+        ("Allow", Pressed::Allow),
+    ];
+    for words in [format!("{once}\n{rest}"), format!("{once}\n{longer}\n{rest}")] {
+        let high = super::super::height("An agent wants to do this in Google Chrome:", &words, &buttons);
+        assert!(high <= 672, "{high} for {} characters", words.len());
+    }
+}
