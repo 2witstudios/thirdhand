@@ -139,11 +139,12 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
         std::thread::spawn(move || settings::show(&host, callers.as_ref()));
     });
     let serves = Arc::clone(&host);
-    let each = move |pipe: pipe::Pipe| {
+    // Whoever comes by the former name is a stranger: PurePoint never does.
+    let each = move |pipe: pipe::Pipe, callers: Option<&Callers>| {
         person::begins();
         let host = Arc::clone(&serves);
         // Before anything else, while it is surely the one that joined.
-        let joined = callers.as_ref().and_then(|callers| callers.joins(&pipe));
+        let joined = callers.and_then(|callers| callers.joins(&pipe));
         std::thread::spawn(move || {
             let token = joined.as_ref().map(|joined| joined.token);
             let peer = Peer { process: pipe.client(), token };
@@ -156,19 +157,24 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
     let also = Arc::clone(&each);
     std::thread::spawn(move || {
         // It comes back if another one already serves, and that one will do.
-        let _ = pipe::listen(&*each);
+        if pipe::listen(|pipe| each(pipe, callers.as_ref())).is_err() && pipe::is_taken() {
+            eprintln!("thirdhand: {TAKEN}");
+        }
         person::end();
     });
     // Two that start at once would take the key from each other, and only one stays.
     pipe::OURS.wait();
     end_former();
-    std::thread::spawn(move || pipe::listen_formerly(&*also));
+    std::thread::spawn(move || pipe::listen_formerly(|pipe| also(pipe, None)));
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
     });
     Err("Windows ended its messages".to_owned())
 }
+
+/// Said where nobody can serve.
+const TAKEN: &str = "something else on this PC has the name of thirdhand's pipe, maybe another account, so thirdhand can't run";
 
 /// How long an older version has to end what it is doing. It answers once that is over.
 const ENDS: Duration = Duration::from_secs(20);
@@ -191,8 +197,10 @@ fn end_former() {
 fn start() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // No window, a group of its own, and out of the caller's job where that is allowed: ending the job
-    // would end it too.
-    let alone = 0x0800_0000 | 0x200;
+    // would end it too. And in the ordinary way, also for a caller that is less urgent.
+    let alone = 0x0800_0000 | 0x200 | 0x20;
+    // Or whoever reads what we say would wait for the end of that one.
+    pipe::keeps_its_own();
     let start = |flags| {
         Command::new(&exe)
             .arg("serve")
@@ -219,7 +227,7 @@ fn join() -> Result<pipe::Pipe, String> {
             return Ok(pipe);
         }
     }
-    Err("its background process didn't start".to_owned())
+    Err(if pipe::is_taken() { TAKEN.to_owned() } else { "its background process didn't start".to_owned() })
 }
 
 /// Does what was asked for on the command line. Nothing if there is no such thing.

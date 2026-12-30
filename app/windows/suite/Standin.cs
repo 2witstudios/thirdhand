@@ -1,7 +1,10 @@
 // In PurePoint's place for vouch.py: serves a pipe as its daemon does, joins thirdhand, and passes lines between that and whoever
 // started it.
-//   Standin.exe join THIRDHAND [SERVES [once]]     serves the pipe SERVES meanwhile; with "once" for a single caller, itself
+//   Standin.exe join THIRDHAND [SERVES [once|late]]  serves the pipe SERVES meanwhile; with "once" for a single caller, itself; with
+//                                                  "late" it joins only once it was given an empty line
+//   Standin.exe starts EXE SERVES                  serves too, and starts `EXE mcp` instead, as PurePoint did before it joined
 //   Standin.exe hand THIRDHAND EXE                 joins, leaves the connection to EXE, and ends
+//   Standin.exe take NAME                         has a pipe of this name that nobody may open, as another account would
 //   Standin.exe goes-on HANDLE                     goes on with the connection that was left to it
 using System; using System.Diagnostics; using System.IO; using System.IO.Pipes; using System.Security.Principal; using System.Threading;
 using Microsoft.Win32.SafeHandles;
@@ -31,7 +34,14 @@ static class Standin {
     }
     static void Main(string[] args) {
         if (args[0] == "goes-on") { Say("goes on"); Pass(new NamedPipeClientStream(PipeDirection.InOut, true, true, new SafePipeHandle(new IntPtr(long.Parse(args[1])), true))); return; }
-        if (args.Length > 2 && args[0] == "join") Serve(args[2], args.Length > 3);
+        if (args[0] == "take") {
+            var none = new PipeSecurity(); none.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+            var pipe_ = new NamedPipeServerStream(args[1], PipeDirection.InOut, -1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 64, 64, none);
+            Say("taken"); Thread.Sleep(Timeout.Infinite); GC.KeepAlive(pipe_);
+        }
+        if (args.Length > 2 && args[0] == "join") Serve(args[2], args.Length > 3 && args[3] == "once");
+        if (args[0] == "starts") { Serve(args[2], false); Process.Start(new ProcessStartInfo(args[1], "mcp") { UseShellExecute = false }).WaitForExit(); return; }
+        if (args.Length > 3 && args[3] == "late") while (Console.OpenStandardInput().ReadByte() != 10) { }
         var pipe = Join(args[1], args[0] == "hand" ? HandleInheritability.Inheritable : HandleInheritability.None);
         Say("joined");
         if (args[0] == "join") { Pass(pipe); return; }

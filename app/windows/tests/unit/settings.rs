@@ -244,12 +244,12 @@ fn purepoint_may_answer_after_a_yes_and_no_more_at_once() {
     assert_eq!(callers.leave(), Some(Leave::Unasked));
     let shown = presses(&["Let PurePoint answer", "Allow"]);
     assert!(
-        !shown[0].contains("PurePoint answers") && shown[2].contains("PurePoint answers for you"),
+        !shown[0].contains("PurePoint may answer") && shown[2].contains("PurePoint may answer for you"),
         "{shown:?}"
     );
     assert_eq!(callers.leave(), Some(Leave::Yes));
     let shown = presses(&["Take off PurePoint"]);
-    assert!(!shown[1].contains("PurePoint answers"), "{shown:?}");
+    assert!(!shown[1].contains("PurePoint may answer"), "{shown:?}");
     assert_eq!(callers.leave(), Some(Leave::No));
 }
 

@@ -76,7 +76,7 @@ fn turn(host: &Host, callers: Option<&Callers>, put: Put<'_>) -> bool {
             "You are asked about what matters."
         },
         match speaks {
-            Some(true) => "\nPurePoint answers for you, with its own level and rules.",
+            Some(true) => "\nPurePoint may answer for you, with its own level and rules.",
             _ => "",
         },
         phones.len(),

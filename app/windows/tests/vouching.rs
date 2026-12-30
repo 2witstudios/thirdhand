@@ -37,13 +37,18 @@ fn serve(folder: std::path::PathBuf) -> Result<String, String> {
     let callers = Callers::new(Wanted::here(), "test-vouching", Box::new(move |over| asks(&said, over)));
     let host = stays::host(true, Box::new(callers.clone()))?;
     let (theirs, its) = (callers.clone(), std::sync::Arc::clone(&host));
-    // The person takes it back once this file is there, and it goes when that is done.
+    // In the settings the person says yes once the first of these files is there, and takes it back with the second. Each goes
+    // when that is done.
     std::thread::spawn(move || {
         loop {
-            let note = folder.join("take-back");
-            if note.exists() {
+            let [give, back] = ["give", "take-back"].map(|name| folder.join(name));
+            if give.exists() {
+                theirs.give();
+                let _ = std::fs::remove_file(give);
+            }
+            if back.exists() {
                 let _ = theirs.take_back(&its);
-                let _ = std::fs::remove_file(note);
+                let _ = std::fs::remove_file(back);
             }
             std::thread::park_timeout(std::time::Duration::from_millis(5));
         }
