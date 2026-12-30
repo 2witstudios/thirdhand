@@ -1,0 +1,74 @@
+# Puts Third Hand on this PC, for this account alone:
+#   irm https://github.com/2witstudios/thirdhand/releases/latest/download/install.ps1 | iex
+# Run it again for a newer version. It needs no administrator.
+# The programs are signed by nobody yet. The checksum shows a broken download, and not who made it.
+
+# All of it is in here, so that half a download does nothing.
+function Install-ThirdHand {
+    $ErrorActionPreference = 'Stop'
+    # With its bar Windows PowerShell downloads many times slower.
+    $ProgressPreference = 'SilentlyContinue'
+    $from = 'https://github.com/2witstudios/thirdhand/releases/latest/download'
+    $to = "$env:LOCALAPPDATA\Programs\thirdhand"
+    $programs = 'thirdhand.exe', 'app-store.exe'
+
+    if ([Environment]::OSVersion.Version.Build -lt 22000) { throw 'Third Hand needs Windows 11.' }
+    # What the PC has. A PowerShell for another chip is told its own.
+    $has = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
+    $chip = @{ AMD64 = 'x64'; ARM64 = 'arm64' }[$has]
+    if (-not $chip) { throw "There is no Third Hand for this processor ($has)." }
+    $name = "thirdhand-windows-$chip.zip"
+
+    $new = Join-Path ([IO.Path]::GetTempPath()) "thirdhand-$([guid]::NewGuid())"
+    New-Item -ItemType Directory $new | Out-Null
+    try {
+        Write-Host 'Downloading Third Hand...'
+        Invoke-WebRequest "$from/$name" -OutFile "$new\$name" -UseBasicParsing
+        Invoke-WebRequest "$from/SHA256SUMS" -OutFile "$new\SHA256SUMS" -UseBasicParsing
+        $sum = (Get-FileHash "$new\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$new\SHA256SUMS") -cnotcontains "$sum  $name") { throw 'The download is broken. Nothing was changed.' }
+        Expand-Archive "$new\$name" "$new\in"
+        foreach ($program in $programs) {
+            if (-not (Test-Path "$new\in\$program" -PathType Leaf)) { throw "The download has no $program. Nothing was changed." }
+        }
+
+        New-Item -ItemType Directory -Force $to | Out-Null
+        # What an earlier update moved aside. One that an agent still runs stays until the next time.
+        Get-ChildItem $to -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
+        if (Test-Path "$to\thirdhand.exe") {
+            # It lets a step that is under way end first. Agents go on with the new one by themselves.
+            & "$to\thirdhand.exe" quit | Out-Null
+            if ($LASTEXITCODE) { throw 'The Third Hand that is here could not be ended. Nothing was changed.' }
+        }
+        # Windows lets nobody write over a program that runs, but it may be called something else.
+        $aside = @()
+        try {
+            foreach ($program in $programs) {
+                if (Test-Path "$to\$program") {
+                    $old = "$program.$([guid]::NewGuid()).old"
+                    Rename-Item "$to\$program" $old
+                    $aside += , ($program, $old)
+                }
+                Copy-Item "$new\in\$program" "$to\$program"
+            }
+        } catch {
+            foreach ($one in $aside) {
+                Remove-Item "$to\$($one[0])" -Force -ErrorAction SilentlyContinue
+                Rename-Item "$to\$($one[1])" $one[0]
+            }
+            throw
+        }
+        Copy-Item "$new\in\LICENSE" $to -Force
+        foreach ($one in $aside) { Remove-Item "$to\$($one[1])" -Force -ErrorAction SilentlyContinue }
+        # An agent can have started the old one again just before. It also shows whether Windows lets the new one run.
+        try { & "$to\thirdhand.exe" quit | Out-Null } catch {
+            throw "Third Hand is in $to, but Windows doesn't let it start: $_ Smart App Control blocks programs that nobody signed."
+        }
+    } finally {
+        Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "Third Hand is in $to."
+    Write-Host "To give it to Claude Code: claude mcp add thirdhand -- `"$to\thirdhand.exe`" mcp"
+}
+
+Install-ThirdHand

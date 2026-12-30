@@ -1,8 +1,10 @@
 # thirdhand
 
-An MCP server that lets any agent use this Mac's apps in the background, without moving your pointer. It reads windows as text through Accessibility and runs a list of steps per call, so a job takes few model turns.
+An MCP server that lets any agent use the apps on your Mac or PC in the background, without moving your pointer. It reads windows as text through Accessibility, on Windows through UI Automation, and runs a list of steps per call, so a job takes few model turns.
 
-**For the Mac, with macOS 15 or later.** There is no version for Windows yet. What it can't do and doesn't notice is in [known limits](docs/known-limits.md).
+What it can't do and doesn't notice is in the known limits, [for the Mac](docs/known-limits.md) and [for Windows](docs/known-limits-windows.md).
+
+**On a Mac**, with macOS 15 or later:
 
     curl -fsSL https://github.com/2witstudios/thirdhand/releases/latest/download/install.sh | sh
 
@@ -12,7 +14,13 @@ That looks first whether we signed the app and Apple checked it, and puts it int
 
 For the newest version later: `/Applications/thirdhand.app/Contents/MacOS/thirdhand update`
 
-To build the app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
+**On a PC**, with Windows 11, in PowerShell, without administrator rights:
+
+    irm https://github.com/2witstudios/thirdhand/releases/latest/download/install.ps1 | iex
+
+The programs for Windows aren't signed yet. The script compares the download with the release's checksum, which shows a broken one and not who made it. If you download the zip in a browser instead, Windows warns you before the first start. Where Smart App Control is on, Windows blocks thirdhand, and it lets nobody make an exception for one program: wait for a signed version, and leave that protection on. The script's last line says how to give thirdhand to Claude Code. For the newest version later, run the script again.
+
+To build the Mac's app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
 
 ## How it fits together
 
