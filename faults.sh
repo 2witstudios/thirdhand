@@ -15,7 +15,7 @@ faults() {
 shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
 silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
 old-doubts ~ receipt.rs ~ && !old_news ~
-another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
+another-ticket ~ watch.rs ~ self.0.contains(&what) ~ self.0.contains(&what) || matches!(what, What::Handled(_)) && self.0.iter().any(|w| matches!(w, What::Handled(_)))
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
 any-tick@three ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
@@ -96,7 +96,7 @@ list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(
 loading-list-takes-a-key@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || ~ let mut unsure = 
 late-list-not-closed-again@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let mut unsure = self.unshown == Some(of.id);
 list-not-yet-open-taken-for-closed@shut_late ~ steps.rs ~ let late = |of: &Control| self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let late = |of: &Control| self.unshown == Some(of.id);
-late-list-never-sure@shut_late ~ unfolding.rs ~ *id != of.id || !(*said || heard.handled(*asked)) ~ *id != of.id || !(*said || heard.handled(*asked)) || true
+late-list-never-sure@shut_late ~ unfolding.rs ~ *id != of.id || !(*said || heard.said(What::Handled(*asked))) ~ *id != of.id || !(*said || heard.said(What::Handled(*asked))) || true
 asked-is-as-good-as-opened@shut_late ~ unfolding.rs ~ matches!(done, Ok(Answer::Handled)) ~ matches!(done, Ok(Answer::Handled | Answer::Shown))
 list-opened-without-an-answer@shut_late ~ unfolding.rs ~ matches!(done, Ok(Answer::Handled)), done.is_err()) ~ matches!(done, Ok(Answer::Handled)), false)
 list-shut-without-an-answer@shut_late ~ steps.rs ~ self.watch.unfolding.closes(of.id); ~ let _ = of;
@@ -119,8 +119,8 @@ stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n              
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
-key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
-cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
+key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~ (self.on.as_ref().is_none_or(on) || true) &&
+cursor-taken-for-the-page@cursor ~ run.rs ~ Some(_) => ELSEWHERE, ~ Some(_) => MOVED,
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
@@ -472,7 +472,7 @@ undrawn-page-gets-a-file@file_window_beside ~ done_on.rs ~ window.page.iter().an
 undrawn-other-file-windows-page@lib ~ handing.rs ~ w.page.is_some() && dialog.iter().any(|o| o.id == w.open); ~ w.page.is_some();
 undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()
 undrawn-receipt-after-it-went@undrawn ~ run.rs ~ .because(lost) ~
-undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed && lost.is_none() ~ changed
+undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed_by_it && lost.is_none() ~ changed_by_it
 undrawn-any-window-ends-a-choice@undrawn ~ held.rs ~ now.lacks(window) ~ now.undrawn().is_some()
 undrawn-quitting-counts-one@minimised ~ done_on.rs ~ view.undrawn().is_some() && everywhere(action, view) ~ false && everywhere(action, view)
 undrawn-dialog-about-quitting@minimised ~ lacks.rs ~ && !alone && !every ~ && !alone
@@ -511,6 +511,30 @@ selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || se
 option-said-of-another@selected_options ~ says.rs ~ rows || !in_list(t) || ~ rows || t.role != Role::Row ||
 ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option && ticked(t) ~ 
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
+sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)) ~ (0..99).any(|n| heard.said(What::Landed(Ticket(n))))
+password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
+moved-cursor-called-a-website@cursor ~ run.rs ~ _ if on_cursor(&action) && was.is_some() ~ _ if false && was.is_some()
+other-field-not-told@landing ~ receipt.rs ~ (field && (sends || key.puts())).then_some ~ (field && !field).then_some
+new-page-taken-for-a-move@landing ~ receipt.rs ~ (seen.get(seen.focus?)?, seen.get(at.id)?) ~ (seen.get(seen.focus?)?, ())
+new-page-by-the-address-taken-for-a-move@landing ~ receipt.rs ~ now.in_page() && acted.before.get(now.id).is_some(); ~ now.in_page();
+withheld-field-named@landing ~ receipt.rs ~ told.get(now.id) ~ seen.get(now.id)
+gone-field-not-told@landing ~ receipt.rs ~ (key.is("return") && at.in_page() && ~ (key.is("never") && at.in_page() &&
+gone-field-of-any-return@landing ~ receipt.rs ~ && at.in_page() && seen.get(at.id).is_none() ~ && at.in_page()
+confirmed-beside-it@landing ~ run.rs ~ changed && beside.is_none() ~ changed
+sent-form-forgotten@landing ~ run.rs ~ beside = beside.or_else(|| ~ beside = None::<String>.or_else(||
+password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
+late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
+late-deletion-passes@landing ~ landing.rs ~ let shorter = replaced > 1 || ~ let shorter = replaced > 99 ||
+late-key-passes-for-a-deletion@landing ~ landing.rs ~ let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete"); ~ let shorter = replaced > 1;
+late-letter-over-more-passes@landing ~ landing.rs ~ shorter && o.puts() ~ shorter && matches!(&*o.key, "backspace" | "delete")
+late-paste-blocks@landing ~ landing.rs ~ o.puts() && !pastes(o) ~ o.puts() && (!pastes(o) || o.ctrl)
+late-letter-v-passes@landing ~ landing.rs ~ o.is("v") && (o.cmd || o.ctrl && !o.alt) ~ o.is("v")
+late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
+locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
+capital-of-any-letter@landing ~ landing.rs ~ if key.shift && c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()) ~ if key.shift && c.is_alphabetic() => c.to_uppercase().next()
+locked-digits@landing ~ landing.rs ~ (third || !plain(other)) ~ (third || other.shift && !plain(other))
+break-at-the-end-cut@landing ~ landing.rs ~ (0..=self.ends) ~ (0..=0)
+same-text-is-a-sign@landing ~ landing.rs ~ .filter(|new| *new != self.text) ~ .filter(|_| true)
 file-counts-as-saving@file_window_held ~ found.rs ~ given.files.is_some() ~ given.files.is_none()
 withheld-for-disabled@file_window_told ~ steps.rs ~ let disabled = !why && ~ let disabled =
 open-window-told-to-all@file_window_told ~ giving.rs ~ any(|w| !self.hears(w, of)) ~ any(|w| false && !self.hears(w, of))

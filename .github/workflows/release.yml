@@ -45,7 +45,7 @@ jobs:
       # An archive, since an upload loses which files are programs.
       - run: tar -C out -cf thirdhand.tar thirdhand.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: mac-unsigned, path: thirdhand.tar, if-no-files-found: error, retention-days: 7 }
+        with: { name: mac-unsigned, path: thirdhand.tar, if-no-files-found: error, retention-days: 30 }
       # The same programs once more with the next number. Only the test below gets them.
       - env: { VERSION: "${{ needs.version.outputs.version }}" }
         run: |
@@ -139,7 +139,7 @@ jobs:
           Invoke-WebRequest "https://github.com/2witstudios/thirdhand/releases/download/v0.3.2/$env:ZIP" -OutFile before.zip
           python app/windows/tests/install.py $env:ZIP $env:VERSION before.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
+        with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 30 }
 
   # Says where each file was built, so that anyone can check it: gh attestation verify <file> -R 2witstudios/thirdhand
   proof:

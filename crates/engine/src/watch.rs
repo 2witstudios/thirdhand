@@ -2,7 +2,7 @@
 //! was read from the app, an [`Acted`] was done with a permit, a [`Lease`] is the front, borrowed.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
 
 use crate::clicks::Clicks;
@@ -11,8 +11,7 @@ use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
 use crate::hands::{
-    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
-    What,
+    Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
 };
 use crate::place::Place;
 use crate::reach::{blind, cursor};
@@ -57,13 +56,13 @@ pub struct Acted {
     pub(crate) pastes: Option<crate::clipboard::Pastes>,
 }
 
-/// The actions the app has said it handled.
+/// What was said since the call began.
 #[derive(Debug, Default)]
-pub struct Heard(HashSet<Ticket>);
+pub struct Heard(BTreeSet<What>);
 
 impl Heard {
-    pub(crate) fn handled(&self, ticket: Ticket) -> bool {
-        self.0.contains(&ticket)
+    pub(crate) fn said(&self, what: What) -> bool {
+        self.0.contains(&what)
     }
 }
 
@@ -180,8 +179,7 @@ impl<'a> Watch<'a> {
         self.clicks.heard(&self.app, &events);
         let keys = events.iter().filter(|e| e.what == What::KeyWent).map(|e| e.at);
         self.key = self.key.into_iter().chain(keys).min();
-        let handled = |e: &Event| if let What::Handled(ticket) = e.what { Some(ticket) } else { None };
-        self.heard.0.extend(events.iter().filter_map(handled));
+        self.heard.0.extend(events.iter().map(|e| e.what));
         // After all the others: a key can be what ended it.
         if events.iter().any(|e| e.what == What::Quit) { Err(failed(GONE)) } else { Ok(!events.is_empty()) }
     }
