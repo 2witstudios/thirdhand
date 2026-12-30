@@ -1,35 +1,56 @@
 name: Proof on the App Store's practice copy
-# HAND-6.5 with thirdhand itself, in a Chrome behind another app. needs.json has what can't pass yet.
+# HAND-6.5 with the hands, engine and server that are shipped, in a Chrome behind another app. needs.json has what can't pass yet.
+# Hosted machines are shared, so it is started by hand, for one system at a time, and by itself only where the walk changes, on Windows.
 on:
   workflow_dispatch:
-  push: { branches: ["**"], paths: [proof/apps/asc/**, .github/workflows/proof-app-store.yml] }
+    inputs:
+      system: { type: choice, options: [Mac, Windows], default: Mac }
+  push:
+    branches: [main]
+    paths: [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml]
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
-concurrency: { group: "proof-app-store-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "proof-app-store-${{ inputs.system || 'Windows' }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
+    if: inputs.system != 'Mac'
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: windows/build.ps1
       - run: cargo build --locked -p asc
-      - run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+      - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
+      # Three people: one who allowed there what isn't known, one who is asked, and one who wants no questions.
+      - env: { WALK: unclear }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      - if: success() || failure()
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      - if: success() || failure()
+        env: { WALK: full }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      # The walk itself is tried: each question that has to come is left out once, and that has to be noticed.
+      - if: success() || failure()
+        env: { WALK: planted }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: windows, path: bench/out/kept, retention-days: 7 }
-  # Hosted Macs are few, and this is still the prototype: only by hand, and once Windows is green.
   mac:
-    if: github.event_name == 'workflow_dispatch'
-    needs: windows
+    if: inputs.system == 'Mac'
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: ./.github/actions/mac
       - run: cargo build --locked -p asc
-      - run: proof/run.sh app-store 360 python3 proof/apps/asc/thirdhand.py target/debug/asc
+      - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
+      - run: proof/rivals/setup/mac.sh ours
+      # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and wait for an answer.
+      - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - run: proof/as-an-app.sh proof/run.sh app-store 420 python3 proof/apps/asc/thirdhand.py target/debug/asc
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: mac, path: proof/out, retention-days: 7 }
