@@ -1,0 +1,15 @@
+name: Trial
+# Only a throwaway branch: a part of a page from another website at "ask first", in Chrome and Safari.
+on: { push: { branches: [try/mac-parts] } }
+permissions: { contents: read }
+concurrency: { group: try-mac-parts, cancel-in-progress: true }
+jobs:
+  compiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: cargo clippy -p mac-hands --test parts --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: ./check.sh fmt

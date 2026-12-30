@@ -59,6 +59,10 @@ name = "web"
 harness = false
 
 [[test]]
+name = "parts"
+harness = false
+
+[[test]]
 name = "undrawn"
 harness = false
 
