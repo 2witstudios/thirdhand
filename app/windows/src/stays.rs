@@ -14,6 +14,7 @@ use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
 use windows_hands::question::{Pressed, ask as put, confirm};
 use windows_hands::{Windows, icon, person, pipe, signed};
 
+use crate::callers::Callers;
 use crate::settings;
 
 type Said = Result<String, String>;
@@ -120,26 +121,30 @@ fn note() -> Result<PathBuf, String> {
     Ok(home.join(".thirdhand").join("stopped"))
 }
 
-pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
+/// Serves. With `callers` those who join are known to them, and the settings show what the person said of PurePoint.
+pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>, callers: Option<Callers>) -> Said {
     if !person::has_a_desktop() {
         return Err("this isn't the person's desktop; start `thirdhand serve` there".to_owned());
     }
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
     let host = Arc::new(host);
-    let shows = Arc::clone(&host);
+    let (shows, theirs) = (Arc::clone(&host), callers.clone());
     // Before anybody can join. The icon has to go on hearing while they stand there.
     icon::show(move || {
-        let host = Arc::clone(&shows);
-        std::thread::spawn(move || settings::show(&host));
+        let (host, callers) = (Arc::clone(&shows), theirs.clone());
+        std::thread::spawn(move || settings::show(&host, callers.as_ref()));
     });
     let serves = Arc::clone(&host);
     std::thread::spawn(move || {
         let taken = pipe::listen(|pipe| {
             person::begins();
             let host = Arc::clone(&serves);
+            // Before anything else, while it is surely the one that joined.
+            let joined = callers.as_ref().and_then(|callers| callers.joins(&pipe));
             std::thread::spawn(move || {
-                let peer = Peer { process: pipe.client(), token: None };
+                let token = joined.as_ref().map(|joined| joined.token);
+                let peer = Peer { process: pipe.client(), token };
                 if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
                     person::end();
                 }

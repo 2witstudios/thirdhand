@@ -1,5 +1,7 @@
 //! Who is at the other end of a connection, as far as that can be known.
 
+use std::time::Duration;
+
 use engine::rules::{Caller, Level};
 use serde_json::Value;
 
@@ -18,8 +20,8 @@ pub trait Who: Send + Sync {
     fn is(&self, peer: &Peer, says: &str) -> Known;
 
     /// For one that isn't known to speak for the person, and may only be early: waits until that is known, or `over`. Whether
-    /// it is known now.
-    fn waits(&self, _peer: &Peer, _over: &dyn Fn() -> bool) -> bool {
+    /// it is known now. If the person has to say so first, the client is told, and for how long they are asked.
+    fn waits(&self, _peer: &Peer, _tells: &dyn Fn(Duration), _over: &dyn Fn() -> bool) -> bool {
         false
     }
 

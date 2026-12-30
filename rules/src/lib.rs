@@ -80,7 +80,8 @@ pub const LONGEST_FILE: usize = 400;
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered.
 /// And 7 so that a question speaks of a yes that lasts only where the person can give one.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_622;
+/// 28 so that nothing goes on by what somebody said in the person's name once they may not any more, on either system.
+pub const MOST_SHIPPED: usize = 16_650;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -158,7 +159,9 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    (&["crates/windows/", "app/windows/"], 10_591),
+    // 578 so that PurePoint can ask in its chat here too: a pipe that both know, what Windows says of the process that joined,
+    // and the person's own yes, which is kept and can be taken back.
+    (&["crates/windows/", "app/windows/"], 11_169),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

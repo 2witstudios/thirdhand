@@ -599,7 +599,7 @@ So the reading form can't be built before the end of that time is measured eithe
 
 ## 5. Knowing that the client is PurePoint
 
-Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched on since thirdhand 0.3.0: `SINCE` there is 0.22.1, and that PurePoint passed `.github/workflows/introduction.yml` as it was published (run 52541688791). A daemon that no such app has introduced isn't vouched for, and its questions go to thirdhand's window. On Windows none of it is built. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
+Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched on since thirdhand 0.3.0: `SINCE` there is 0.22.1, and that PurePoint passed `.github/workflows/introduction.yml` as it was published (run 52541688791). A daemon that no such app has introduced isn't vouched for, and its questions go to thirdhand's window. Windows has no introductions: "On Windows" at the end of this part says how it is there. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
 
 **PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
 
@@ -654,6 +654,40 @@ Whether a caller is vouched for is asked for each call and not once for the conn
 
 One thing no introduction closes. On a Mac the delivered daemon takes answers at the computer only from PurePoint's app, which proves itself. But a phone may answer too, and PurePoint's contract says that an agent with a full shell can confirm one of its own, through `launchctl` or `ssh localhost`. That phone then answers the real daemon.
 
+### On Windows
+
+PurePoint's programs and thirdhand's aren't signed by anybody there, so no signature says which program it is. thirdhand goes by what Windows says of the live process that joined, and by the person's own yes. **PurePoint's daemon joins thirdhand itself, as on the Mac.** What comes through `thirdhand mcp` is never vouched for, and nobody guesses who started it. It is built in `app/windows/src/callers.rs`. It vouches for nobody until `SINCE` there names a version of PurePoint.
+
+**The pipe.** Both sides are built against this.
+
+1. Its name is `\\.\pipe\thirdhand-<SID>`, with the SID of the account as text and nothing after it. Only the installed program serves it: `<profile>\AppData\Local\Programs\thirdhand\thirdhand.exe`. The profile comes from the account (`GetUserProfileDirectoryW` on the process' own token), never from the environment. Windows' known folders follow `USERPROFILE`, also when they are given the token [tested on Windows 11, 26300]. A copy that lies elsewhere has a longer name that nobody else needs to know.
+2. This account alone may open it: it is the owner, and the only one in the list of those who may. Nobody from another computer can.
+3. Whoever joins opens it with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`, so that whatever serves it can't act in their name.
+4. **PurePoint checks who serves it before the first byte.** The pipe's owner is this account. `GetNamedPipeServerProcessId` gives a number, and PurePoint opens that process and holds it. `QueryFullProcessImageNameW` on it gives exactly the path above, as a whole and whatever the case. The process still runs, and the pipe gives the same number again. If anything is unclear nothing is sent. So nobody gets anything by taking the name first.
+5. Then come the same lines as on the Mac: `{"thirdhand":1,"want":"mcp"}`, the answer, and MCP.
+6. If there is no such pipe, PurePoint runs that same program with `status`, outside any job that ends what is in it, and joins again.
+
+**thirdhand vouches for it only if all of these hold:**
+
+1. **It is the installed PurePoint**: the process runs `<profile>\AppData\Local\PurePoint\pu-engine.exe`, compared as a whole path. One that an update has renamed (`pu-engine.exe.old-…`) isn't it any more, and the reason says to restart PurePoint.
+2. **It serves the person's own PurePoint**: it is the process that `GetNamedPipeServerProcessId` names for the pipe of `<profile>\.pu\daemon.sock`. An agent can run the same program with a home of its own, and that one serves another pipe.
+3. **Its version is `SINCE` or later**, as its file says. The first one that counts has to join as above, and has to take whatever only the person can say from PurePoint's app alone, or from a phone or machine that the person confirmed. Before that, any program that PurePoint couldn't trace to an agent passed for the person there. A file that says no version is too old.
+4. **The person said yes once**, in thirdhand's own window.
+
+thirdhand opens the process as soon as it has joined, and holds it as long as the connection lasts, so its number can't come to mean another. One that began only after it joined isn't it. The first three are looked at once for each connection. If Windows can't say, that is no yes, and it is looked at again with the next call. Whether the process still runs, and whether the yes still holds, is asked for each call.
+
+**The yes.** The window says: "Let PurePoint answer for you from now on? What PurePoint says you allowed counts, with its level, its rules, its “Never ask me” and your phones."
+
+- It comes when a PurePoint that passes the first three first calls a tool. The call waits, and nothing is done before. All that come meanwhile wait for the same answer. The client hears that it is asked for.
+- Only a real click in that window gives it. "Never ask me" doesn't, a phone doesn't, nothing in a chat does, and on a locked PC nobody is asked.
+- A no holds until thirdhand ends. No answer isn't a no: the questions then come in thirdhand's window, and it isn't asked again for that connection.
+- It is kept for this account and that path (`HKEY_CURRENT_USER\Software\thirdhand`), so it outlives a restart and an update of either program.
+- **It can be taken back in thirdhand's settings, and that counts at once.** Whatever runs ends, an answer that comes to an open question doesn't count, and all that was allowed for a job is gone. Then it is taken out of the registry. If Windows doesn't let that happen, the settings say that it would count again after a restart.
+
+From then on it is as on the Mac: the questions come in the chat with every answer it has there, and PurePoint's level and rules hold. For everybody else nothing changes.
+
+**The limit** is that of part 6. A program with the person's own rights could write that yes into the registry, or put its own program in the place of PurePoint's. It could then also do the thing itself. An agent that only uses its tools gets no yes that way.
+
 ## 6. thirdhand's own window on Windows, and what it can't keep out
 
 The window takes a click only from the person's own mouse, pen or finger. A click that another program made, a message sent to the window, a key, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
@@ -688,7 +722,7 @@ Being built. The signature, and a question that stands at the phones and in the 
 | Another question is open | the new one is refused at once | 4. it rests from the beginning |
 | A locked PC | thirdhand only reads (part 4, "What each release needs") | 5. full work on a locked PC |
 
-On Windows nobody is vouched for. PurePoint takes a program there that it can't trace to an agent for the person, and an agent can start one with a scheduled task. So its word that the person answered isn't enough, whoever signed the program. Instead thirdhand writes the question, the phone signs the answer, and thirdhand checks that. PurePoint only carries both. It can hold them back, and it can't make a yes.
+This is for a PurePoint that isn't vouched for on Windows: one that is too old, or that the person didn't let answer for them (part 5, "On Windows"). Its word that the person answered isn't enough. Instead thirdhand writes the question, the phone signs the answer, and thirdhand checks that. PurePoint only carries both. It can hold them back, and it can't make a yes. One that is vouched for is asked in its chat, and its phones answer there as on the Mac.
 
 **What it doesn't protect from** is what part 6 says of the window: a program with the person's own rights can change thirdhand's memory, start a changed copy of it, or do the thing itself. The signature is against a PurePoint that was deceived or exchanged, and against false messages.
 

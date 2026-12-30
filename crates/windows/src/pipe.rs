@@ -1,6 +1,7 @@
 //! The way from the short-lived processes to the one that stays: a named pipe that only this user can open.
 
 use std::io::{self, Read, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,9 @@ use windows::Win32::System::Pipes::*;
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, OpenProcessToken, SetEvent};
 use windows::core::{HSTRING, PWSTR, Result};
 
-struct Handle(HANDLE);
+use crate::{programs, signed};
+
+pub(crate) struct Handle(pub(crate) HANDLE);
 // SAFETY: a pipe opened for overlapped use may be read and written by several threads at once.
 unsafe impl Send for Handle {}
 // SAFETY: as above.
@@ -48,6 +51,20 @@ impl Pipe {
             GetOverlappedResult(self.0.0, &state, &mut n, true)?;
             Ok(n as usize)
         }
+    }
+
+    /// For the tests: one whose other end is this very process.
+    #[doc(hidden)]
+    pub fn to_itself() -> Option<Pipe> {
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = HSTRING::from(format!(r"\\.\pipe\thirdhand-itself-{}-{n}", std::process::id()));
+        let open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
+        // SAFETY: the name outlives the call.
+        let one = unsafe { CreateNamedPipeW(&name, open, PIPE_TYPE_BYTE, 1, 64, 64, 0, None) };
+        let one = Pipe(Arc::new(Handle(one)));
+        // The other end isn't needed: Windows keeps who opened it.
+        join(&name, GENERIC_READ.0 | GENERIC_WRITE.0, 1).ok().flatten().map(|_| one)
     }
 
     /// The process at the other end.
@@ -96,50 +113,89 @@ fn written(user: PSID) -> Result<String> {
     }
 }
 
+/// What says whose this process is.
+pub(crate) fn token() -> Result<Handle> {
+    let mut token = HANDLE::default();
+    // SAFETY: writes to a handle of ours.
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)? };
+    Ok(Handle(token))
+}
+
 /// This user, as the system writes them.
 fn me() -> Result<String> {
-    let mut token = HANDLE::default();
+    let token = token()?;
     let (mut b, mut n) = ([0u64; 32], 0);
     // SAFETY: the buffer is passed with its length, and holds what is asked for once that succeeds.
     unsafe {
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
-        let token = Handle(token);
         let size = size_of_val(&b) as u32;
         GetTokenInformation(token.0, TokenUser, Some(b.as_mut_ptr().cast()), size, &mut n)?;
         written((*b.as_ptr().cast::<TOKEN_USER>()).User.Sid)
     }
 }
 
-/// Each copy of the program has a pipe of its own, so building and testing one doesn't end another.
+/// Where the program is once it was installed, below this account's programs.
+const INSTALLED: &str = r"Programs\thirdhand\thirdhand.exe";
+
+/// The installed program has a name that others can know: PurePoint joins it by that (`docs/questions.md`, part 5). Each
+/// other copy has a pipe of its own, so building and testing one doesn't end another.
 fn name(user: &str) -> HSTRING {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut place = DefaultHasher::new();
-    std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase().hash(&mut place);
-    HSTRING::from(format!(r"\\.\pipe\thirdhand-{user}-{:016x}", place.finish()))
+    let this = std::env::current_exe().unwrap_or_default();
+    let this = programs::resolved(&this).unwrap_or(this);
+    HSTRING::from(named(user, &this, programs::local().map(|local| local.join(INSTALLED)).as_deref()))
+}
+
+fn named(user: &str, this: &Path, installed: Option<&Path>) -> String {
+    if installed.is_some_and(|installed| programs::same(installed, this)) {
+        return format!(r"\\.\pipe\thirdhand-{user}");
+    }
+    let hash = signed::hash(this.to_string_lossy().to_lowercase().as_bytes()).unwrap_or_default();
+    let place: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!(r"\\.\pipe\thirdhand-{user}-{place}")
 }
 
 /// Joins the process that stays, if there is one.
 pub fn connect() -> Option<Pipe> {
-    let me = me().ok()?;
-    let name = name(&me);
+    join(&name(&me().ok()?), GENERIC_READ.0 | GENERIC_WRITE.0, 20).ok().flatten()
+}
+
+/// It can't be told now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Unclear;
+
+impl From<windows::core::Error> for Unclear {
+    fn from(_: windows::core::Error) -> Unclear {
+        Unclear
+    }
+}
+
+/// The process that serves the pipe of this name for this user, without a word to it. Nothing if there is none, and an
+/// error if that can't be told now.
+pub fn serves(name: &str) -> std::result::Result<Option<u32>, Unclear> {
+    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0, 2)? {
+        Some(pipe) => pipe.server().map(Some).ok_or(Unclear),
+        None => Ok(None),
+    }
+}
+
+/// Opens the pipe, if it is there and this user's own. Someone else could have taken the name first.
+fn join(name: &HSTRING, access: u32, tries: usize) -> std::result::Result<Option<Pipe>, Unclear> {
     let how = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
-    let access = GENERIC_READ.0 | GENERIC_WRITE.0;
-    for _ in 0..20 {
+    for _ in 0..tries {
         // SAFETY: the name outlives the call.
-        match unsafe { CreateFileW(&name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None) } {
+        match unsafe { CreateFileW(name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None) } {
             Ok(h) => {
                 let pipe = Pipe(Arc::new(Handle(h)));
-                // Someone else could have taken the name first.
-                return (owner(h).ok()? == me).then_some(pipe);
+                return Ok((owner(h)? == me()?).then_some(pipe));
             }
             Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => {
                 // SAFETY: as above.
-                let _ = unsafe { WaitNamedPipeW(&name, 500) };
+                let _ = unsafe { WaitNamedPipeW(name, 500) };
             }
-            Err(_) => return None,
+            Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => return Ok(None),
+            Err(_) => return Err(Unclear),
         }
     }
-    None
+    Err(Unclear)
 }
 
 fn owner(pipe: HANDLE) -> Result<String> {
@@ -211,3 +267,7 @@ pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/pipe.rs"]
+mod tests;

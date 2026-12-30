@@ -9,6 +9,10 @@
 use engine::rules::{Answer, Caller, Level, Rule, Where};
 
 #[cfg(windows)]
+#[allow(dead_code)]
+#[path = "../src/callers.rs"]
+mod callers;
+#[cfg(windows)]
 #[path = "../src/settings.rs"]
 mod settings;
 #[cfg(windows)]
@@ -131,7 +135,7 @@ fn main() {
                 let who = Everyone { asks: said("--asks"), chat: said("--chat") };
                 match std::env::args().skip_while(|a| a != "--answers").nth(1) {
                     Some(file) => serve(Paper(file.into()), who),
-                    None => stays::serve(true, Box::new(who)),
+                    None => stays::serve(true, Box::new(who), None),
                 }
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),

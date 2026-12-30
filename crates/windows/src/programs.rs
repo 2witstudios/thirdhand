@@ -1,0 +1,125 @@
+//! What Windows says of a program: which one is at the other end of a pipe, where it lies, and which version it is.
+//! Nothing here goes by the environment, which whoever starts a program makes up.
+
+use std::path::{Path, PathBuf};
+
+use windows::Win32::Foundation::{FILETIME, WAIT_TIMEOUT};
+use windows::Win32::Storage::FileSystem::{
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
+};
+use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Shell::GetUserProfileDirectoryW;
+use windows::core::{HSTRING, PWSTR, w};
+
+use crate::pipe::{Handle, Pipe, token};
+
+/// The program at the other end of a pipe. While this is held its number isn't given to another.
+pub struct Client {
+    process: Handle,
+    /// Its number.
+    pub number: u32,
+    /// When it began, as Windows counts.
+    began: u64,
+}
+
+impl Client {
+    /// To be called as soon as it has joined. Nothing if it has ended since, or began only now: then another has its
+    /// number. So has nobody whose PC's clock was set back since it began.
+    pub fn of(pipe: &Pipe) -> Option<Client> {
+        // SAFETY: takes nothing.
+        let now = count(unsafe { GetSystemTimePreciseAsFileTime() });
+        let number = pipe.client()?;
+        let may = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        // SAFETY: takes no pointers.
+        let process = Handle(unsafe { OpenProcess(may, false, number) }.ok()?);
+        let [mut began, mut a, mut b, mut c] = [FILETIME::default(); 4];
+        // SAFETY: writes to structures of ours.
+        unsafe { GetProcessTimes(process.0, &mut began, &mut a, &mut b, &mut c) }.ok()?;
+        let client = Client { process, number, began: count(began) };
+        (client.began <= now && client.runs()).then_some(client)
+    }
+
+    /// Its number and when it began, which together are no other's.
+    pub fn name(&self) -> [u8; 12] {
+        let mut name = [0; 12];
+        name[..4].copy_from_slice(&self.number.to_le_bytes());
+        name[4..].copy_from_slice(&self.began.to_le_bytes());
+        name
+    }
+
+    /// Whether it still runs.
+    pub fn runs(&self) -> bool {
+        // SAFETY: the handle is ours and open.
+        unsafe { WaitForSingleObject(self.process.0, 0) == WAIT_TIMEOUT }
+    }
+
+    /// The file that it runs, by the name that it has now: an update calls one that still runs something else.
+    pub fn file(&self) -> Option<PathBuf> {
+        let mut text = [0; 1024];
+        let mut long = text.len() as u32;
+        // SAFETY: the buffer is passed with its length.
+        unsafe {
+            let into = PWSTR(text.as_mut_ptr());
+            QueryFullProcessImageNameW(self.process.0, PROCESS_NAME_WIN32, into, &mut long).ok()?;
+        }
+        String::from_utf16(text.get(..long as usize)?).ok().map(PathBuf::from)
+    }
+}
+
+fn count(time: FILETIME) -> u64 {
+    u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
+}
+
+/// This account's own folder. Windows' known folders follow `USERPROFILE`, and this doesn't.
+pub fn profile() -> Option<PathBuf> {
+    let token = token().ok()?;
+    let mut text = [0; 1024];
+    let mut long = text.len() as u32;
+    // SAFETY: the buffer is passed with its length.
+    unsafe { GetUserProfileDirectoryW(token.0, Some(PWSTR(text.as_mut_ptr())), &mut long) }.ok()?;
+    let end = text.iter().position(|c| *c == 0)?;
+    String::from_utf16(&text[..end]).ok().map(PathBuf::from)
+}
+
+/// The folder where this account's programs are, as Windows names it for one that runs.
+pub fn local() -> Option<PathBuf> {
+    resolved(&profile()?.join("AppData").join("Local"))
+}
+
+/// The path without links, short names and `\\?\`. Nothing if there is no such thing.
+pub fn resolved(path: &Path) -> Option<PathBuf> {
+    let text = std::fs::canonicalize(path).ok()?.into_os_string().into_string().ok()?;
+    let plain = text.strip_prefix(r"\\?\").filter(|rest| rest.as_bytes().get(1) == Some(&b':'));
+    Some(plain.unwrap_or(&text).into())
+}
+
+/// Whether both are the same whole path. Windows makes no difference between upper and lower case.
+pub fn same(a: &Path, b: &Path) -> bool {
+    let plain = |path: &Path| path.to_str().map(str::to_lowercase);
+    plain(a).is_some_and(|a| Some(a) == plain(b))
+}
+
+/// The version that a program's file says it is.
+pub fn version(file: &Path) -> Option<[u16; 3]> {
+    let file = HSTRING::from(file);
+    // SAFETY: takes a name of ours.
+    let long = unsafe { GetFileVersionInfoSizeW(&file, None) };
+    let mut all = vec![0u8; long as usize];
+    let (mut at, mut size) = (std::ptr::null_mut(), 0);
+    // SAFETY: the buffer is passed with its length. What is found lies in it, and is as long as it says.
+    unsafe {
+        GetFileVersionInfoW(&file, None, long, all.as_mut_ptr().cast()).ok()?;
+        let found = VerQueryValueW(all.as_ptr().cast(), w!("\\"), &mut at, &mut size).as_bool();
+        if !found || (size as usize) < size_of::<VS_FIXEDFILEINFO>() {
+            return None;
+        }
+        let about = at.cast::<VS_FIXEDFILEINFO>().read_unaligned();
+        let (high, low) = (about.dwFileVersionMS, about.dwFileVersionLS);
+        Some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/programs.rs"]
+mod tests;

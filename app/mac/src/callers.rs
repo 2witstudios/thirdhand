@@ -80,7 +80,7 @@ impl Who for Callers {
         known
     }
 
-    fn waits(&self, peer: &Peer, over: &dyn Fn() -> bool) -> bool {
+    fn waits(&self, peer: &Peer, _: &dyn Fn(Duration), over: &dyn Fn() -> bool) -> bool {
         let Some((introduced, token)) = self.introduced.as_ref().ok().zip(peer.token) else { return false };
         introduced.comes(&token, || self.is_daemon(peer) == Ok(true), over, WAIT)
     }
