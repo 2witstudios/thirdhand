@@ -3,7 +3,7 @@
   vouch.py [NAME...]     all rows, or these
 
 For hosted machines alone: it puts programs where PurePoint and thirdhand are installed. `Standin.cs` stands in for PurePoint."""
-import atexit, ctypes, hashlib, json, os, pathlib, queue, re, shutil, subprocess, sys, tempfile, threading, time, traceback
+import atexit, ctypes, hashlib, json, os, pathlib, queue, re, shutil, struct, subprocess, sys, tempfile, threading, time, traceback
 
 if "GITHUB_ACTIONS" not in os.environ: sys.exit("only on a hosted machine: it writes where the person's programs are")
 HERE = pathlib.Path(__file__).resolve().parent
@@ -141,12 +141,22 @@ def the_copy_that_pu_starts():
     """PurePoint's daemon can run from the person's `.pu` too."""
     thirdhand("yes"); COPY.parent.mkdir(exist_ok=True); shutil.copy(ENGINE, COPY); assert believed(Client(*JOIN, exe=COPY))
     not_believed(Client("join", PIPE, daemon(OTHER), exe=COPY), "isn't the one of your own account's folder")
-def one_that_is_too_old():
+def says_it_is(version, marked, at):
+    """A copy with another version in its VS_FIXEDFILEINFO, and with the mark of what isn't a release."""
+    whole = bytearray((BUILT / "standin.exe").read_bytes()); its = whole.index(struct.pack("<I", 0xFEEF04BD)); a, b, c = version
+    assert struct.unpack_from("<HHHH", whole, its + 8) == (23, 0, 0, 0); struct.pack_into("<HHHH", whole, its + 8, b, a, 0, c); struct.pack_into("<II", whole, its + 24, 0x3F, 2 if marked else 0)
+    at.write_bytes(whole)
+def refused_for_its_version(version, marked=False):
     """In either place it is the version of the program that joined."""
-    thirdhand("yes"); shutil.copy(BUILT / "standin-old.exe", COPY); not_believed(Client(*JOIN, exe=COPY), "PurePoint 0.23.0 can"); ends_all()
+    thirdhand("yes"); says_it_is(version, marked, COPY); not_believed(Client(*JOIN, exe=COPY), "PurePoint 0.23.0 can"); ends_all()
     thirdhand("yes"); ENGINE.rename(ENGINE.with_name("new.exe"))
-    try: shutil.copy(BUILT / "standin-old.exe", ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
+    try: says_it_is(version, marked, ENGINE); not_believed(Client(*JOIN), "PurePoint 0.23.0 can"); assert asked() == 0
     finally: ends_all(); time.sleep(.2); ENGINE.unlink(); ENGINE.with_name("new.exe").rename(ENGINE)
+def one_just_too_old(): refused_for_its_version((0, 22, 65535))
+def a_new_one_that_is_no_release():
+    refused_for_its_version((99, 0, 0), marked=True)
+    # The same without the mark is believed, so it is the mark that counts.
+    thirdhand("yes"); says_it_is((99, 0, 0), False, COPY); assert believed(Client(*JOIN, exe=COPY))
 def one_that_was_updated():
     """It is renamed while it runs, and the new file lies in its place, before it joins."""
     thirdhand("yes"); old = ENGINE.with_name("pu-engine.exe.old-1")
@@ -194,7 +204,7 @@ def taken_back_between_two_steps():
 
 def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
 
-ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_that_is_too_old, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
+ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_just_too_old, a_new_one_that_is_no_release, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]
 
 for at in (THIRDHAND, ENGINE, COPY):
     if at.exists(): sys.exit(f"there is a {at.name} already")
