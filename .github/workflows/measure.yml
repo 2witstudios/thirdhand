@@ -1,0 +1,42 @@
+name: Measure
+run-name: "A key that went to theirs is told: without and with the mend by turns"
+on: { push: { branches: [pu/choice-keytold] } }
+permissions: { contents: read }
+jobs:
+  turns:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], n: [1, 2, 3, 4], exclude: [{ os: windows-11-arm, n: 3 }, { os: windows-11-arm, n: 4 }] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: |
+          rustup toolchain install
+          foreach ($arm in @('without', '2e32ccee'), @('with', 'ccfbb407')) {
+            git worktree add "../$($arm[0])" $arm[1]; python look.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
+            Push-Location "../$($arm[0])"; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          }
+      - run: ./.github/clear-desktop.ps1
+      - name: By turns
+        run: |
+          $arms = 'without', 'with'
+          foreach ($n in 0..3) { foreach ($k in 0..1) {
+            $of = $arms[($n + $k) % 2]; Push-Location "../$of"
+            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
+            Pop-Location; Get-Content ../said.txt | python count.py $n $of; Get-Content ../said.txt | Select-String 'panicked|untold|astray of|didn.t hear'
+          } }
+      - name: The other tests of the same file, and whether one tells of a key without need
+        if: success() || failure()
+        run: |
+          foreach ($of in 'without', 'with') { echo "== $of"; Push-Location "../$of"
+            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 --skip no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
+            Pop-Location; Get-Content ../said.txt | Select-String 'ASTRAY|panicked|FAILED|test result' }
+          exit 0
+      - name: Lints, the unit test and its planted fault
+        if: (success() || failure()) && matrix.n == 1
+        run: |
+          Set-Location ../with; git checkout -- .
+          cargo clippy -p windows-hands --all-targets --locked --quiet -- -D warnings; $bad = $LASTEXITCODE
+          cargo test -p windows-hands --locked --quiet --lib keys::; $bad = $bad -bor $LASTEXITCODE
+          python app/windows/suite/plant.py --tests; exit ($bad -bor $LASTEXITCODE)
