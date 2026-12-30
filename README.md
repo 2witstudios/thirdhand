@@ -1,6 +1,6 @@
 # thirdhand
 
-An MCP server that lets any agent use the apps on your Mac or PC in the background, without moving your pointer. It reads windows as text through Accessibility, on Windows through UI Automation, and runs a list of steps per call, so a job takes few model turns.
+An MCP server that lets any agent use the apps on your Mac or PC in the background, while you go on working in another one. It reads windows as text through Accessibility, on Windows through UI Automation, and runs a list of steps per call, so a job takes few model turns.
 
 What it can't do and doesn't notice is in the known limits, [for the Mac](docs/known-limits.md) and [for Windows](docs/known-limits-windows.md).
 
@@ -24,22 +24,22 @@ To build the Mac's app yourself, signed for nobody, with Xcode's command line to
 
 ## How it fits together
 
-A small signed background app holds the Accessibility permission and speaks MCP on `~/.thirdhand/thirdhand.sock`, which only your user can open. `thirdhand mcp` joins an agent's stdin and stdout to that socket. A host such as PurePoint can connect to the socket directly: it is the same newline-delimited JSON-RPC. Protocol 2026-07-28 and the older `initialize` versions both work.
+One background process speaks MCP with all agents. On a Mac it is a small signed app that holds the Accessibility permission, on `~/.thirdhand/thirdhand.sock`; on a PC it is a program on a named pipe. Only your user can open either. `thirdhand mcp` joins an agent's stdin and stdout to it. A host such as PurePoint can connect to it directly: it is the same newline-delimited JSON-RPC. Protocol 2026-07-28 and the older `initialize` versions both work.
 
 ## Contract
 
 - `look {app?, file?, filter?}`: a window as text, opening the app if needed. Without `app`, the running apps.
 - `act {app, steps}`: steps in order, stopping at the first failure, then the window as it is afterwards. A step is `{do, target, text?, seconds?, risky?}`; `do` is click, open, type, choose, menu, press, wait or front.
-- The app stays behind the one you are using. Some apps save only from the front: that waits for a pause in your typing, takes about a second, and gives the front back.
+- The app stays behind the one you are using. Some steps work only from the front: they wait for a pause in what you do, take the front for a moment and give it back.
 - In the Mac's window for choosing a file, `choose` on its Open button takes the file's full path. It opens only that very file, told by its number on the disk, and works from behind. Names in that window are never written to.
 - Window text comes inside `<window>`, marked as the app's words and not the user's.
 - Cancelling a request, or disconnecting, stops it before the next step.
 
 ## Safety
 
-- **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder, and anything the agent marks as risky. No answer in time is a no.
-- **Off limits:** password managers, terminals, script and code editors, System Settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and apps outside the Applications folders that aren't already running.
-- **Stop key:** ctrl+option+escape.
+- **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder or the Explorer, and anything the agent marks as risky. No answer in time is a no.
+- **Off limits:** password managers, terminals, script and code editors, the system's settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and on a Mac apps outside the Applications folders that aren't already running. It goes by a list of names, so an app that isn't on it counts as any other.
+- **Stop key:** ctrl+option+escape on a Mac, ctrl+alt+escape on a PC.
 
 It is not a sandbox. Name-based checks can miss things, and an agent that also has a shell can do harm without thirdhand, or remove its stop file. A host has to guard those.
 
