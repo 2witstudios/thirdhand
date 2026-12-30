@@ -283,10 +283,11 @@ pub(super) fn choose_and_watch(
 ) -> (Outcome, Vec<Duration>, Duration) {
     let (run, from) = (form.run, clock::now());
     let watch = std::thread::spawn(move || {
-        let (mut changes, mut last, mut gap) = (Vec::<Duration>::new(), from, Duration::ZERO);
+        let (mut changes, mut last, mut gap) =
+            (Vec::<Duration>::new(), from, (Duration::ZERO, Duration::ZERO));
         while clock::now().since(from) < Duration::from_secs(4) {
             let now = clock::now();
-            (gap, last) = (gap.max(now.since(last)), now);
+            (gap, last) = (gap.max((now.since(last), last.since(from))), now);
             let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
             if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
                 changes.push(clock::now().since(from));
@@ -299,8 +300,10 @@ pub(super) fn choose_and_watch(
     println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
     let (changes, gap) = watch.join().unwrap();
     println!(
-        "       its list came and went after {} ms, looked for every {gap:.1?} at the longest",
-        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and ")
+        "       its list came and went after {} ms, not looked for during {:.1?} at the longest, from {:.1?} on",
+        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and "),
+        gap.0,
+        gap.1
     );
-    (out, changes, gap)
+    (out, changes, gap.0)
 }
