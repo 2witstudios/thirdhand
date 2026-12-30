@@ -1,0 +1,27 @@
+name: Measure
+run-name: "A key as their window comes between: main and #240 by turns on the same machines"
+on: { push: { branches: [pu/choice-savekeygap] } }
+permissions: { contents: read }
+jobs:
+  turns:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], n: [1, 2, 3], exclude: [{ os: windows-11-arm, n: 3 }], include: [{ os: windows-2025, n: 4 }] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: |
+          rustup toolchain install
+          git worktree add ../main 84abcd44
+          cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }
+          Push-Location ../main; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+      - run: ./.github/clear-desktop.ps1
+      - name: By turns
+        run: |
+          $here = $PWD
+          foreach ($n in 1..8) { foreach ($of in $(if ($n % 2) { 'main', 'head' } else { 'head', 'main' })) {
+            Set-Location $(if ($of -eq 'main') { "$here/../main" } else { $here })
+            $said = cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-String
+            "TURN $n $of $(([regex]'a key takes .*').Match($said).Value)"
+          } }
+          exit 0
