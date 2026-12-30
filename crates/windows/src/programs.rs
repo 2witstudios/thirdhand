@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{FILETIME, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
 use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLongPathNameW, VS_FF_PRERELEASE, VS_FIXEDFILEINFO,
     VerQueryValueW,
@@ -11,7 +11,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::GetUserProfileDirectoryW;
-use windows::core::{HSTRING, PWSTR, w};
+use windows::Win32::UI::WindowsAndMessaging::{SHOW_WINDOW_CMD, SW_SHOWNORMAL};
+use windows::core::{HSTRING, PWSTR, Result, w};
 
 use crate::pipe::{Handle, Pipe, token};
 
@@ -110,6 +111,44 @@ pub fn resolved(path: &Path) -> Option<PathBuf> {
     let text = std::fs::canonicalize(path).ok()?.into_os_string().into_string().ok()?;
     let plain = text.strip_prefix(r"\\?\").filter(|rest| rest.as_bytes().get(1) == Some(&b':'));
     Some(plain.unwrap_or(&text).into())
+}
+
+/// Starts a program there, with what follows its name on the command line, and says its number. It gets nothing that this
+/// process has open, also not what that one got from others without knowing: whoever reads it would wait for its end.
+pub fn begin(
+    exe: &Path,
+    more: &str,
+    there: &Path,
+    how: PROCESS_CREATION_FLAGS,
+    shows: SHOW_WINDOW_CMD,
+) -> Result<u32> {
+    let line = format!("\"{}\"{more}", exe.display());
+    let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
+    let looks = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        dwFlags: STARTF_USESHOWWINDOW,
+        wShowWindow: shows.0 as u16,
+        ..Default::default()
+    };
+    let mut started = PROCESS_INFORMATION::default();
+    // SAFETY: the command line can be written to and ends with a zero, and both handles are closed here.
+    unsafe {
+        let (exe, there) = (HSTRING::from(exe), HSTRING::from(there));
+        let line = Some(PWSTR(line.as_mut_ptr()));
+        CreateProcessW(&exe, line, None, None, false, how, None, &there, &looks, &mut started)?;
+        CloseHandle(started.hProcess)?;
+        CloseHandle(started.hThread)?;
+    }
+    Ok(started.dwProcessId)
+}
+
+/// Starts this very program once more, to stay when everything around it ends.
+pub fn begin_to_stay(exe: &Path, more: &str) -> Result<u32> {
+    // No console, a group of its own, and in the ordinary way, also for a caller that is less urgent.
+    let alone = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS;
+    let start = |how| begin(exe, more, &std::env::temp_dir(), how, SW_SHOWNORMAL);
+    // Out of the caller's job where that is allowed: ending the job would end it too.
+    start(alone | CREATE_BREAKAWAY_FROM_JOB).or_else(|_| start(alone))
 }
 
 /// Whether both are the same whole path. Windows makes no difference between upper and lower case.

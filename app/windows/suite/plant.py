@@ -57,6 +57,7 @@ TESTS = {
     "no-release": ("programs::tests::a_file_marked", "programs.rs", " && !about.dwFileFlags.contains(VS_FF_PRERELEASE)", ""),
     "busy-is-taken": ("pipe::tests::a_pipe_says_who", "pipe.rs", "Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),", "Err(_) => true,"),
     "not-held-later": ("callers::tests::a_yes_ends_with", *PROGRAMS["not-held"]),
+    "held-open": ("the_one_that_stays_holds", "programs.rs", "CreateProcessW(&exe, line, None, None, false,", "CreateProcessW(&exe, line, None, None, true,"),
     "without-a-yes": ("callers::tests::without_the_person_s_yes", APP + "callers.rs", "if lock(&self.0.said).0 == Leave::Yes && is_it() && lock(&self.0.said).0 == Leave::Yes {", "if is_it() {"),
     "a-yes-for-any": ("callers::tests::a_yes_is_kept_for", APP + "callers.rs", "programs::same(&now.installed(), &was)", "now.installed() != was || true"),
     "ended-early": ("callers::tests::a_call_that_ended_early", APP + "callers.rs", "Pressed::Nothing if began.elapsed() < PATIENCE =>", "Pressed::Nothing if began.elapsed() < Duration::ZERO =>"),
@@ -80,7 +81,8 @@ def planted(file, was, now, then):
 
 
 def notices(name, test, *fault):
-    out = planted(*fault, lambda: cargo("test", *(("-p", "thirdhand-windows", "--bin", "thirdhand") if fault[0].startswith(APP) else ("-p", "windows-hands", "--lib")), test))
+    whole = ("--test", "lets_go") if name == "held-open" else ("--bin", "thirdhand") if fault[0].startswith(APP) else None
+    out = planted(*fault, lambda: cargo("test", *(("-p", "thirdhand-windows", *whole) if whole else ("-p", "windows-hands", "--lib")), test))
     # A fault that doesn't compile shows nothing: the test itself has to have failed.
     red = bool(re.search(rf"^test {re.escape(test)}\w* \.\.\. FAILED$", out.stdout, re.M))
     print(f"{name}: {'noticed' if red else 'NOT NOTICED'}", flush=True)

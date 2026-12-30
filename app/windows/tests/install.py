@@ -29,7 +29,9 @@ def sums(of=None): (there / "SHA256SUMS").write_bytes(f"{of or hashlib.sha256((t
 ENV = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
 def install(shell):
     line = f"Get-ExecutionPolicy; irm http://127.0.0.1:{web.server_port}/install.ps1 | iex"
-    out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", line], capture_output=True, text=True, timeout=180, env=ENV)
+    # Python itself would go on waiting if something that was started here held what is read. Then this says so.
+    late = threading.Timer(180, lambda: (print(f"FAIL {shell} ends once it is done, and what it says ends too", flush=True), os._exit(1))); late.start()
+    out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", line], capture_output=True, text=True, env=ENV); late.cancel()
     check(f"{shell} lets no script file run", out.stdout.startswith("Restricted"), out.stdout[:80])
     print("     ", " ".join((out.stdout + out.stderr).split())[:600], flush=True); return out
 def has(): return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in home.glob("*")} if home.exists() else {}

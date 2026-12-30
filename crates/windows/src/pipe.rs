@@ -176,16 +176,6 @@ pub fn connect() -> Option<Pipe> {
     joins(name)
 }
 
-/// Has no process that we start get what we read from and write to.
-pub fn keeps_its_own() {
-    use std::os::windows::io::AsRawHandle;
-    let (from, to, errors) = (io::stdin(), io::stdout(), io::stderr());
-    for its in [from.as_raw_handle(), to.as_raw_handle(), errors.as_raw_handle()] {
-        // SAFETY: a handle of this process, or none, which Windows refuses.
-        let _ = unsafe { SetHandleInformation(HANDLE(its), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
-    }
-}
-
 /// Whether something else has the name, as any account on this PC could: then nobody can serve here.
 pub fn is_taken() -> bool {
     me().is_ok_and(|me| taken(&name(&me), &me))
