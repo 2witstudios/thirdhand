@@ -1,0 +1,60 @@
+name: Measure
+run-name: "The joined head: a window of the same app, one of another app, and the cursor's own rows, by turns"
+on: { push: { branches: [pu/choice-keycursor] } }
+permissions: { contents: read, actions: read }
+env: { PYTHONUTF8: 1 }
+jobs:
+  turns:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { which: [same, other], os: [windows-2025, windows-11-arm], n: [1, 2, 3, 4], exclude: [{ os: windows-11-arm, n: 3 }, { os: windows-11-arm, n: 4 }] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: |
+          rustup toolchain install
+          foreach ($arm in @('without', 'db4d6bb4'), @('with', '93254fca')) {
+            git worktree add "../$($arm[0])" $arm[1]; python look.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 }
+            if ('${{ matrix.which }}' -eq 'other') { python other.py "../$($arm[0])"; if ($LASTEXITCODE) { exit 1 } }
+            Push-Location "../$($arm[0])"; cargo test -p windows-hands --locked --quiet --test ours --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          }
+      - run: ./.github/clear-desktop.ps1
+      - name: By turns
+        run: |
+          $arms = 'without', 'with'; $last = $(if ('${{ matrix.which }}' -eq 'other') { 2 } else { 5 })
+          foreach ($n in 0..$last) { foreach ($k in 0..1) {
+            $of = $arms[($n + $k) % 2]; Push-Location "../$of"
+            cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 no_key_into_theirs_that_comes_in_between 2>&1 | Out-File -Encoding utf8 ../said.txt
+            Pop-Location; Get-Content ../said.txt | python count.py $n $of; Get-Content ../said.txt | Select-String 'panicked|went to theirs|didn.t hear|TRY .*theirs true'
+          } }
+          exit 0
+      - name: The whole file as it is
+        if: matrix.which == 'same'
+        run: |
+          Push-Location ../with; cargo test -p windows-hands --locked --quiet --test ours -- --ignored --nocapture --test-threads 1 2>&1 | Out-File -Encoding utf8 ../said.txt; $bad = $LASTEXITCODE
+          Pop-Location; Get-Content ../said.txt | Select-String 'ASTRAY|panicked|FAILED|test result'; exit $bad
+  cursor:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52653461048, github-token: "${{ github.token }}" }
+      - run: |
+          git checkout -- app/windows/suite; rustup toolchain install; proof/apps/windows/build.ps1 wpf
+          foreach ($arm in @('without', '0ac8c235'), @('with', '93254fca')) {
+            git worktree add "../$($arm[0])" $arm[1]; Push-Location "../$($arm[0])"; cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          }
+      - run: ./.github/clear-desktop.ps1
+      - name: The cursor's own rows
+        run: |
+          foreach ($n in 1, 2) { foreach ($of in $(if ($n -eq 1) { 'without', 'with' } else { 'with', 'without' })) {
+            Copy-Item "../$of/target/release/thirdhand.exe", "../$of/target/release/examples/at-full.exe" app/windows/suite/build -Force
+            python app/windows/suite/claims.py wpf 20 > ../s.txt 2>&1; echo "CLAIMS $n $of : exit $LASTEXITCODE"; Get-Content ../s.txt | Select-Object -Last 3
+            python app/windows/suite/moves.py wpf 40 > ../s.txt 2>&1; echo "MOVES $n $of : exit $LASTEXITCODE"; Get-Content ../s.txt | Select-Object -Last 4
+            foreach ($b in 'Chrome', 'Edge') { python app/windows/suite/web/elsewhere.py $b 15 held there back list > ../s.txt 2>&1; echo "ELSEWHERE $n $of $b : exit $LASTEXITCODE"; Get-Content ../s.txt | Select-String '^(SUM|COUNTS|bad)' }
+          } }
+          exit 0
