@@ -36,6 +36,10 @@ impl server::Who for Everyone {
             times: None,
         };
         caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+        if let Ok(host) = std::env::var("TRIAL_NEVER") {
+            let site = Where::Site(engine::place::Site::Host(host));
+            caller.layers[0].rules.push(Rule { answer: Answer::Never, id: "never".to_owned(), ..all(site) });
+        }
         caller.name = says.to_owned();
         server::Known { caller, speaks_for_person: self.chat }
     }
@@ -50,7 +54,7 @@ struct Paper(std::path::PathBuf);
 impl server::Window for Paper {
     fn ask(&self, question: &engine::guard::Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
         let yes = std::fs::read_to_string(&self.0).is_ok_and(|answer| answer == "yes");
-        let asked = format!("{}\n{}", server::heading(question), server::words(question));
+        let asked = format!("{}\n{}", server::heading(question), server::words(question, false));
         // Nobody could tell later what a yes was given to.
         if std::fs::write(&self.0, asked).is_ok() && yes {
             engine::guard::Said::Once

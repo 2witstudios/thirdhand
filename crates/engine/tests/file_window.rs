@@ -106,12 +106,14 @@ fn a_page_that_lies_changes_nothing_in_the_question() {
     for does in PLAIN {
         let question = one(&desk(lies, TAXES, "Open"), does);
         assert_eq!(
-            question.what,
+            question.told(true, true),
             format!(
                 "give the website the file “{TAXES}” on {SITE}. “Always” is for all files right in that folder, \
                  on this website"
             )
         );
+        // Where nobody can say "always".
+        assert_eq!(question.told(true, false), format!("give the website the file “{TAXES}” on {SITE}"));
         assert_eq!(question.risk.to_string(), "hands a file to a website");
     }
 }
@@ -326,6 +328,8 @@ fn a_rule_for_every_file_covers_none_and_the_question_says_so() {
                 let all = asked(&desk);
                 assert_eq!((all.len(), desk.record().len()), (1, 0), "{does:?} {rule:?}: {}", out.text);
                 assert!(all[0].what.ends_with(FOR_FILES), "{does:?} {rule:?}: {}", all[0].what);
+                let folder = all[0].told(true, true).replace(FOR_FILES, "");
+                assert!(all[0].always.is_none() || folder.ends_with("on this website"), "{folder}");
                 assert!(out.text.contains(&FOR_FILES[2..]), "{does:?} {rule:?}: {}", out.text);
             }
         }
