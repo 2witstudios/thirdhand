@@ -1,6 +1,7 @@
 //! The way from the short-lived processes to the one that stays: a named pipe that only this user can open.
 
 use std::io::{self, Read, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,9 @@ use windows::Win32::System::Pipes::*;
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, OpenProcessToken, SetEvent};
 use windows::core::{HSTRING, PWSTR, Result};
 
-struct Handle(HANDLE);
+use crate::{programs, signed};
+
+pub(crate) struct Handle(pub(crate) HANDLE);
 // SAFETY: a pipe opened for overlapped use may be read and written by several threads at once.
 unsafe impl Send for Handle {}
 // SAFETY: as above.
@@ -50,11 +53,31 @@ impl Pipe {
         }
     }
 
+    /// For the tests: one whose other end is this very process.
+    #[doc(hidden)]
+    pub fn to_itself() -> Option<Pipe> {
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = HSTRING::from(format!(r"\\.\pipe\thirdhand-itself-{}-{n}", std::process::id()));
+        let open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
+        // SAFETY: the name outlives the call.
+        let one = unsafe { CreateNamedPipeW(&name, open, PIPE_TYPE_BYTE, 1, 64, 64, 0, None) };
+        let one = Pipe(Arc::new(Handle(one)));
+        // The other end isn't needed: Windows keeps who opened it.
+        join(&name, GENERIC_READ.0 | GENERIC_WRITE.0, 1).ok().flatten().map(|_| one)
+    }
+
     /// The process at the other end.
     pub fn client(&self) -> Option<u32> {
         let mut pid = 0;
         // SAFETY: writes to a number of ours.
         unsafe { GetNamedPipeClientProcessId(self.0.0, &mut pid) }.ok().map(|()| pid)
+    }
+
+    /// Ends the connection for both sides, from the end that serves.
+    pub fn close(&self) {
+        // SAFETY: the handle is open as long as this is.
+        let _ = unsafe { DisconnectNamedPipe(self.0.0) };
     }
 
     /// The process that serves it.
@@ -96,50 +119,118 @@ fn written(user: PSID) -> Result<String> {
     }
 }
 
+/// What says whose this process is.
+pub(crate) fn token() -> Result<Handle> {
+    let mut token = HANDLE::default();
+    // SAFETY: writes to a handle of ours.
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)? };
+    Ok(Handle(token))
+}
+
 /// This user, as the system writes them.
 fn me() -> Result<String> {
-    let mut token = HANDLE::default();
+    let token = token()?;
     let (mut b, mut n) = ([0u64; 32], 0);
     // SAFETY: the buffer is passed with its length, and holds what is asked for once that succeeds.
     unsafe {
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
-        let token = Handle(token);
         let size = size_of_val(&b) as u32;
         GetTokenInformation(token.0, TokenUser, Some(b.as_mut_ptr().cast()), size, &mut n)?;
         written((*b.as_ptr().cast::<TOKEN_USER>()).User.Sid)
     }
 }
 
-/// Each copy of the program has a pipe of its own, so building and testing one doesn't end another.
+/// Where the program is once it was installed, below this account's programs.
+const INSTALLED: &str = r"Programs\thirdhand\thirdhand.exe";
+
+/// The installed program has a name that others can know: PurePoint joins it by that (`docs/questions.md`, part 5). Each
+/// other copy has a pipe of its own, so building and testing one doesn't end another.
 fn name(user: &str) -> HSTRING {
+    let this = std::env::current_exe().unwrap_or_default();
+    let this = programs::resolved(&this).unwrap_or(this);
+    HSTRING::from(named(user, &this, programs::local().map(|local| local.join(INSTALLED)).as_deref()))
+}
+
+fn named(user: &str, this: &Path, installed: Option<&Path>) -> String {
+    if installed.is_some_and(|installed| programs::same(installed, this)) {
+        return format!(r"\\.\pipe\thirdhand-{user}");
+    }
+    let hash = signed::hash(this.to_string_lossy().to_lowercase().as_bytes()).unwrap_or_default();
+    let place: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!(r"\\.\pipe\thirdhand-{user}-{place}")
+}
+
+/// What thirdhand up to 0.3.2 called it. An agent that began with one of those goes on asking for that name.
+fn former(user: &str) -> HSTRING {
+    HSTRING::from(formerly(user, &std::env::current_exe().unwrap_or_default()))
+}
+
+fn formerly(user: &str, this: &Path) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut place = DefaultHasher::new();
-    std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase().hash(&mut place);
-    HSTRING::from(format!(r"\\.\pipe\thirdhand-{user}-{:016x}", place.finish()))
+    this.to_string_lossy().to_lowercase().hash(&mut place);
+    format!(r"\\.\pipe\thirdhand-{user}-{:016x}", place.finish())
 }
 
 /// Joins the process that stays, if there is one.
 pub fn connect() -> Option<Pipe> {
+    joins(name)
+}
+
+/// Whether something else has the name, as any account on this PC could: then nobody can serve here.
+pub fn is_taken() -> bool {
+    me().is_ok_and(|me| taken(&name(&me), &me))
+}
+
+/// Our own can be busy, which says nothing of anybody else.
+fn taken(name: &HSTRING, me: &str) -> bool {
+    match join(name, GENERIC_READ.0 | GENERIC_WRITE.0, 1) {
+        Ok(Some(pipe)) => !owner(pipe.0.0).is_ok_and(|owner| owner == me),
+        Ok(None) => false,
+        Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),
+    }
+}
+
+/// The same by the former name. That may be an older version, or the same process.
+pub fn connect_formerly() -> Option<Pipe> {
+    joins(former)
+}
+
+fn joins(name: fn(&str) -> HSTRING) -> Option<Pipe> {
     let me = me().ok()?;
-    let name = name(&me);
+    let pipe = join(&name(&me), GENERIC_READ.0 | GENERIC_WRITE.0, 20).ok()??;
+    // Someone else could have taken the name first.
+    (owner(pipe.0.0).ok()? == me).then_some(pipe)
+}
+
+/// It can't be told now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Unclear;
+
+/// The process that serves the pipe of this name, without a word to it. Nothing if there is none, and an
+/// error if that can't be told now.
+pub fn serves(name: &str) -> std::result::Result<Option<u32>, Unclear> {
+    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0, 2).map_err(|_| Unclear)? {
+        Some(pipe) => pipe.server().map(Some).ok_or(Unclear),
+        None => Ok(None),
+    }
+}
+
+/// Opens the pipe, if it is there.
+fn join(name: &HSTRING, access: u32, tries: usize) -> Result<Option<Pipe>> {
     let how = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
-    let access = GENERIC_READ.0 | GENERIC_WRITE.0;
-    for _ in 0..20 {
+    for _ in 0..tries {
         // SAFETY: the name outlives the call.
-        match unsafe { CreateFileW(&name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None) } {
-            Ok(h) => {
-                let pipe = Pipe(Arc::new(Handle(h)));
-                // Someone else could have taken the name first.
-                return (owner(h).ok()? == me).then_some(pipe);
-            }
+        match unsafe { CreateFileW(name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None) } {
+            Ok(h) => return Ok(Some(Pipe(Arc::new(Handle(h))))),
             Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => {
                 // SAFETY: as above.
-                let _ = unsafe { WaitNamedPipeW(&name, 500) };
+                let _ = unsafe { WaitNamedPipeW(name, 500) };
             }
-            Err(_) => return None,
+            Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => return Ok(None),
+            Err(why) => return Err(why),
         }
     }
-    None
+    Err(ERROR_PIPE_BUSY.to_hresult().into())
 }
 
 fn owner(pipe: HANDLE) -> Result<String> {
@@ -161,6 +252,15 @@ pub static OURS: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 /// Gives each connection to `each`, on this thread. Comes back at once if another process already does.
 pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
+    serve(name, each)
+}
+
+/// The same for those who ask for the former name.
+pub fn listen_formerly(each: impl Fn(Pipe)) -> io::Result<()> {
+    serve(former, each)
+}
+
+fn serve(name: fn(&str) -> HSTRING, each: impl Fn(Pipe)) -> io::Result<()> {
     let me = me()?;
     let name = name(&me);
     let mut only_me = PSECURITY_DESCRIPTOR::default();
@@ -174,27 +274,18 @@ pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
         lpSecurityDescriptor: only_me.0,
         bInheritHandle: false.into(),
     };
-    let mut first = FILE_FLAG_FIRST_PIPE_INSTANCE;
-    loop {
+    let one = |first| {
         let open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | first;
         let how = PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS;
         // SAFETY: the name and the attributes outlive the call.
         let h = unsafe {
             CreateNamedPipeW(&name, open, how, PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, Some(&safe))
         };
-        if h.is_invalid() {
-            let why = io::Error::last_os_error();
-            if first.0 != 0 {
-                return Err(why);
-            }
-            // The system is out of something for the moment.
-            let (_keep, never) = std::sync::mpsc::channel::<()>();
-            let _ = never.recv_timeout(Duration::from_millis(50));
-            continue;
-        }
-        first = FILE_FLAGS_AND_ATTRIBUTES(0);
-        let _ = OURS.set(());
-        let pipe = Pipe(Arc::new(Handle(h)));
+        if h.is_invalid() { Err(io::Error::last_os_error()) } else { Ok(Pipe(Arc::new(Handle(h)))) }
+    };
+    let mut pipe = one(FILE_FLAG_FIRST_PIPE_INSTANCE)?;
+    let _ = OURS.set(());
+    loop {
         // SAFETY: the state outlives the wait, which `io` makes. Somebody who was quicker than this
         // sets no event, so it is set for them.
         let came = pipe.io(|h, state| unsafe {
@@ -206,8 +297,23 @@ pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
                 other => other,
             }
         });
+        // The next one is there before this one can be gone: without any the name would be free for others, and whoever
+        // looks for it would take this for an older version.
+        let next = loop {
+            if let Ok(next) = one(FILE_FLAGS_AND_ATTRIBUTES(0)) {
+                break next;
+            }
+            // The system is out of something for the moment.
+            let (_keep, never) = std::sync::mpsc::channel::<()>();
+            let _ = never.recv_timeout(Duration::from_millis(50));
+        };
+        let gone = std::mem::replace(&mut pipe, next);
         if came.is_ok() {
-            each(pipe);
+            each(gone);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/pipe.rs"]
+mod tests;

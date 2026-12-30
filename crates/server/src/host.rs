@@ -26,9 +26,11 @@ use crate::work::Work;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What agents and people hear while it is being exchanged for another version, or ends.
-const UPDATING: &str =
+pub(crate) const UPDATING: &str =
     "thirdhand is being updated or ended, so nothing was done. Try again in a few seconds.";
-const GO_ON: &str = "Let agents use this computer's apps again?";
+/// What an agent hears then, above how far it came.
+const NO_MORE: &str =
+    "The program that asks doesn't speak for the person any more, so nothing more was done.";
 /// The most rules and layers that a stranger's agent can have. Each may be looked at for each of the others.
 const MOST_RULES: usize = 500;
 /// How long an update waits for a moment without calls or questions.
@@ -91,7 +93,7 @@ pub struct Host {
     window: Box<dyn Window>,
     who: Box<dyn Who>,
     pub(crate) stop: Stop,
-    work: Work,
+    pub(crate) work: Work,
     pub(crate) connected: Connected,
     pub(crate) connecting: Connecting,
     pub(crate) never: Never,
@@ -189,20 +191,6 @@ impl Host {
         let busy = "an agent is using this computer just now, or a question is open";
         let left = self.work.close(LULL, self.patience * 2, by).ok_or(busy)?;
         self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| (left, said))
-    }
-
-    /// Goes on, if the person says so. They may also have let agents go on in another window by then.
-    fn resume(&self) -> Result<&'static str, &'static str> {
-        if !self.is_stopped() {
-            return Ok("not stopped");
-        }
-        let _asks = self.work.begin().ok_or(UPDATING)?;
-        let times = self.stop.times();
-        let yes = self.confirmed(GO_ON, "You stopped it.", &|| false);
-        // Another copy may have stopped this one meanwhile.
-        self.look_at_note();
-        let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
-        if yes { self.stop.end(&self.engine, times) } else { still.map_or(Ok("not stopped"), Err) }
     }
 
     /// Serves one connection until it ends. What an agent asked for ends with it.
@@ -335,7 +323,8 @@ impl Program for Client<'_> {
         let Calls { known: mut caller, says, given } = calls;
         // Before anything else: until it is known whose it is, its rules only make it stricter.
         let over = || chat.ended() || self.host.is_stopped();
-        if !caller.speaks_for_person && self.host.who.waits(&self.peer, &over) {
+        let first = |most| chat.asks_elsewhere(None, most);
+        if !caller.speaks_for_person && self.host.who.waits(&self.peer, &first, &over) {
             match self.caller(&says, given.as_ref()) {
                 Ok(calls) => caller = calls.known,
                 Err(why) => return failed(why),
@@ -372,8 +361,10 @@ impl Program for Client<'_> {
         let unasked = signs.map(|signs| Unasked { host: self.host, signs, person });
         let person = unasked.as_ref().map_or(person, |unasked| unasked);
         let sent = !caller.caller.layers.is_empty();
-        let call =
-            Call { caller: caller.caller, person, cancelled: &|| chat.ended() || self.host.work.ends() };
+        // From the moment that it doesn't speak for the person any more, nothing goes on by what it said in their name.
+        let still = || !speaks || self.host.who.is(&self.peer, &says).speaks_for_person;
+        let cancelled = || chat.ended() || self.host.work.ends() || !still();
+        let call = Call { caller: caller.caller, person, cancelled: &cancelled };
         let engine = &self.host.engine;
         let mut out = match what {
             Tool::Look { app, file, filter } => {
@@ -381,6 +372,9 @@ impl Program for Client<'_> {
             }
             Tool::Act { app, steps } => engine.act(&call, app, steps),
         };
+        if out.failed && !still() {
+            out.text = format!("{NO_MORE}\n\n{}", out.text);
+        }
         if let Some(holds) = phones.as_ref().and_then(AtPhones::holds) {
             out.text += &holds;
         }

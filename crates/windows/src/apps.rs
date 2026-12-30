@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 use crate::start_menu::{Entry, entries};
-use crate::{No, desk, ears, front, kinds};
+use crate::{No, desk, ears, front, kinds, programs};
 
 /// What a program is, by its file and package: titles and names can lie.
 #[derive(Clone, Default, Debug)]
@@ -296,25 +296,8 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::resul
 
 fn start_program(exe: &Path, file: Option<&str>) -> Result<u32> {
     let file = file.map(|f| format!(" \"{f}\"")).unwrap_or_default();
-    let line = format!("\"{}\"{file}", exe.display());
-    let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
-    let how = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>() as u32,
-        dwFlags: STARTF_USESHOWWINDOW,
-        wShowWindow: SW_SHOWNOACTIVATE.0 as u16,
-        ..Default::default()
-    };
-    let mut started = PROCESS_INFORMATION::default();
-    let home = HSTRING::from(std::env::var_os("USERPROFILE").unwrap_or_default());
-    // SAFETY: the command line can be written to and ends with a zero, and both handles are closed here.
-    unsafe {
-        let (exe, line) = (HSTRING::from(exe.as_os_str()), Some(PWSTR(line.as_mut_ptr())));
-        let none = PROCESS_CREATION_FLAGS(0);
-        CreateProcessW(&exe, line, None, None, false, none, None, &home, &how, &mut started)?;
-        CloseHandle(started.hProcess)?;
-        CloseHandle(started.hThread)?;
-        Ok(started.dwProcessId)
-    }
+    let home = std::env::var_os("USERPROFILE").unwrap_or_default();
+    programs::begin(exe, &file, Path::new(&home), PROCESS_CREATION_FLAGS(0), SW_SHOWNOACTIVATE)
 }
 
 fn start_package(id: &str, file: Option<&str>) -> Result<u32> {
