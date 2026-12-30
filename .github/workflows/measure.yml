@@ -23,6 +23,10 @@ jobs:
       - timeout-minutes: 6
         run: python app/windows/suite/vouch.py
       - if: (success() || failure()) && matrix.os == 'windows-2025'
+        timeout-minutes: 6
+        run: |
+          $bad = 0; foreach ($n in 1..20) { python app/windows/suite/vouch.py the_right_one; if ($LASTEXITCODE) { $bad++ } }; "$bad of 20 red"; exit $bad
+      - if: (success() || failure()) && matrix.os == 'windows-2025'
         run: |
           python app/windows/suite/plant.py former-believed stays-open not-held not-taken-back; if ($LASTEXITCODE) { exit 1 }
           python -c "import sys; sys.argv=['p']; sys.path.insert(0,'app/windows/suite'); import plant; sys.exit(not all([plant.turns_red(n,*plant.SUITES[n]) for n in plant.EXAMPLE]))"

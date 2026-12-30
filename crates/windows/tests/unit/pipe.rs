@@ -24,8 +24,9 @@ fn a_pipe_says_who_serves_it_and_none_is_not_unclear() {
     };
     let _one = Handle(one);
     assert_eq!(serves(&name), Ok(Some(std::process::id())));
-    // It took that call for a client, and has no room for another.
+    // It took that call for a client, and has no room for another. That isn't somebody else's.
     assert_eq!(serves(&name), Err(Unclear));
+    assert!(!taken(&wide, &me().unwrap()));
 }
 
 /// 0.3.2 has these names for these paths. Rust doesn't promise that they stay so.

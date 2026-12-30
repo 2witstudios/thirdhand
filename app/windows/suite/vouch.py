@@ -29,14 +29,15 @@ def ends_all():
     while running: end(running.pop())
 atexit.register(ends_all)
 
-def thirdhand(says="", fresh=True, env=None, exe=None, never=False):
+def thirdhand(says="", fresh=True, env=None, exe=None, never=False, window=False):
     """Starts it anew, with what the person says when they are asked."""
     subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30)
     ends_all()
     if fresh: subprocess.run(["reg", "delete", r"HKCU\Software\thirdhand", "/v", "test-vouching", "/f"], capture_output=True)
-    for name in ("asked", "take-back", "give", "never"): (FOLDER / name).unlink(missing_ok=True)
+    for name in ("asked", "take-back", "give", "never", "window"): (FOLDER / name).unlink(missing_ok=True)
     (FOLDER / "says").write_text(says)
     if never: (FOLDER / "never").touch()
+    if window: (FOLDER / "window").touch()
     for _ in range(100):
         # The one before may still be ending, and then this one gives way to it.
         p = subprocess.Popen([exe or THIRDHAND, "serve", FOLDER], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -126,7 +127,8 @@ def the_same_file_by_other_names():
     for its, engine in zip(ways(THIRDHAND), ways(ENGINE)):
         thirdhand("yes", exe=its); assert believed(Client(*JOIN, exe=engine)), (its, engine)
 def somebody_else_has_the_name():
-    """thirdhand says so, and doesn't run without its pipe or with another."""
+    """thirdhand says so, and doesn't run without its pipe or with another. A pipe that lets nobody in stands for another
+    account's: a real second account wasn't tried."""
     subprocess.run([THIRDHAND, "quit"], capture_output=True, timeout=30); ends_all(); time.sleep(.3)
     p = subprocess.Popen([ENGINE, "take", PIPE], stderr=subprocess.PIPE); running.append(p); assert p.stderr.readline().strip() == b"taken"
     out = subprocess.run([THIRDHAND, "status"], capture_output=True, text=True, timeout=40)
@@ -189,7 +191,11 @@ def thirdhand_with_another_home():
     thirdhand("yes", env=env); not_believed(Client("join", PIPE, daemon(OTHER)), "doesn't run from your own account's folder")
     assert believed(Client(*JOIN)), "the person's own is, whatever it was started with"
 def while_its_pipe_is_busy():
-    thirdhand("yes"); not_believed(Client(*JOIN, "once"), "Windows doesn't say just now"); assert asked() == 0
+    """It takes a second to say that nothing can be said, so the question has to stand in thirdhand's window that long."""
+    (FOLDER / "form").unlink(missing_ok=True)
+    thirdhand("yes", window=True); c = Client(*JOIN, "once"); c.post("act", {"app": APP, "steps": [{"do": "click", "target": "Go"}]})
+    m = c.lines.get(timeout=LONG); assert m and "Windows doesn't say just now" in m.get("params", {}).get("message", ""), m
+    time.sleep(1); assert asked() == 0 and c.lines.empty() and "Go" not in form(), form()
 def nobody_answers():
     """The call waits, and does nothing before the end: the time that thirdhand gives them is cut short by their late no."""
     thirdhand(""); c = Client(*JOIN); n = c.post("look", {"app": APP}); time.sleep(1.5)
@@ -212,6 +218,7 @@ def taken_back_between_two_steps():
     n = c.post("act", {"app": APP, "steps": [{"do": "wait", "seconds": 4}, {"do": "wait", "seconds": 4}]}); time.sleep(1); began = time.time(); take_back()
     r = c.answer(n); assert r.get("isError") and time.time() - began < 3, f"{time.time() - began:.1f} s: {text(r)}"
 
+def form(): return (FOLDER / "form").read_text("utf8") if (FOLDER / "form").exists() else ""
 def errors(): return (FOLDER / "errors").read_text("utf8", "replace")[-1500:]
 
 ROWS = [the_right_one, without_a_yes, a_second_one_with_a_home_of_its_own, a_second_one_and_no_first, a_program_that_lies_elsewhere, the_same_file_by_other_names, somebody_else_has_the_name, the_relay, who_comes_by_the_former_name, the_copy_that_pu_starts, one_just_too_old, one_that_says_no_version, a_new_one_that_is_no_release, one_that_was_updated, an_older_purepoint, full_before_and_after_the_yes, never_ask_me_gives_no_yes, a_connection_that_was_left_to_another, thirdhand_with_another_home, while_its_pipe_is_busy, nobody_answers, taken_back_while_a_question_is_open, taken_back_between_two_steps]

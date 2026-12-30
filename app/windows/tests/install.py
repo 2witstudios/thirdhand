@@ -110,7 +110,7 @@ if len(sys.argv) > 3:
     first = home.parent.parent / "thirdhand"
     for turn in range(3):
         a, said, last = former(f"first tries, {turn}", first)
-        check("the last line says what to change", last == f"Your agents' settings still name {first}\\thirdhand.exe. Change it to {home}\\thirdhand.exe.", last); a.kill(); a.wait()
+        check("the last line says what to change", last == f"If an agent's settings name {first}\\thirdhand.exe, change that to {home}\\thirdhand.exe. Until then it has no Third Hand.", last); a.kill(); a.wait()
         check("it can't be started again there", not (first / "thirdhand.exe").exists(), list(first.glob("*")))
         subprocess.run([home / "thirdhand.exe", "quit"], capture_output=True, timeout=30)
 print("BAD:", BAD, flush=True); sys.stdout.flush(); os._exit(bool(BAD))

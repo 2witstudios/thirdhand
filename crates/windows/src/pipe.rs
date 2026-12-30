@@ -188,11 +188,15 @@ pub fn keeps_its_own() {
 
 /// Whether something else has the name, as any account on this PC could: then nobody can serve here.
 pub fn is_taken() -> bool {
-    let Ok(me) = me() else { return false };
-    match join(&name(&me), GENERIC_READ.0 | GENERIC_WRITE.0, 1) {
+    me().is_ok_and(|me| taken(&name(&me), &me))
+}
+
+/// Our own can be busy, which says nothing of anybody else.
+fn taken(name: &HSTRING, me: &str) -> bool {
+    match join(name, GENERIC_READ.0 | GENERIC_WRITE.0, 1) {
         Ok(Some(pipe)) => !owner(pipe.0.0).is_ok_and(|owner| owner == me),
         Ok(None) => false,
-        Err(Unclear) => true,
+        Err(why) => why.code() == ERROR_ACCESS_DENIED.to_hresult(),
     }
 }
 
@@ -215,14 +219,14 @@ pub struct Unclear;
 /// The process that serves the pipe of this name, without a word to it. Nothing if there is none, and an
 /// error if that can't be told now.
 pub fn serves(name: &str) -> std::result::Result<Option<u32>, Unclear> {
-    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0, 2)? {
+    match join(&HSTRING::from(name), FILE_READ_ATTRIBUTES.0, 2).map_err(|_| Unclear)? {
         Some(pipe) => pipe.server().map(Some).ok_or(Unclear),
         None => Ok(None),
     }
 }
 
 /// Opens the pipe, if it is there.
-fn join(name: &HSTRING, access: u32, tries: usize) -> std::result::Result<Option<Pipe>, Unclear> {
+fn join(name: &HSTRING, access: u32, tries: usize) -> Result<Option<Pipe>> {
     let how = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
     for _ in 0..tries {
         // SAFETY: the name outlives the call.
@@ -233,10 +237,10 @@ fn join(name: &HSTRING, access: u32, tries: usize) -> std::result::Result<Option
                 let _ = unsafe { WaitNamedPipeW(name, 500) };
             }
             Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => return Ok(None),
-            Err(_) => return Err(Unclear),
+            Err(why) => return Err(why),
         }
     }
-    Err(Unclear)
+    Err(ERROR_PIPE_BUSY.to_hresult().into())
 }
 
 fn owner(pipe: HANDLE) -> Result<String> {
