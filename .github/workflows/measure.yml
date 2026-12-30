@@ -1,0 +1,68 @@
+name: Measure
+on: { push: { branches: [pu/measure-firefox-landing2] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  # The prototype's checks, on the new program. Its test apps are used as they are.
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+      - name: The same with a fault planted, that every program with such windows is sent to a browser
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build, kept | Out-Null
+          Copy-Item target/release/examples/at-full.exe kept; Copy-Item crates/windows/src/drawn.rs kept
+          $now = Get-Content -Raw crates/windows/src/drawn.rs; $new = $now.Replace(" && apps::runs(pid, kinds::BROWSERS))", " && (true || apps::runs(pid, kinds::BROWSERS)))"); if ($new -eq $now) { exit 1 }
+          [IO.File]::WriteAllText("$PWD/crates/windows/src/drawn.rs", $new)
+          cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/release/examples/at-full.exe app/windows/suite/build/at-full-main.exe
+          Copy-Item kept/drawn.rs crates/windows/src/drawn.rs; Copy-Item kept/at-full.exe target/release/examples/at-full.exe
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          # An app with nothing but Windows' own window for files.
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  suite:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 26
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/firefox.py] } }
+    env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 11
+        run: python app/windows/suite/web/firefox.py
+      - name: With the fault the mail program has to be sent to a browser, and nothing else fails
+        shell: bash
+        timeout-minutes: 11
+        run: |
+          cp app/windows/suite/build/at-full-main.exe app/windows/suite/build/at-full.exe
+          if python app/windows/suite/web/firefox.py > main.txt 2>&1; then cat main.txt; echo "not noticed"; exit 1; fi
+          cat main.txt; if grep "^FAIL" main.txt | grep -v "a mail program, look"; then exit 1; fi
+          grep -c "^FAIL a mail program, look" main.txt
