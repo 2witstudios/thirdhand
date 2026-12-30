@@ -1,6 +1,6 @@
 name: Measure
-run-name: "The release head: dialogs that a key closes, and the loan"
-on: { push: { branches: [pu/choice-dialogs2] } }
+run-name: "The release head: dialogs that a key opens"
+on: { push: { branches: [pu/choice-dialogs3] } }
 permissions: { contents: read, actions: read }
 env: { PYTHONUTF8: 1 }
 jobs:
@@ -21,10 +21,10 @@ jobs:
             git worktree add "../$($arm[0])" $arm[1]; Push-Location "../$($arm[0])"; cargo build --release --locked --quiet -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }; Pop-Location
           }
       - run: ./.github/clear-desktop.ps1
-      - name: Dialogs that a key closes
+      - name: Dialogs that a key opens
         run: |
           foreach ($name in 'win32', 'winforms', 'wpf') { foreach ($of in 'without', 'with') {
             Copy-Item "../$of/target/release/thirdhand.exe", "../$of/target/release/examples/at-full.exe" app/windows/suite/build -Force
-            python app/windows/suite/dialogs.py $of $name 20
+            python app/windows/suite/opens.py $of $name 20
           } }
           exit 0
