@@ -1,6 +1,6 @@
 name: Measure
-run-name: "The release head: a person who types on in another app, keys from behind"
-on: { push: { branches: [pu/choice-steady] } }
+run-name: "The release head: a person who types on in another app, five keys from behind in one call"
+on: { push: { branches: [pu/choice-steady5] } }
 permissions: { contents: read, actions: read }
 env: { PYTHONUTF8: 1 }
 jobs:
@@ -25,6 +25,6 @@ jobs:
         run: |
           foreach ($of in 'without', 'with', 'with', 'without') {
             Copy-Item "../$of/target/release/thirdhand.exe", "../$of/target/release/examples/at-full.exe" app/windows/suite/build -Force
-            python app/windows/suite/steady.py $of ${{ matrix.app }} 100
+            python app/windows/suite/steady.py $of ${{ matrix.app }} 40
           }
           exit 0
