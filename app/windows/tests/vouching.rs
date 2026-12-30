@@ -1,5 +1,5 @@
-//! The same program for `app/windows/suite/vouch.py`: whom it believes is decided by the shipped code, but it trusts a
-//! PurePoint from a version that doesn't exist yet, and what the person presses stands in a file. Nobody else is asked, and the
+//! The same program for `app/windows/suite/vouch.py`: whom it believes is decided by the shipped code, and what the person presses
+//! stands in a file. Nobody else is asked, and the
 //! answer is no. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
@@ -33,9 +33,8 @@ fn asks(folder: &std::path::Path, over: &dyn Fn() -> bool) -> windows_hands::que
 #[cfg(windows)]
 fn serve(folder: std::path::PathBuf) -> Result<String, String> {
     use callers::{Callers, Wanted};
-    let wanted = Wanted::here().map(|here| Wanted { since: Some([0, 23, 0]), ..here });
     let said = folder.clone();
-    let callers = Callers::new(wanted, "test-vouching", Box::new(move |over| asks(&said, over)));
+    let callers = Callers::new(Wanted::here(), "test-vouching", Box::new(move |over| asks(&said, over)));
     let host = stays::host(true, Box::new(callers.clone()))?;
     let (theirs, its) = (callers.clone(), std::sync::Arc::clone(&host));
     // The person takes it back once this file is there, and it goes when that is done.

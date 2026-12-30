@@ -155,10 +155,9 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item prototype/build/windows/* app/windows/suite/build -Force
           Copy-Item target/release/thirdhand.exe, target/release/contract-form.exe, target/release/examples/at-full.exe, target/release/examples/vouching.exe app/windows/suite/build -Force
-          # In PurePoint's place, once with a version that is too old.
+          # In PurePoint's place.
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           & $csc /nologo /out:app\windows\suite\build\standin.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
-          & $csc /nologo /define:OLD /out:app\windows\suite\build\standin-old.exe app\windows\suite\Standin.cs; if ($LASTEXITCODE) { exit 1 }
           # An app with nothing but Windows' own window for files.
           & $csc /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4

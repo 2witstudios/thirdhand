@@ -1,16 +1,13 @@
-//! What Windows says of a program: which one is at the other end of a pipe, where it lies, and which version it is.
+//! What Windows says of a program: which one is at the other end of a pipe, and where it lies.
 //! Nothing here goes by the environment, which whoever starts a program makes up.
 
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{FILETIME, WAIT_TIMEOUT};
-use windows::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
-};
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::GetUserProfileDirectoryW;
-use windows::core::{HSTRING, PWSTR, w};
+use windows::core::PWSTR;
 
 use crate::pipe::{Handle, Pipe, token};
 
@@ -98,26 +95,6 @@ pub fn resolved(path: &Path) -> Option<PathBuf> {
 pub fn same(a: &Path, b: &Path) -> bool {
     let plain = |path: &Path| path.to_str().map(str::to_lowercase);
     plain(a).is_some_and(|a| Some(a) == plain(b))
-}
-
-/// The version that a program's file says it is.
-pub fn version(file: &Path) -> Option<[u16; 3]> {
-    let file = HSTRING::from(file);
-    // SAFETY: takes a name of ours.
-    let long = unsafe { GetFileVersionInfoSizeW(&file, None) };
-    let mut all = vec![0u8; long as usize];
-    let (mut at, mut size) = (std::ptr::null_mut(), 0);
-    // SAFETY: the buffer is passed with its length. What is found lies in it, and is as long as it says.
-    unsafe {
-        GetFileVersionInfoW(&file, None, long, all.as_mut_ptr().cast()).ok()?;
-        let found = VerQueryValueW(all.as_ptr().cast(), w!("\\"), &mut at, &mut size).as_bool();
-        if !found || (size as usize) < size_of::<VS_FIXEDFILEINFO>() {
-            return None;
-        }
-        let about = at.cast::<VS_FIXEDFILEINFO>().read_unaligned();
-        let (high, low) = (about.dwFileVersionMS, about.dwFileVersionLS);
-        Some([(high >> 16) as u16, high as u16, (low >> 16) as u16])
-    }
 }
 
 #[cfg(test)]
