@@ -109,18 +109,21 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     let ordinary = || desk::windows().into_iter().filter(|w| !always_on_top(w.handle));
     let (before, since): (Vec<_>, _) = (ordinary().map(|w| (w.handle, w.pid)).collect(), ears::tick());
     does();
-    // It can take as long as the app asks something. What the person laid otherwise by then stays so.
-    if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
-        return;
-    }
-    for (window, above) in risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>()) {
-        lay(window, above);
+    let now = || ordinary().map(|w| w.handle).collect::<Vec<_>>();
+    // At once, or the next focus takes the order before this for theirs. The owner of a dialog is found only once that is back.
+    for _ in &before {
+        // It can take as long as the app asks something. What the person laid otherwise by then stays so.
+        if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            return;
+        }
+        let Some(&(window, above)) = risen(pid, &before, &now()).first() else { return };
+        lay_now(window, above);
     }
 }
 
 /// The app's windows that rose, and what each belongs under: the nearest that was over it and is still there. It rose if it
 /// lies over that one now. The person may have brought up a window of theirs meanwhile, or closed one, and that alone moves
-/// nothing. The owner of a dialog rises with it, and goes back with it too. The topmost are first.
+/// nothing. The owner of a dialog rises with it, and is named once that is back. The topmost are first.
 fn risen(pid: u32, before: &[(isize, u32)], now: &[isize]) -> Vec<(isize, isize)> {
     let at = |window: isize| now.iter().position(|w| *w == window);
     let rose = |(n, &(window, _)): (usize, &(isize, u32))| {

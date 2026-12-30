@@ -57,7 +57,7 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
 }
 
 /// What the field itself holds: the box around it can say something older.
-fn text(edit: isize, until: Moment) -> Option<String> {
+pub(crate) fn text(edit: isize, until: Moment) -> Option<String> {
     let most = ask(edit, WM_GETTEXTLENGTH, 0, 0, until).filter(|n| *n < 32_768)? + 1;
     let mut held = vec![0u16; most];
     let got = ask(edit, WM_GETTEXT, most, held.as_mut_ptr() as isize, until).filter(|n| *n < most)?;

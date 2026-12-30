@@ -1,15 +1,16 @@
 //! Controls of Windows' own toolkit. They are set by message, and then their app is told the way the
 //! control itself would tell it: a value set from outside is shown and never told.
 
-use engine::hands::{Answer, Moment};
+use engine::hands::{Answer, Moment, What};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETSEL};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
+use crate::files::text;
 use crate::read::Node;
-use crate::{No, clock, desk, focus, person};
+use crate::{No, clock, desk, ears, focus, lock, person};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -63,14 +64,22 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     let kind = style(node.window) as i32 & BS_TYPEMASK;
     // One that its app draws itself may go by the mouse and nothing else, so it gets the click or nothing.
     let clicked = [BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind);
-    if own && !clicked {
+    // A radio button that marks itself is chosen by having the focus.
+    if kind != BS_AUTORADIOBUTTON && (own || node.control.role != Role::Radio) {
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
-        return match focus::window(node, until) {
-            Err(No::CAME) => Err(No::CAME),
-            Err(No::Hung) => Ok(Answer::Silent),
-            _ => press_unfocused(node, until),
+        let left = match leave_for(node, until) {
+            Err(no @ (No::CAME | No::UNLEFT)) => return Err(no),
+            Err(No::Hung) => return Ok(Answer::Silent),
+            left => left != Ok(false),
         };
+        still_can(node)?;
+        if !left {
+            ears::tell(desk::app_of(node.window), What::LeaveUnheard, clock::now());
+        }
+        if own && !clicked {
+            return press_unfocused(node, until);
+        }
     }
     match focus::press(node) {
         // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
@@ -79,6 +88,45 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
         Err(No::THEIRS) if !clicked => press_unfocused(node, until),
         pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
     }
+}
+
+/// The fields that a text went into, with it, and that weren't left by us since. Their app may not have taken it yet.
+static UNLEFT: std::sync::Mutex<Vec<(Node, isize, Option<String>)>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn unleft(node: &Node, field: isize, until: Moment) {
+    let (kept, mut all) = ((node.clone(), field, text(field, until)), lock(&UNLEFT));
+    all.retain(|u| u.1 != field && desk::process_of(u.1) != 0);
+    all.push(kept);
+}
+
+/// Enters each such field of a window, in the order they were written, unless it was changed since, and then this control of it.
+/// Gives whether each got the focus. If one can't be left it is [`No::UNLEFT`].
+fn leave_for(node: &Node, until: Moment) -> Result<bool, No> {
+    let (mut all, here) = (lock(&UNLEFT).clone(), |u: isize| desk::root(u) == desk::root(node.window));
+    all.retain(|u| here(u.1) && text(u.1, until).is_none_or(|t| Some(t) == u.2));
+    let mut each = true;
+    for next in all.iter().map(|u| &u.0).chain([node]) {
+        each &= match focus::window(next, until) {
+            // Another field can have the focus, and isn't left then.
+            Err(No::Front) if all.is_empty() => false,
+            Err(no) if all.is_empty() || matches!(no, No::Hung | No::CAME) => return Err(no),
+            // Else no button of it could be pressed as long as they are there. The agent is told.
+            Err(No::THEIRS) if focus::is_behind_its_own(node.window) => false,
+            has => has.map_err(|_| No::UNLEFT)?,
+        };
+    }
+    lock(&UNLEFT).retain(|u| !(each && here(u.1)));
+    Ok(each)
+}
+
+/// As the focus left a field, the app can have switched the button off, or opened something over the window. And the computer can be
+/// locked by now. The app would hear of the press all the same.
+fn still_can(node: &Node) -> Result<(), No> {
+    person::can_work(false)?;
+    if !desk::usable(node.window) {
+        return Err(No::Disabled);
+    }
+    if desk::usable(desk::root(node.window)) { Ok(()) } else { Err(No::Changed) }
 }
 
 /// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.
@@ -90,16 +138,8 @@ fn press_unfocused(node: &Node, until: Moment) -> Result<Answer, No> {
     };
     let get = || ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung);
     let is = if marks > 0 { get()? } else { 0 };
-    // As the focus left a field, the app can have switched the button off, or opened something over the window. And the
-    // computer can be locked by now. The window would hear of the press all the same.
     if node.element.0.is_some() {
-        person::can_work(false)?;
-        if !desk::usable(node.window) {
-            return Err(No::Disabled);
-        }
-        if !desk::usable(desk::root(node.window)) {
-            return Err(No::Changed);
-        }
+        still_can(node)?;
     }
     if marks > 0 && ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
         // It may still change when it wakes.

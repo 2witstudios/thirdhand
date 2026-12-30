@@ -59,9 +59,11 @@ struct App {
     dialog: HWND,
     name: String,
     email: String,
+    kept: String,
     plan: usize,
     news: bool,
     new_name: String,
+    kept_name: String,
     note: String,
     front: bool,
 }
@@ -147,7 +149,11 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             });
             log("changed", label, json!(now));
         }
-        (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
+        (EMAIL | NEW_NAME, EN_KILLFOCUS) => {
+            let now = text(control);
+            APP.with_borrow_mut(|a| *(if id == EMAIL { &mut a.kept } else { &mut a.kept_name }) = now);
+            log("left", if id == EMAIL { "Email" } else { "New name" }, Value::Null);
+        }
         // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, switches Save off, or is busy for a while.
         (DATE, EN_KILLFOCUS) => {
             let now = text(control);
@@ -188,7 +194,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", "Newsletter", json!(on));
         }
         (SAVE, BN_CLICKED) => {
-            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "plan": PLANS.get(a.plan), "newsletter": a.news }));
+            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "kept": a.kept, "plan": PLANS.get(a.plan), "newsletter": a.news }));
             log("saved", "Save", form);
             say("Saved");
         }
@@ -215,7 +221,8 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
         (REFRESH, _) => log("menu", "Actions > Refresh", Value::Null),
         (USE | CANCEL, BN_CLICKED) => {
             if id == USE {
-                let name = APP.with_borrow(|a| a.new_name.clone());
+                let (name, kept) = APP.with_borrow(|a| (a.new_name.clone(), a.kept_name.clone()));
+                log("kept", "New name", json!(kept));
                 log("renamed", "New name", json!(name));
                 say("Renamed");
             } else {
@@ -250,7 +257,7 @@ fn activated(on: bool) {
 fn rename(main: HWND) {
     // SAFETY: a class registered at the start, and a live owner. Disabling the owner is what makes it modal.
     let dialog = unsafe { CreateWindowExW(WS_EX_DLGMODALFRAME, w!("Proof"), w!("Rename"), WS_POPUPWINDOW | WS_CAPTION, 140, 160, 320, 170, Some(main), None, None, None) }.unwrap_or_default();
-    APP.with_borrow_mut(|a| (a.dialog, a.new_name) = (dialog, String::new()));
+    APP.with_borrow_mut(|a| (a.dialog, a.new_name, a.kept_name) = (dialog, String::new(), String::new()));
     add(dialog, w!("STATIC"), "New name", 0, 0, (16, 10, 240, 18));
     add(dialog, w!("EDIT"), "", ES_AUTOHSCROLL | WS_BORDER.0 as i32, NEW_NAME, (16, 30, 240, 24));
     add(dialog, w!("BUTTON"), "Use this name", 0, USE, (16, 70, 130, 28));

@@ -78,6 +78,9 @@ impl No {
     const THEIRS: No = No::Cannot(
         "the person is in another window of this app, and its windows share one keyboard: this would take what they type, or type into their window. Nothing was done. Do it another way, or once they have left the app",
     );
+    const UNLEFT: No = No::Cannot(
+        "Nothing was pressed. Text you typed in this window is in its field, but the app may take it only once the field is left, and that can't be done just now, for instance while the person is in another window of this app. Press again later.",
+    );
     const CAME: No = No::Cannot(
         "the person came to another window of this app just as this one took the keyboard, so it ended there: what they typed in that moment may be in this window. Check it, and tell them",
     );

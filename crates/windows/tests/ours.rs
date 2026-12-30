@@ -176,8 +176,6 @@ fn no_key_after_a_click_closed_the_agents_window() {
     s.they_click("Contract", FIELD);
     pause(2200);
     s.click("Opens now");
-    let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
-    assert_eq!(text("Now"), "mine", "{out}");
     let closed = s.click("Closes");
     assert!(window("Now").is_none(), "{closed}");
     s.is_there("Theirs");

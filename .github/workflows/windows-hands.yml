@@ -223,6 +223,10 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
         timeout-minutes: 10
         run: python app/windows/suite/left.py ${{ matrix.app }}
+      - name: A text is taken by its app before Save is pressed, or Save isn't pressed
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 8
+        run: python app/windows/suite/unleft.py ${{ matrix.app }} 3
       - name: A field that gets the focus brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 5

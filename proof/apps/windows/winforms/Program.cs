@@ -29,6 +29,7 @@ sealed class MainForm : Form
     readonly ComboBox plan = new() { AccessibleName = "Plan", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
     readonly CheckBox news = new() { Text = "Newsletter", AutoSize = true };
     readonly ListBox orders = new() { AccessibleName = "Parcels", Width = 260, Height = 120 };
+    string kept = "", valid = "";
     readonly Label status = Said("Ready");
 
     protected override bool ShowWithoutActivation => true;
@@ -40,14 +41,20 @@ sealed class MainForm : Form
         plan.Items.AddRange(Shared.Plans); plan.SelectedIndex = 0; orders.Items.AddRange(Shared.Orders);
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        email.Validating += (_, e) => { if (email.Text.StartsWith("bad")) { e.Cancel = true; Log.Write("asked", "Email"); MessageBox.Show(this, "That is no address.", "Email"); } else valid = email.Text; };
+        email.Leave += (_, _) => { kept = email.Text; Log.Write("left", "Email"); };
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
         news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
         orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Parcels", orders.Text);
         var updates = new CheckBox { Text = "Updates", AutoSize = true, ThreeState = true, Visible = Shared.Beside };
         updates.CheckStateChanged += (_, _) => Log.Write("changed", "Updates", (int)updates.CheckState); // 0 is no mark, 1 a check mark, 2 the one in between
+        var save = Press("Save", Save);
+        // What stands in the field says what the app does: it switches Save off as the field is left, or lets nothing else have the focus.
+        email.Leave += (_, _) => save.Enabled = !email.Text.StartsWith("off"); email.TextChanged += (_, _) => save.Enabled = true;
+        save.GotFocus += (_, _) => { if (email.Text.StartsWith("back")) email.Focus(); };
         var buttons = new FlowLayoutPanel { AutoSize = true };
-        buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
+        buttons.Controls.AddRange([save, Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
         var clears = new FlowLayoutPanel { AutoSize = true };
         clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
@@ -72,7 +79,7 @@ sealed class MainForm : Form
     static Label Said(string text) => new() { Text = text, AutoSize = true };
     static Button Press(string text, Action then) { var b = new Button { Text = text, AutoSize = true }; b.Click += (_, _) => then(); return b; }
 
-    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, kept, valid, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
     async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()
