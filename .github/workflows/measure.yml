@@ -5,8 +5,8 @@ concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   key:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    timeout-minutes: 110
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [1, 2] } }
     env: { PYTHONUTF8: 1 }
     steps:
       # This branch: main with the trial in it. Its code in crates/windows/src and crates/engine is main's.
@@ -20,5 +20,5 @@ jobs:
           Add-Content head/crates/windows/Cargo.toml "`n[[test]]`nname = `"lost_key`""
           foreach ($one in 'main', 'head') { Push-Location $one; git log -1 --format="$one is %h %s"; rustup toolchain install; cargo test -p windows-hands --locked --test lost_key --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
       - run: ./main/.github/clear-desktop.ps1
-      - run: python main/app/windows/suite/lost_key.py main head 60 145
-        timeout-minutes: 160
+      - run: python main/app/windows/suite/lost_key.py main head 30 80
+        timeout-minutes: 95

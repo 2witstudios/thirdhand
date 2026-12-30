@@ -56,5 +56,5 @@ def main():
                 if r[1] != "in time": print(f"cycle {n}, {who} {how}, round {r[0]}: {r[1]}, after {r[2]} ms; the app was there {r[3]} ms; into the agent's app: {r[5]}; {r[6]}", flush=True)
         if sum(broken.values()) > 20: print("too many blocks break"); break
         if n % 10 == 9: print(f"{n + 1} cycles", {f"{w} {h}": len(r) for (w, h), r in all.items()}, flush=True)
-    sys.exit(bool(told(all, broken, 300)))
+    sys.exit(bool(told(all, broken, 5 * cycles)))
 if __name__ == "__main__": main()

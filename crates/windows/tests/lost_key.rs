@@ -97,6 +97,10 @@ fn a_key_after_an_app_was_sent_back() {
     // Keys that went into the agent's app instead.
     let astray = form.book.with_extension("txt.keys");
     for round in 0..5 {
+        // A key from the round before is told first: until it is, no step is done.
+        if how != "alone" {
+            engine.look(&call, Some("Contract"), None, None);
+        }
         person(&format!("clicks {theirs}"));
         pass(&form, 1100);
         let (mut came, mut there) = (None, Duration::ZERO);
