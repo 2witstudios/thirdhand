@@ -1,0 +1,90 @@
+name: measure
+on: { push: { branches: ["pu/measure-two-reds"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    strategy: { fail-fast: false, matrix: { include: [{ tree: ours, ref: 1c4682338974c74768bcc276300b07560739a272 }, { tree: main, ref: 27ed17cd }] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: git checkout -q ${{ matrix.ref }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p windows-hands --bin contract-form; if ($LASTEXITCODE) { exit 1 }
+      - name: The prototype and its test apps
+        run: |
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/contract-form.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.tree }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  electron:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { tree: [ours, main], n: [1, 2, 3, 4, 5] } }
+    env: { PYTHONUTF8: 1, PROOF: proof-apps }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/proof-win, path: proof-apps }
+      - working-directory: proof-apps/proof/apps/electron
+        run: npm install --no-audit --no-fund; npx install-electron
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.tree }}" }
+      - name: Whole answers of the steps that failed
+        run: |
+          $f = "app/windows/suite/toolkits.py"; $t = [IO.File]::ReadAllText("$PWD/$f"); $new = $t.Replace("[o[:120] for _, o in outs]", "[o for ok, o in outs if not ok]")
+          if ($new -eq $t) { throw "nothing changed" }; [IO.File]::WriteAllText("$PWD/$f", $new)
+          # The same, with nothing but the one check, over and over.
+          $only = $new.Replace("def main(names):`n", "def main(names):`n    check.CHECKS = [nothing_opens_over_the_person] * 25; bad = check.main(names); mcp.stop(); return bad`n").Replace("def main(names):`r`n", "def main(names):`r`n    check.CHECKS = [nothing_opens_over_the_person] * 25; bad = check.main(names); mcp.stop(); return bad`r`n")
+          if ($only -eq $new) { throw "nothing changed" }; [IO.File]::WriteAllText("$PWD/app/windows/suite/toolkits_only.py", $only)
+      - run: ./.github/clear-desktop.ps1
+      - name: The job as it is
+        timeout-minutes: 8
+        run: python app/windows/suite/toolkits.py electron
+      - name: The one check, 25 times
+        if: success() || failure()
+        timeout-minutes: 9
+        run: python app/windows/suite/toolkits_only.py electron
+  undrawn:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 28
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: suites-ours }
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 24
+        run: python app/windows/suite/web/undrawn.py edge heavy 8
+  # What the job's limit of 30 minutes cut off in run 52800558191.
+  question:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands -p thirdhand-windows --locked --no-run
+      - run: ./.github/clear-desktop.ps1
+      - name: Nobody answers for the person
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
