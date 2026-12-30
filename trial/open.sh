@@ -1,5 +1,6 @@
 #!/bin/bash
-# VERSION=1.2.3 open.sh <released zip>: only on a hosted Mac. The signed app as somebody gets it: judged by macOS, installed by the line in the release notes, opened.
+# VERSION=1.2.3 open.sh <signed zip>: only on a hosted Mac. The signed app as somebody gets it: judged by macOS, installed by install.sh, opened.
+# Only the download in install.sh is replaced, since nothing is released yet.
 set -euo pipefail
 [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "only on GitHub's hosted machines" >&2; exit 1; }
 zip=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); w=$(mktemp -d); app=/Applications/thirdhand.app hand=/Applications/thirdhand.app/Contents/MacOS/thirdhand
@@ -12,8 +13,9 @@ mkdir "$w/got"; ditto -x -k "$zip" "$w/got"
 xattr -rw com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$w/got/thirdhand.app"
 is "macOS's verdict" "$(spctl --assess --type execute --verbose=2 "$w/got/thirdhand.app" 2>&1)" "source=Notarized Developer ID"
 is "Apple's answer is in it" "$(xcrun stapler validate "$w/got/thirdhand.app" 2>&1)" "worked"
-# The line from the notes, word for word, with nothing replaced.
-is "the install line" "$(curl -fsSL https://github.com/2witstudios/thirdhand/releases/latest/download/install.sh | sh 2>&1)" "claude mcp add"
+sed "s#/usr/bin/curl .* \"\$FROM\"#/bin/cp '$zip' \"\$new/zip\"#" app/mac/install.sh > "$w/install.sh"
+[ "$(diff app/mac/install.sh "$w/install.sh" | grep -c '^>')" = 1 ] || fail "not just the download was replaced"
+is "install.sh" "$(sh "$w/install.sh" 2>&1)" "claude mcp add"
 is "it answers" "$("$hand" running)" "${VERSION:?}"
 is "without the permission" "$("$hand" status)" "doesn't let it use any app yet"
 is "app-store" "$($app/Contents/Helpers/app-store.app/Contents/MacOS/app-store 2>&1)" "app-store check"
