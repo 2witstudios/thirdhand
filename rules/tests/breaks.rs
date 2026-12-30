@@ -209,19 +209,19 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "11376 shipped lines in crates/windows/ and app/windows/,",
+        "11385 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more(
         "suite",
         "app/windows/suite/last.rs",
-        "11376 shipped lines in crates/windows/ and app/windows/,",
+        "11385 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("mac", "crates/mac/src/last.rs", "9899 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
     says(&found, "66 shipped lines in app/mac/install.sh,");
     let found = all_full("install-windows").breaks("app/windows/install.ps1", &"# a\n".repeat(112));
-    says(&found, "106 shipped lines in app/windows/install.ps1,");
+    says(&found, "112 shipped lines in app/windows/install.ps1,");
     one_more("mac-app", "app/mac/last.swift", "2344 shipped lines in crates/mac-app/ and app/mac/,");
 }
 

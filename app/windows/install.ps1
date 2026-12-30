@@ -95,7 +95,7 @@ function Install-ThirdHand {
             try {
                 Tell $first status
                 # An agent that asks for something just now starts it again, until its file is gone.
-                foreach ($n in 1..20) { Tell $first quit; Remove-Item $first -Force -ErrorAction SilentlyContinue; if (-not (Test-Path $first)) { break } }
+                foreach ($n in 1..20) { Tell $first quit; Remove-Item $first -Force -ErrorAction SilentlyContinue; if ($LASTEXITCODE -or -not (Test-Path $first)) { break } }
             } finally { if (Test-Path $first) { Rename-Item $first "thirdhand.exe.$([guid]::NewGuid()).old" } }
         }
     } finally {

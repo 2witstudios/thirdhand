@@ -170,7 +170,7 @@ pub(crate) fn serve(host: Arc<Host>, callers: Option<Callers>) -> Said {
         loop {
             let _ = pipe::listen_formerly(|pipe| also(pipe, true));
             let _ = never.recv_timeout(pause);
-            pause = (pause * 2).min(ENDS);
+            pause = (pause * 2).min(Duration::from_secs(1));
             end_former();
         }
     });
@@ -246,8 +246,8 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
             let over = its.is_none_or(|its| its.ends(ENDS));
             over.then_some(said).ok_or("it still runs".to_owned())
         };
-        // Both are told, also if the first can't end.
-        let said: Vec<_> = now.into_iter().chain(former).map(quit).collect();
+        // Both are told, also if the first can't end. The settings ask from within the new one, which ends with that.
+        let said: Vec<_> = former.into_iter().chain(now).map(quit).collect();
         let said = said.into_iter().collect::<Result<Vec<_>, _>>();
         return Some(said.map(|all| all.into_iter().next().unwrap_or("it wasn't running".to_owned())));
     }

@@ -76,7 +76,8 @@ fn the_name_from_before_is_taken_as_soon_as_it_is_free() {
     std::fs::create_dir_all(&folder).unwrap();
     let exe = folder.join("thirdhand.exe");
     std::fs::copy(THIRDHAND, &exe).unwrap();
-    let name = former(&exe);
+    // The folder may be known by a short name, and the one that stays goes by the whole one.
+    let name = former(&windows_hands::programs::resolved(&exe).unwrap());
     // One that is ending: it still has the name, and nobody can talk to it any more.
     let holds = format!(
         "$p = [IO.Pipes.NamedPipeServerStream]::new('{name}', 'Out'); 'held'; [void][Console]::In.ReadLine()"
