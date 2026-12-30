@@ -2,7 +2,7 @@ name: Proof on Windows
 # A push that changes something tested here does ten runs of the witness; on demand it does fifty.
 on:
   workflow_dispatch:
-  push: { paths: [windows/**, proof/apps/**, proof/witness/**, bench/here.py, bench/mcp.py, .github/workflows/proof-windows.yml] }
+  push: { branches: ["**"], paths: [windows/**, proof/apps/**, proof/witness/**, bench/here.py, bench/mcp.py, .github/workflows/proof-windows.yml] }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-windows-${{ github.ref }}", cancel-in-progress: true }

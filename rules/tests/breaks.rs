@@ -73,6 +73,17 @@ fn a_test_that_waits_for_a_file_that_is_gone() {
 }
 
 #[test]
+fn a_workflow_that_every_tag_would_start() {
+    let file = ".github/workflows/a.yml";
+    for (i, push) in [" { paths: [a/**] }", "\n    # Why.\n    paths: [a/**]"].into_iter().enumerate() {
+        let on = |push: &str| format!("on:\n  push:{push}\n  workflow_dispatch:\njobs:\n  a: b\n");
+        let tree = Tree::new(&format!("tags{i}"));
+        tree.write(".github/workflows/b.yml", &on(&push.replace("paths:", "branches: [\"**\"], paths:")));
+        says(&tree.breaks(file, &on(push)), "a.yml: every tag would start it");
+    }
+}
+
+#[test]
 fn a_platform_or_app_named_in_the_engine() {
     for (i, line) in
         ["fn on_mac() {}", "struct WindowsHands;", "// as in Safari", "const X: &str = \"slack\";"]

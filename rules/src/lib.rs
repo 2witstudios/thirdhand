@@ -276,6 +276,7 @@ pub fn check(root: &Path) -> Vec<String> {
             found.extend(manifest::check(&f.path, &f.text));
         }
         found.extend(personal(&f.path, &f.text));
+        found.extend(started(f));
     }
     found.extend(targets::check(&files));
     found.extend(watched(&files));
@@ -307,6 +308,16 @@ fn watched(files: &[File]) -> Vec<String> {
 fn ships(path: &str) -> bool {
     let tests = path.contains("/tests/") || path.split('/').nth(2) == Some("suite") && path.ends_with(".py");
     path.starts_with("app/") && !tests || path.starts_with("crates/") && path.contains("/src/")
+}
+
+/// A tag has no paths, so it starts every workflow that names paths alone.
+fn started(f: &File) -> Option<String> {
+    let mut lines = f.text.lines().skip_while(|l| !l.starts_with("  push:"));
+    let push = lines.next()?.to_owned() + &lines.take_while(|l| l.starts_with("   ")).collect::<String>();
+    let names = |what: &str| push.contains(what);
+    let any =
+        f.path.starts_with(".github/workflows/") && names("paths:") && !names("branches:") && !names("tags:");
+    any.then(|| format!("{}: every tag would start it, as it names paths and no branches", f.path))
 }
 
 /// What git tracks, and what it would if it were added. Going by a folder's name would let anything hide
