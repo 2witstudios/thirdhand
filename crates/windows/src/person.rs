@@ -26,14 +26,11 @@ const KEYS: [(HOT_KEY_MODIFIERS, VIRTUAL_KEY); 2] = [
 /// Which of them this process has, once it has tried.
 static OURS: OnceLock<Option<usize>> = OnceLock::new();
 
-/// Takes one of them for this thread. With `MOD_NOREPEAT` Windows counts it as another key, so it has to be free without that first.
+/// Takes one of them for this thread.
 fn take() -> Option<usize> {
-    // SAFETY: the key belongs to this thread, and so does the one that is let go.
-    let free = |held, key: VIRTUAL_KEY| unsafe {
-        let _ = UnregisterHotKey(None, 1);
-        RegisterHotKey(None, 1, held, key.0.into()).is_ok()
-    };
-    KEYS.iter().position(|(held, key)| free(*held, *key) && free(*held | MOD_NOREPEAT, *key))
+    // SAFETY: the key belongs to this thread.
+    let free = |held, key: VIRTUAL_KEY| unsafe { RegisterHotKey(None, 1, held, key.0.into()) }.is_ok();
+    KEYS.iter().position(|(held, key)| free(*held | MOD_NOREPEAT, *key))
 }
 
 /// What the person has to know if Ctrl+Alt+Escape doesn't stop agents. Waits until [`stop_key`] has tried.

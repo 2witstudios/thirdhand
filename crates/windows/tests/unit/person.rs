@@ -79,7 +79,8 @@ fn only_a_rule_that_is_off_or_not_there_leaves_it_to_the_person() {
     assert!(on(ERROR_ACCESS_DENIED, &[]) && on(ERROR_SUCCESS, &text("yes")) && is_on(ERROR_MORE_DATA, None));
 }
 
-/// Another app has the first key, and then every one, in either of the two forms that Windows counts as two keys.
+/// Another app has the first key, and then every one, with `MOD_NOREPEAT` as we take it or without. Each has a number of its own: a
+/// second key under the same number lets go of the first.
 #[test]
 fn the_key_that_was_taken_is_the_one_that_is_said() {
     // The keys that it takes go with its thread.
