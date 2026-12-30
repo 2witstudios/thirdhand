@@ -169,6 +169,10 @@ const PASSWORD: &str = "This key may have gone into a password field. Stop typin
 
 /// The receipts of a letter and a step after it, if this is said of the letter so long after the start.
 fn typed(said: &[(u64, What)]) -> String {
+    pressed("x", said)
+}
+
+fn pressed(key: &str, said: &[(u64, What)]) -> String {
     let widgets = vec![w(Role::Window, "Notes"), w(Role::Area, "Text")];
     let mut app = FakeApp::new(1, "Notes", widgets);
     app.manner = Manner::Promised;
@@ -182,7 +186,7 @@ fn typed(said: &[(u64, What)]) -> String {
             world.by_itself(1, Duration::from_millis(*ms), Does::Heard(*what));
         }
     }
-    desk.does(&[("press", "x", ""), ("type", "Text", "Ana")]).text
+    desk.does(&[("press", key, ""), ("type", "Text", "Ana")]).text
 }
 
 #[test]
@@ -245,7 +249,8 @@ fn a_cursor_in_another_field_after_the_key_is_told() {
         [("return", 1004, "Card number"), ("x", 1004, "Card number"), ("return", 1005, "Password")]
     {
         let text = beside(key, cursor, None);
-        let says = format!("The cursor is in another field now, \"{name}\". The key may have gone there");
+        let says =
+            format!("The cursor is in another field after it, \"{name}\". The key may have gone there");
         assert!(text.contains("1. SENT") && text.contains(&says), "{key}: {text}");
         assert_eq!(text.contains(FORM), key == "return", "{key}: {text}");
     }
@@ -253,13 +258,24 @@ fn a_cursor_in_another_field_after_the_key_is_told() {
     assert!(own.contains(FORM), "{own}");
     // In a frame of another website that the agent hasn't been let into: that there is one, and not its name.
     let frame = beside("return", 1008, None);
-    assert!(frame.contains("another field now. The key") && !frame.contains("Balance"), "{frame}");
+    assert!(frame.contains("another field after it. The key") && !frame.contains("Balance"), "{frame}");
     // Its own field, a button, and a key that neither types nor sends.
     for (key, cursor) in [("return", 1003), ("return", 1006), ("tab", 1004), ("right", 1004)] {
-        assert!(!beside(key, cursor, None).contains("another field now"), "{key} {cursor}");
+        assert!(!beside(key, cursor, None).contains("another field after it"), "{key} {cursor}");
     }
     let sent = beside("return", 1004, Some(1));
     assert!(sent.contains(FORM), "seen before the form was gone: {sent}");
     let new = beside("return", 1004, Some(0));
-    assert!(!new.contains("another field now"), "a new page puts the cursor anywhere: {new}");
+    assert!(!new.contains("another field after it"), "a new page puts the cursor anywhere: {new}");
+}
+
+/// Return's form takes the page along before any look finds the cursor there. The platform can have seen it.
+#[test]
+fn a_moment_in_another_field_is_told_of_return() {
+    const WAS: &str =
+        "The cursor was in another field after it. The key may have gone there, and can have sent its form.";
+    let text = pressed("return", &[(300, What::Moved(Ticket(0)))]);
+    assert!(text.contains("1. SENT") && text.contains(WAS) && text.contains("2. confirmed"), "{text}");
+    let another = pressed("return", &[(300, What::Moved(Ticket(77)))]);
+    assert!(!another.contains("another field"), "{another}");
 }

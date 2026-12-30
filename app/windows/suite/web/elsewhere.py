@@ -58,7 +58,7 @@ def rest():
     if u.GetForegroundWindow() != window: [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]
     clicks.click(400, 480); tap(CTRL, L); tap(ESC); tap(ESC); clicks.click(400, 480); time.sleep(2.3); came.clear(); free.clear()
 def lines(out): return [l[:230] for l in out.splitlines() if re.match(r"\d+\. ", l)]
-SAYS, times = "The cursor is in another field now", collections.defaultdict(list)
+SAYS, times = "in another field after it", collections.defaultdict(list)
 def round_(name, n):
     late_, row = name.startswith("late-"), name.removeprefix("late-"); rest(); wait = n * .02 / max(ROUNDS - 1, 1) if late_ else (0, 0, .005, .015, .03, .06)[n % 6]; saw = []
     if not c.act(app, ("type", "Field", ""), ("click", "Field"))[0]: saw.append("the field wasn't clicked")

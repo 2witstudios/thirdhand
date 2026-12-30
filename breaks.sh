@@ -14,7 +14,7 @@ break_it() {
     format) echo 'fn  a( ) { }' >> $engine; part=fmt says='Diff in' ;;
     lint) printf '\n/// Never what you want.\npub fn a(x: Option<u8>) -> u8 {\n    x.unwrap()\n}\n' >> $engine; part=lint says='used `unwrap()`' ;;
     fault-gone) sed 's/ && !old_news/ \&\& !older_news/' crates/engine/src/receipt.rs > c.tmp; mv c.tmp crates/engine/src/receipt.rs; part=faults says='receipt.rs says that 0 times, not once' ;;
-    fault-twice) echo '// self.0.contains(&ticket)' >> crates/engine/src/watch.rs; part=faults says='watch.rs says that 2 times, not once' ;;
+    fault-twice) echo '// self.0.contains(&what)' >> crates/engine/src/watch.rs; part=faults says='watch.rs says that 2 times, not once' ;;
     name) printf '// Safari does this differently.\n' >> $engine; part=rules says='the engine names "Safari"' ;;
     unsafe) printf '\n/// Never here.\npub fn a() {\n    unsafe {}\n}\n' >> $engine; part=rules says='`unsafe` outside the platform crates' ;;
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;

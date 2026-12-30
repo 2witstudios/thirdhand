@@ -47,7 +47,7 @@ pub(crate) struct Run<'a> {
     /// When each step began.
     pub(crate) began: Vec<Moment>,
     /// The websites the step is done on, once that was judged.
-    pub(crate) on: Option<Vec<Site>>,
+    pub(crate) on: Option<(Vec<Site>, Option<bool>)>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
     /// What else the receipts say: of the front, and of a list that stays open.
@@ -237,11 +237,12 @@ impl<'a> Run<'a> {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
-        let first = self.on.get_or_insert_with(|| now.clone());
+        let in_page = action.control().map(Control::in_page);
+        let (first, was) = self.on.get_or_insert_with(|| (now.clone(), in_page));
         if now.iter().any(|site| !first.contains(site)) {
             return Err(failed(match self.cursor.get() {
-                // It was judged for something of the app's own, so no page can have gone.
-                _ if first.is_empty() && on_cursor(&action) => LEFT,
+                // Out of the page or into it, whatever became of the page.
+                _ if on_cursor(&action) && was.is_some() && in_page.is_some() && *was != in_page => LEFT,
                 None => MOVED,
                 Some(_) => ELSEWHERE,
             }));
@@ -331,10 +332,10 @@ impl<'a> Run<'a> {
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 return unseen(why);
             }
-            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told));
+            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
+            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told, heard));
             let changed = !self.told.same(&before);
             let changed_by_it = changed && beside.is_none();
-            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
             if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed_by_it && lost.is_none()) {
                 return receipt;
             }

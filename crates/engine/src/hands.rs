@@ -321,6 +321,8 @@ pub enum What {
     Landed(Ticket),
     /// Since the key with this ticket, a password field in its window got longer or shorter. Only the length is read.
     InPassword(Ticket),
+    /// Since this Return, another field of the page it was judged for had the cursor, if only for a moment.
+    Moved(Ticket),
     /// The app is gone.
     Quit,
     /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
@@ -358,7 +360,12 @@ impl What {
             What::LeaveUnheard => Some(
                 "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",
             ),
-            What::Changed | What::Handled(_) | What::Landed(_) | What::InPassword(_) | What::Quit => None,
+            What::Changed
+            | What::Handled(_)
+            | What::Landed(_)
+            | What::InPassword(_)
+            | What::Moved(_)
+            | What::Quit => None,
         }
     }
 }

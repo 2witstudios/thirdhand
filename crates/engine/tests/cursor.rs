@@ -288,7 +288,8 @@ fn a_cursor_off_the_page_is_said_to_be_that() {
 #[test]
 fn a_cursor_that_leaves_the_page_or_comes_back_is_no_other_website() {
     let (own, field) = (Id(1002), Id(1004));
-    for (from, to) in [(own, field), (field, own)] {
+    // A browser can fail to say which page it draws while the list under its address field opens.
+    for (from, to, untold) in [(own, field, false), (field, own, false), (field, own, true)] {
         for key in ["x", "return", "ctrl+a"] {
             let mut told = 0;
             for nth in 0..40 {
@@ -308,7 +309,11 @@ fn a_cursor_that_leaves_the_page_or_comes_back_is_no_other_website() {
                 let calls = std::cell::Cell::new(0);
                 let moves = || {
                     calls.set(calls.get() + 1);
-                    (calls.get() > nth).then(|| desk.fake.world().apps[0].focus = Some(to));
+                    if calls.get() > nth {
+                        let mut world = desk.fake.world();
+                        world.apps[0].focus = Some(to);
+                        world.apps[0].widgets[2..].iter_mut().for_each(|w| w.hidden = untold);
+                    }
                     false
                 };
                 let steps = serde_json::json!([{"do": "press", "target": key}]);
@@ -319,7 +324,10 @@ fn a_cursor_that_leaves_the_page_or_comes_back_is_no_other_website() {
                 told += usize::from(moved);
             }
             // The other rounds went on with the cursor where it was then, or were over before it moved.
-            assert!(told > 0 || (from, key) != (own, "return"), "it was never said");
+            assert!(
+                told > 0 || key != if untold { "x" } else { "return" } || !untold && from == field,
+                "it was never said"
+            );
         }
     }
 }

@@ -12,7 +12,7 @@ use windows::Win32::UI::Accessibility::*;
 
 use crate::read::Key;
 use crate::session::Session;
-use crate::{clock, ears, lock, quirks, uia};
+use crate::{clock, ears, lock, quirks, read, uia};
 
 /// A longer text isn't read on: the front is lent meanwhile. In the units that Windows counts texts in.
 const LONGEST: i32 = 20_000;
@@ -169,6 +169,15 @@ impl Before {
     /// The key went, and this was the answer to that. Looks what comes of it, on a thread of its own: neither the front nor the call waits for that.
     pub(crate) fn went(self, pid: u32, ticket: Ticket, sent: Answer) -> Answer {
         lock(&KEYS).of(pid, &self.page).goes(&self.key);
+        if self.key.is("return") {
+            // Its form can take the page along at once.
+            drop(std::thread::spawn(move || {
+                if ears::until(pid, quirks::LANDS, || self.left()) {
+                    ears::tell(pid, What::Moved(ticket), clock::now());
+                }
+            }));
+            return answer(sent, false);
+        }
         let sent = answer(sent, !self.gives.is_empty() || !self.secrets.is_empty());
         if sent != Answer::Promised {
             return sent;
@@ -186,6 +195,13 @@ impl Before {
             }
         }));
         sent
+    }
+
+    /// Whether another field has the cursor, and the page is still that one: a new page can put it anywhere.
+    fn left(&self) -> bool {
+        let now = uia::focused().filter(|e| e.secure() || read::sort(e) == UIA_EditControlTypeId);
+        now.is_some_and(|e| e.number_in_system() != self.field.number_in_system())
+            && value(&self.field).is_some()
     }
 
     fn grew(&self) -> bool {

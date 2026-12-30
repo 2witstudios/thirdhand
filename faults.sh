@@ -513,10 +513,12 @@ ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option &
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)) ~ (0..99).any(|n| heard.said(What::Landed(Ticket(n))))
 password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
-moved-cursor-called-a-website@cursor ~ run.rs ~ _ if first.is_empty() && on_cursor(&action) => LEFT, ~ _ if false && on_cursor(&action) => LEFT,
-other-field-not-told@landing ~ receipt.rs ~ (field && (sends || key.puts())).then ~ (field && !field && (sends || key.puts())).then
-new-page-taken-for-a-move@landing ~ receipt.rs ~ (seen.get(seen.focus?)?, seen.get(at.id)?) ~ (seen.get(seen.focus?)?, ())
-withheld-field-named@landing ~ receipt.rs ~ told.get(now.id).filter(|c| !c.label ~ seen.get(now.id).filter(|c| !c.label
+moved-cursor-called-a-website@cursor ~ run.rs ~ _ if on_cursor(&action) && was.is_some() ~ _ if false && was.is_some()
+other-field-not-told@landing ~ receipt.rs ~ if !(sends || key.puts()) || now ~ if true || now
+new-page-taken-for-a-move@landing ~ receipt.rs ~ .filter(|_| seen.get(at.id).is_some()) ~ 
+withheld-field-named@landing ~ receipt.rs ~ now.and_then(|c| told.get(c.id)) ~ now
+moment-not-told@landing ~ receipt.rs ~ && !heard.said(What::Moved(acted.ticket)) ~ && (true || !heard.said(What::Moved(acted.ticket)))
+moment-of-another-key@landing ~ receipt.rs ~ && !heard.said(What::Moved(acted.ticket)) ~ && !(0..99).any(|n| heard.said(What::Moved(Ticket(n))))
 confirmed-beside-it@landing ~ run.rs ~ changed && beside.is_none() ~ changed
 sent-form-forgotten@landing ~ run.rs ~ beside = beside.or_else(|| ~ beside = None.or_else(||
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {

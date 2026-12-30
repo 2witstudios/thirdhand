@@ -323,17 +323,22 @@ pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> 
 
 /// What is said if a key's page has the cursor in another field than the one it was meant for: it can have put it there before it took the key.
 /// On a page, and where that field still is: a new page puts the cursor anywhere. The name is told only if the agent may see it.
-pub(crate) fn beside(acted: &Acted, seen: &View, told: &View) -> Option<String> {
+pub(crate) fn beside(acted: &Acted, seen: &View, told: &View, heard: &Heard) -> Option<String> {
     let Action::Keys(key, Some(at)) = &acted.action else { return None };
-    let (now, _) = (seen.get(seen.focus?)?, seen.get(at.id)?);
-    let field = now.id != at.id && (now.role.writes() || now.secure) && (now.in_page() || at.in_page());
+    let other =
+        |c: &&Control| c.id != at.id && (c.role.writes() || c.secure) && (c.in_page() || at.in_page());
+    let now = seen.focus.and_then(|id| seen.get(id)).filter(other).filter(|_| seen.get(at.id).is_some());
     let sends = key.is("return");
-    let name = told.get(now.id).filter(|c| !c.label.is_empty()).map(|c| format!(", \"{}\"", c.label));
+    if !(sends || key.puts()) || now.is_none() && !heard.said(What::Moved(acted.ticket)) {
+        return None;
+    }
+    let name = now.and_then(|c| told.get(c.id)).filter(|c| !c.label.is_empty());
+    let (name, is) = (
+        name.map_or(String::new(), |c| format!(", \"{}\"", c.label)),
+        if now.is_some() { "is" } else { "was" },
+    );
     let form = if sends { ", and can have sent its form" } else { "" };
-    (field && (sends || key.puts())).then(|| {
-        let name = name.unwrap_or_default();
-        format!("The cursor is in another field now{name}. The key may have gone there{form}.")
-    })
+    Some(format!("The cursor {is} in another field after it{name}. The key may have gone there{form}."))
 }
 
 /// The receipt when no evidence came.

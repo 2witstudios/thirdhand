@@ -43,6 +43,10 @@ check("typing with pauses", 5, form, .08, 1.6, 1, 8, keys=True)
 check("typing without a pause", 5, form, .06, .06, 0, 4, keys=True)
 def opened(): fixture(); return left()
 check("typing on after a pop-up was clicked", 5, opened, .08, .4, 0, 5, keys=True)
+def keys():
+    fixture(); ok, out, ms = c.act(APP, ("type", "Full name", ""), ("click", "Full name"), *[("press", k) for k in "adalove"]); time.sleep(.3); held = re.search(r'"Full name" = "([^"]*)"', c.look(APP)[1])
+    return bool(held) and held[1] == "adalove" and "may have got it" not in out, f"{held and held[1]} {[l[:200] for l in out.splitlines() if 'FAILED' in l or 'may have got it' in l]} {out}", ms
+check("typing with pauses while keys are pressed in an app behind", 5, keys, .08, 1.6, 1, 8, keys=True)
 here.close(APP); STATE.unlink(missing_ok=True)
 from web import Web
 w = Web(); a = str(w.pid); n = 0
@@ -53,11 +57,6 @@ def page():
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    def keys():
-        """Every key needs the browser in front for a moment, which is lent between their letters."""
-        ok, out, ms = c.act(a, ("type", "Version", ""), ("click", "Version"), *[("press", k) for k in "12345"]); time.sleep(.3); held = re.search(r'"Version" = "([^"]*)"', c.look(a)[1])
-        return bool(held) and held[1] == "12345" and "may have got it" not in out, f"{held and held[1]} {out}", ms
-    check("typing with pauses while keys are pressed in a page behind", 5, keys, .08, 1.6, 1, 8, keys=True)
     import clicks; from clicks import bring
     def consoles():
         all = set()
