@@ -29,7 +29,7 @@ pub(crate) fn what_stood_there_before(folder: &Path) {
         // Else the first row has.
         form::build(folder);
     }
-    let theirs = form::open(folder, 70);
+    let theirs = form::open(folder, 30);
     let program = folder.join("saved");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/saved/main.swift");
     let built = Command::new("swiftc").args(["-swift-version", "5", source, "-o"]).arg(&program).status();
