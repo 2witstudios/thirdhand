@@ -171,8 +171,17 @@ impl<W: Clone + Eq + Hash> Asked<W> {
 
 /// The most characters that name the files, and that name a folder. With the longest name of a website all of it then
 /// fits where a question is shown, which cuts what doesn't. Files that can't be told there aren't known.
-const MOST: usize = 480;
+pub(crate) const MOST: usize = 480;
 const FOLDER: usize = 200;
+
+/// Whether a question can name all of these whole, and says what they are called.
+pub(crate) fn fits(files: &[String]) -> bool {
+    let long: usize = files.iter().map(|path| path.chars().count() + AND.len()).sum();
+    !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
+}
+
+/// Said of a step that can give one, if nobody can tell which.
+pub(crate) const WHICH: &str = ", which can give a file (it can't be told which) to the website";
 
 /// Between two of them.
 const AND: &str = " and the file ";
@@ -295,7 +304,7 @@ pub(crate) fn note(app: &App, action: &Action, view: &View, things: &[Thing], fo
             // Which keys is said at the end.
             let keys = matches!(action, Action::Keys(..));
             let title = if keys { found.title.clone() } else { done(action, &found.title) };
-            found.title = format!("{title}, which can give a file (it can't be told which) to the website");
+            found.title = title + WHICH;
             found.risks.retain(|risk| *risk != Risk::Upload);
             found.risks.insert(0, Risk::Upload);
             if !found.risks.contains(&Risk::Unclear) {
@@ -333,15 +342,11 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
         _ => false,
     };
     let window = view.file_windows.iter().find(|w| !things.is_empty() && things.iter().all(|t| does(w, t)));
-    let shown = |files: &Vec<String>| {
-        let long: usize = files.iter().map(|path| path.chars().count() + AND.len()).sum();
-        !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
-    };
     let button = window.and_then(|w| view.get(w.open)).map_or(String::new(), |c| c.label.clone());
     // Whatever it is that opens them: with one such window it is for the page of that.
     let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
     let page = page.and_then(|w| w.page.clone());
-    Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
+    Some(Given { files: window.and_then(|w| w.files.clone()).filter(|files| fits(files)), page, button })
 }
 
 /// Notes what this agent put into a window's field for files: of that field it is told its own words alone.

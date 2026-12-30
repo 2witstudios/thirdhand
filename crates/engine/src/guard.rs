@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 use crate::clipboard::{self, Pastes};
 pub use crate::deed::{Case, No};
-use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
+use crate::deed::{Offer, PERSON, TWO, barred, deed, never, offer, yes_to};
 use crate::first;
 use crate::folders::looks_into;
 use crate::forbidden::forbidden;
@@ -227,6 +227,11 @@ impl Guard {
         if let Some(no) = no.or_else(|| withheld(app, action, view, table)) {
             return Verdict::Never(no);
         }
+        // A no to the file is one before the button is pressed for it.
+        let with = table.with.as_ref().and_then(|with| Some((with, with.ruling(table, action)?)));
+        if let Some((_, file)) = with.as_ref().filter(|(_, file)| file.answer == Answer::Never) {
+            return Verdict::Never(never(app, file));
+        }
         let mut ruling = table.rule(&deed);
         let words = |found: &Found| asking::words(&case, found);
         let mut what = None;
@@ -256,12 +261,26 @@ impl Guard {
                 go(ruling.by, None, goes.unwrap_or_default())
             }
             Answer::Never => Verdict::Never(never(app, &ruling)),
+            // They were asked about this file before the page's button was pressed.
+            Answer::Ask if covered(table, action, found.as_ref(), &ruling) => {
+                let goes = found.map(|found| words(&found).goes);
+                go([ruling.lets, vec![By::here(PERSON)]].concat(), None, goes.unwrap_or_default())
+            }
+            // What it says beside it are the person's files. A "never" holds.
+            Answer::Ask if table.tidies.is_some() && table.tidies == action.control().map(|c| c.id) => {
+                go([ruling.lets, vec![By::here(TIDIES)]].concat(), None, String::new())
+            }
             Answer::Ask if waits(&found) => {
                 go([ruling.lets, vec![By::here(LATER)]].concat(), None, String::new())
             }
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
-                let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
+                let mut found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
+                let both = with.filter(|(with, file)| with.joins(&case, &found, &ruling, file));
+                if let Some((with, _)) = &both {
+                    with.names(&mut found);
+                    what = None;
+                }
                 // Being in front or on a website is so for the steps after it as well.
                 let stays = |need: &Need| match need.what {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
@@ -269,7 +288,11 @@ impl Guard {
                 };
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
                 let confirms = asking::confirming(&case, &deed.button.name);
-                let offer = offer(&ruling, &deed, *marked, confirms, lacks);
+                let offer = match both {
+                    // No rule can say both, and one for the file alone would spare no question.
+                    Some(_) => Offer { each_time: Some(TWO), ..Offer::default() },
+                    None => offer(&ruling, &deed, *marked, confirms, lacks),
+                };
                 let exactly = Exactly::of(&case, &found, table.pastes.get());
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
@@ -285,7 +308,9 @@ impl Guard {
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
                 let whole = question.what.len();
-                question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
+                let files = |ruling: &Ruling| ruling.by.contains(&By::here(FILES));
+                let files = files(&ruling) || both.as_ref().is_some_and(|(_, file)| files(file));
+                question.what += if files { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
@@ -295,6 +320,7 @@ impl Guard {
                     return Verdict::Ask(Box::new(question));
                 }
                 handing::looked(table, action, view);
+                both.iter().for_each(|(with, _)| with.agreed());
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 go(ruling.by, Some(Box::new(question)), along)
             }
@@ -325,6 +351,11 @@ impl Guard {
             said => Err(handing::no(&question, said)),
         }
     }
+}
+
+/// Whether the person's yes to a page's button was to this file as well.
+fn covered(table: &Table, action: &Action, found: Option<&Found>, ruling: &Ruling) -> bool {
+    table.with.as_ref().zip(found).is_some_and(|(with, found)| with.covers(action, found, ruling))
 }
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
@@ -359,5 +390,5 @@ fn arrives(table: &Table, app: &App, deed: &Deed, around: Option<&Site>) -> Resu
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
 }
 
-/// No list of options that we opened stays open.
+/// No list of options and no window for files that we opened stays open.
 const TIDIES: &str = "always/tidies";

@@ -137,6 +137,10 @@ impl Hands for Fake {
         self.world().awaited.push(page.clone());
     }
 
+    fn attaches(&self, _: &str) -> bool {
+        self.world().apps.iter().any(|app| app.opens.as_ref().is_some_and(|opens| opens.way.is_some()))
+    }
+
     fn person(&self) -> Person {
         let mut world = self.world();
         world.report();
@@ -297,6 +301,10 @@ impl World {
         });
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = self.app(run).ok_or(Trouble::Gone)?;
+        if let Some(there) = app.shows(&action) {
+            self.changed(run);
+            return Ok(if there { Answer::Told } else { Answer::Promised });
+        }
         let (lag, manner) = (Duration::from_millis(app.lag), app.manner);
         let once = twist == Some(Twist::Echo) && matches!(action, Action::Write(..) | Action::Set(..));
         let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes || once);

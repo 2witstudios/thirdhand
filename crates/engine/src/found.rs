@@ -27,6 +27,8 @@ pub(crate) struct Found {
     pub(crate) given: Option<Given>,
     /// What was chosen for it and never asked about: each with its kinds, as a question says it.
     pub(crate) open: Vec<(Id, String)>,
+    /// The file that it is pressed for, as a question says it that is about both.
+    pub(crate) with: String,
 }
 
 impl Found {

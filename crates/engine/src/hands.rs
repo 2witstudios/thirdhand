@@ -84,6 +84,14 @@ pub trait Hands: Sync {
     /// come, however late, none is another page's.
     fn awaits(&self, app: &App, page: &Place);
 
+    /// Whether a window for files without a field for the path can be brought to this file, as [`FileWindow::field`] says, and
+    /// the file may be looked up before the person is asked: then one question is for the page's button and the file.
+    ///
+    /// [`FileWindow::field`]: crate::view::FileWindow::field
+    fn attaches(&self, _path: &str) -> bool {
+        false
+    }
+
     /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a
     /// call, tell the record ([`FrontRecord::answered`](crate::record::FrontRecord::answered)).
     fn person(&self) -> Person;
