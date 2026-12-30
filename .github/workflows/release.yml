@@ -109,7 +109,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: release-mac, path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
 
-  # Signed by nobody for now, so Windows warns whoever starts it.
+  # Signed by nobody for now, so Windows warns whoever starts it, and Smart App Control blocks it.
   windows:
     name: "Build for Windows: ${{ matrix.chip }}"
     needs: version
@@ -130,7 +130,10 @@ jobs:
           Compress-Archive thirdhand/* $env:ZIP
       # What is in the archive, and not what was built.
       - env: { VERSION: "${{ needs.version.outputs.version }}" }
-        run: Expand-Archive $env:ZIP tried; python .github/try-windows.py tried $env:VERSION
+        run: |
+          Expand-Archive $env:ZIP tried
+          python .github/try-windows.py tried $env:VERSION; if ($LASTEXITCODE) { exit 1 }
+          python app/windows/tests/install.py $env:ZIP $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
 
