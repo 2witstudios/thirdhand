@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::clipboard::{look, pasted};
-use crate::done_on::{sites, went};
+use crate::done_on::{on_cursor, sites, went};
 use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -14,7 +14,7 @@ use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
-use crate::receipt::{self, Evidence, Reason, Receipt, failed};
+use crate::receipt::{self, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
@@ -25,6 +25,7 @@ use crate::{halt::Going, handing};
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
 pub(crate) const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+const LEFT: &str = "The cursor moved meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.
@@ -46,7 +47,7 @@ pub(crate) struct Run<'a> {
     /// When each step began.
     pub(crate) began: Vec<Moment>,
     /// The websites the step is done on, once that was judged.
-    pub(crate) on: Option<Vec<Site>>,
+    pub(crate) on: Option<(Vec<Site>, Option<bool>)>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
     /// What else the receipts say: of the front, and of a list that stays open.
@@ -236,9 +237,15 @@ impl<'a> Run<'a> {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
-        let first = self.on.get_or_insert_with(|| now.clone());
+        let in_page = action.control().map(Control::in_page);
+        let (first, was) = self.on.get_or_insert_with(|| (now.clone(), in_page));
         if now.iter().any(|site| !first.contains(site)) {
-            return Err(failed(if self.cursor.get().is_none() { MOVED } else { ELSEWHERE }));
+            return Err(failed(match self.cursor.get() {
+                // Out of the page or into it, whatever became of the page.
+                _ if on_cursor(&action) && was.is_some() && in_page.is_some() && *was != in_page => LEFT,
+                None => MOVED,
+                Some(_) => ELSEWHERE,
+            }));
         }
         Ok(action)
     }
@@ -319,19 +326,24 @@ impl<'a> Run<'a> {
             let words = format!("It was done, but not seen: {}", why.words);
             Receipt::Sent(Reason::new(words).done().stopping())
         };
+        // A form that is sent takes its field along, so this is asked at every look.
+        let mut beside = None;
         loop {
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 return unseen(why);
             }
-            let changed = !self.told.same(&before);
             let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
-                return Receipt::Confirmed(evidence);
+            beside = beside.or_else(|| receipt::beside(acted, &self.seen, &self.told));
+            let changed = !self.told.same(&before);
+            let changed_by_it = changed && beside.is_none();
+            if let Some(receipt) = receipt::told(acted, &self.seen, heard, changed_by_it && lost.is_none()) {
+                return receipt;
             }
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let hopes = receipt::may_come(acted, &self.seen, heard);
             if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
-                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost);
+                let which = beside.or_else(|| receipt::unseen(acted, &self.seen));
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost).because(which);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

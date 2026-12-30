@@ -74,6 +74,10 @@ harness = false
 name = "undrawn"
 harness = false
 
+[[test]]
+name = "moved"
+harness = false
+
 # It locks the screen for good, so it is the last one.
 [[test]]
 name = "locked"

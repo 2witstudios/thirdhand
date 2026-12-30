@@ -81,13 +81,21 @@ Two of these need explaining.
 | The platform answers | It means |
 |---|---|
 | `Handled` | the app has already said it handled this |
-| `Promised` | the app will say so, in an event with this action's ticket |
+| `Promised` | more may be said, in an event with this action's ticket: that the app handled it, or where a key landed. If nothing is, that proves nothing |
 | `Told` | it went a way the app hears, and nothing more will be said |
 | `Shown` | the control was given it; the app may not know |
 | `Silent` | no answer in time; it may or may not have happened |
 | `PutBack` | only of `Front`: all windows of the app were minimised, and one was put back; the receipt says so |
 
 `Shown` is what a platform answers unless a test proves better, control by control.
+
+**Where a key landed.** A page takes a key when it gets to it, in whatever has the cursor then, and no system says which field that was. So a platform can read the field before the key, work out what the key gives there, and look again for up to 1 s. Nobody waits for that, and the front is given back meanwhile. On Windows it reads for 100 ms at most, as the front is lent meanwhile: after that the key goes without a sign, and no password field is looked for. If the field shows just that text, it says `Landed`, and the receipt is `confirmed`. Any other text says nothing, as a page can put in capitals or spaces. Of Return, arrows and commands no `Landed` is ever said: they leave no text. The receipt is `sent` then, as without all this. One more thing is said: if a password field got longer or shorter meanwhile, it says `InPassword`, and the step is `sent`, tells it and stops the list. What the browser gives for a password field is counted and dropped at once; it is never kept, told or logged. A password field that is gone says nothing.
+
+**The cursor is in another field after the key.** That is all there is to go by for Return, and it needs nothing of a platform but the look that comes after each step. If a letter, a deletion or Return was judged for one field on a page, and one of the looks while its receipt is made finds the cursor in another field, or if it was judged for the browser's own field and the cursor is in a page's field that was there before the key, the receipt is `sent` and says so, names that field if the agent may see it, and says of Return that it can have sent that field's form. It doesn't stop the list, as many pages move the cursor on by themselves after Return. It isn't said of Tab, arrows, Escape or shortcuts, which are meant to move or put nothing in. A page that moves the cursor and has it back by the next look isn't noticed. Nor is one that the system reports later than what the key wrote, as Chrome on the Mac sometimes does: then the answer shows the letter in the other field, and not the sentence.
+
+**Return, and the field is gone.** A form that is sent mostly takes its page along before any look, and before the system reports that the cursor moved. So after a Return on a page whose field isn't there any more, the receipt says that it can't be seen which field took it, and that it can have sent another form. It is said of every such Return, also of the many that did what they were meant to: nothing tells the two apart.
+
+A key that got no `Landed` can still come, much later and in another field of that page. So no key like it gets one in that page from then on, also if the page is left and comes back, or the late one would pass for it. And no deletion gets one, nor a key that replaces more than one character, as long as any key that puts or takes a character, a cut too, went into that page and had no sign of its own, whether it is still on its way or landed unseen: a text that got shorter can be the doing of any of them. Nothing takes such a key out again while that browser runs. A key meant for the browser's own field, such as its address bar, counts the same way for every page of that browser. Texts stay with the platform: the events have the ticket and nothing else. What it can't tell: a page that copies one field into another, and a step still on its way that leaves just the text this key gives: a paste, a cut, an undo, a deleted word or a text typed at once, or a late Return or Tab that leaves what a deletion does. Then the key is told as confirmed, though it may have gone elsewhere. Return, Tab and a paste aren't counted for a deletion, as they never have a sign: after the first one no deletion on that page would ever have one again. They pass for one only by chance. A cut is counted: over a selection it always leaves what a deletion leaves.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
@@ -367,7 +375,7 @@ Each control is in the app's own window or on a website. The website is the exac
 
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
-The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.`
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.` If a key was judged for something of the browser's own, such as its address field, and the cursor is in the page by then, or the other way round, it says this, whatever became of the page: `The cursor moved meanwhile, so this wasn't done.`
 
 ## 5. Errors
 

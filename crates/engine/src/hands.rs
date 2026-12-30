@@ -267,7 +267,8 @@ impl Action {
 pub enum Answer {
     /// The app itself has said it handled this.
     Handled,
-    /// The app will say so, with [`What::Handled`].
+    /// More may be said, with this action's ticket: [`What::Handled`], or of a key [`What::Landed`] or [`What::InPassword`].
+    /// If nothing is, that proves nothing either way.
     Promised,
     /// It went a way the app hears. Nothing more will be said.
     Told,
@@ -315,6 +316,11 @@ pub enum What {
     Changed,
     /// The app said it handled the action with this ticket. Never a guess from what changed.
     Handled(Ticket),
+    /// The field that the key with this ticket was judged for shows just the text that was foretold: see
+    /// [`crate::landing`]. Nobody waits for it, and the front is given back meanwhile.
+    Landed(Ticket),
+    /// Since the key with this ticket, a password field in its window got longer or shorter. Only the length is read.
+    InPassword(Ticket),
     /// The app is gone.
     Quit,
     /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
@@ -352,7 +358,7 @@ impl What {
             What::LeaveUnheard => Some(
                 "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",
             ),
-            What::Changed | What::Handled(_) | What::Quit => None,
+            What::Changed | What::Handled(_) | What::Landed(_) | What::InPassword(_) | What::Quit => None,
         }
     }
 }

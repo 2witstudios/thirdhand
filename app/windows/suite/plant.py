@@ -23,12 +23,17 @@ PROGRAMS = {
     "not-held": (APP + "callers.rs", "if !end.client.runs() {", "if !end.client.runs() && end.client.number == 0 {"),
     "not-taken-back": (APP + "callers.rs", "        lock(&self.0.said).0 = Leave::No;\n        host.begin_anew();", "        host.begin_anew();"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
+    # A key that is still on its way passes for a later one: always, or if it was meant for another field.
+    "no-block": ("landed.rs", "let here = same && lock(&KEYS).landed(pid, &self.page, &self.key, self.replaces);", "let here = same;"),
+    "field-block": ("landed.rs", "(page(s, at), s.nodes.get(&at.id)?)", "(page(s, at).and(s.nodes.get(&at.id)).map(|n| n.key.clone()), s.nodes.get(&at.id)?)"),
 }
 # With this fault the suite has to turn red, and to say this.
 EXAMPLE = dict.fromkeys(("former-believed", "stays-open", "not-held", "not-taken-back"), "vouching")  # the others are of at-full
 SUITES = {
     "page-believed": ("web/elsewhere.py Chrome 6 there", "keys went to the other one"),
     "not-asked": ("web/elsewhere.py Chrome 6 back", "keys went to the other one"),
+    "no-block": ("web/landed.py Chrome 6 held typed", "went elsewhere"),
+    "field-block": ("web/landed.py Chrome 6 other", "went elsewhere"),
     "believed": ("claims.py wpf", "FAIL no key arrives in a field it wasn't judged for"),
     "former-believed": ("vouch.py who_comes_by_the_former_name", "BELIEVED"),
     "not-held": ("vouch.py a_connection_that_was_left_to_another", "Windows doesn't say just now"),  # it was never looked at, so what it runs is asked too
@@ -41,6 +46,11 @@ TESTS = {
     "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
     "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
+    # A key that may not have gone is told as one that went, one for the address field isn't counted, and a form that is gone is a password that changed.
+    "silent-lost": ("landed::tests::a_key_that_may", "landed.rs", "        Answer::Silent => Answer::Silent,\n", ""),
+    "own-uncounted": ("landed::tests::a_key_judged", "landed.rs", "alone && !untold", "(alone || true) && !untold"),
+    "read-for-long": ("landed::tests::a_page_that_takes", "landed.rs", "until.min(clock::now() + quirks::READS)", "until"),
+    "gone-counts": ("landed::tests::a_password", "landed.rs", "was.is_some() && now.is_some() && was", "was.is_some() && was"),
     "clipped": ("question::plan::tests::no_name_is_wider", "question/plan.rs", "DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0)", "DT_WORDBREAK"),
     "higher-than-the-screen": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && height <= screen.bottom - screen.top", ""),
     "wider-than-the-screen": ("question::plan::tests::a_screen_that_is_too_narrow", "question/plan.rs", "width <= screen.right - screen.left && ", ""),

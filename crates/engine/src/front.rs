@@ -162,7 +162,7 @@ impl<'a> Run<'a> {
             on_cursor(&action).then(|| self.cursor.set(view.focus));
             view.aim(&mut action);
             // Whoever would allow it on another website.
-            let on = |on: &Vec<_>| sites(&app, &action, view).iter().all(|s| on.contains(s));
+            let on = |(on, _): &(Vec<_>, _)| sites(&app, &action, view).iter().all(|s| on.contains(s));
             let sound = self.on.as_ref().is_none_or(on) && (!action.commits() || still_filled(filled, view));
             // Another of the name that the step went by came: which one is meant is looked for afresh.
             // A key and a menu item aren't found by a control's name.
