@@ -141,6 +141,8 @@ pub(crate) fn bundle(folder: &Path, program: &Path, name: &str) {
 /// Opens both, and waits until they are up and the other one is in front.
 pub(crate) fn open(folder: &Path, n: usize) -> Form {
     let start = |name: &str, book: &Path, how: &[&str]| {
+        // Else the process of an earlier test would be taken for this one, and its own app would stay over every later window.
+        assert!(!book.with_extension("txt.pid").exists(), "{n} was a number of an earlier test");
         run(Command::new("open")
             .args(how)
             .arg(folder.join(format!("{name}.app")))

@@ -215,6 +215,20 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
   is told with that sentence too. Steps in the app's other windows are judged as ever, except in a browser, where every
   window is read for each step (`docs/contract.md`).
 
+## A text that the app hasn't been handed
+
+A text is set in a field from behind, and nothing leaves the field afterwards. Many of AppKit's fields hand their text to the app only
+once editing ends, so the app can save what stood there before although the field shows the new text.
+
+- On macOS 26, with a press on Save after it, the old text was saved in 48 of 48 tries: 16 each with a delegate that is told of the end of
+  editing, with an action at that end, and with a Cocoa binding (run 52816986470). It made no difference whether the window had been in
+  front, or whether the press was in the same call. SwiftUI's `TextField` with a number and a format saved the new one 16 of 16 times.
+  On macOS 15 the old text was saved in 48 of 48 too (run 52825667906); SwiftUI's wasn't tried there.
+- So whoever set a field outside of a page hears once in the answer that the app may still go by what stood there before
+  (`What::LeaveUnheard`, `docs/contract.md`), and to look at what was saved. It is said of fields too that need no leaving,
+  such as a browser's address field or a large text field: nothing tells them apart from outside. `tests/mac/saved` tries it, and that without that line nobody hears of it.
+- Not measured, and not said: a field in a page, and a value that isn't a text, such as a slider's.
+
 ## Letters while Command or Control is held
 
 Many keyboards have other letters while Command is held, and an app goes by those. So the key for a letter with Command is looked up
