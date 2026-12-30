@@ -208,3 +208,36 @@ fn a_yes_for_once_to_a_file_is_for_the_one_in_the_other_window() {
     let somewhere = format!("open and use {UNTOLD}");
     assert_eq!((count(file), count(&somewhere)), (1, 2), "{:?}\n{}", heard.asked(), heard.out.text);
 }
+
+/// What an agent was told of on the page before is no other control by that name on this one, be it in a part or not.
+#[test]
+fn a_name_from_the_page_before_doesnt_keep_a_part_from_being_asked_for() {
+    let first = [
+        w(Role::Window, "Shop"),
+        on(w(Role::Button, "Next page"), &[SHOP]).on(0).does(vec![Does::Page(1)]),
+        button("Italic", &[SHOP]).on(0),
+        button("Bold", &[PAY, SHOP]).on(0),
+    ];
+    for part in ["", PAY, FERRIES] {
+        let next = [
+            text("another page", &[SHOP]).on(1),
+            button("Bold", &[part, SHOP]).on(1),
+            button("Italic", &[part, SHOP]).on(1),
+        ];
+        let desk = browser(first.iter().cloned().chain(next).collect());
+        told(&desk, "pay.example.net");
+        assert!(!act(&desk, Said::Once, &[("click", "Next page", "")]).out.failed);
+        let name = place(&[part]).sites()[0].to_string();
+        told(&desk, &name);
+        let asks = if part.is_empty() {
+            "open and use every part of example.com whose website can't be told".to_owned()
+        } else {
+            asks(&name, "example.com")
+        };
+        for target in ["Bold", "Italic"] {
+            let heard = act(&desk, Said::Once, &[("click", target, "")]);
+            assert_eq!(heard.asked(), [OWN, &asks], "{target}: {}", heard.out.text);
+        }
+        assert_eq!(desk.record(), ["Bold", "Italic"]);
+    }
+}
