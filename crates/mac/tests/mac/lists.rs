@@ -92,7 +92,7 @@ pub(super) fn after_a_click(folder: &Path) {
             form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[form.run]));
         let (asks, asked) =
             (format!("menu asked {name}"), count(&form.told(), &format!("menu asked {name}")));
-        let (out, changes) = std::thread::scope(|s| {
+        let (out, changes, _) = std::thread::scope(|s| {
             s.spawn(|| {
                 form::wait("the press", || (count(&form.told(), &asks) > asked).then_some(()));
                 pause(after);
@@ -118,7 +118,7 @@ pub(super) fn after_a_click(folder: &Path) {
 pub(super) fn slow_to_shut(folder: &Path) {
     let (form, engine) = opened(folder, 91);
     for n in 1..=3 {
-        let (out, changes) = choose_and_watch(&engine, &form, "Slow");
+        let (out, changes, _) = choose_and_watch(&engine, &form, "Slow");
         println!("       the form says {:?}", form.told());
         let [came, went] = changes[..] else { panic!("it comes up once, and goes: {changes:?}") };
         assert!(went - came >= Duration::from_millis(500), "it wasn't slow, so this shows nothing");
@@ -272,4 +272,35 @@ pub(super) fn left_behind(folder: &Path) {
         pause(4);
     }
     form::wait("it to be gone", || (count(&form.told(), "menu stands no longer") > 0).then_some(()));
+}
+
+/// Chooses in this list, and says how the step ended, when the list came up and went, by a clock of the test's own, and the longest time
+/// between two looks for it.
+pub(super) fn choose_and_watch(
+    engine: &Engine,
+    form: &Form,
+    name: &str,
+) -> (Outcome, Vec<Duration>, Duration) {
+    let (run, from) = (form.run, clock::now());
+    let watch = std::thread::spawn(move || {
+        let (mut changes, mut last, mut gap) = (Vec::<Duration>::new(), from, Duration::ZERO);
+        while clock::now().since(from) < Duration::from_secs(4) {
+            let now = clock::now();
+            (gap, last) = (gap.max(now.since(last)), now);
+            let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
+            if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
+                changes.push(clock::now().since(from));
+            }
+            std::thread::park_timeout(Duration::from_millis(2));
+        }
+        (changes, gap)
+    });
+    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Business"}]));
+    println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
+    let (changes, gap) = watch.join().unwrap();
+    println!(
+        "       its list came and went after {} ms, looked for every {gap:.1?} at the longest",
+        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and ")
+    );
+    (out, changes, gap)
 }
