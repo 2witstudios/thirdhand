@@ -94,14 +94,14 @@ try:
     KEY = CAME[1]
     # In the agent's own window nothing is taken from them, and a dialog that comes and goes there is no key of theirs.
     for n in range(ROUNDS):
-        into_ours(); before = len(app.rows())
+        into_ours(); there = title(); before = len(app.rows())
         for _ in range(6):
             ok, out, _ = c.act(app.id, ("click", "Rename…"), ("type", "New name", f"Ida {n}"), ("click", "Use this name"))
             if "Try again in a few seconds" not in out: break
             time.sleep(1)
         time.sleep(.4); named = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]; told = KEY in out or KEY in c.look(app.id)[1]
         table["a dialog in the window they are in"]["it tells of a key" if told else "done" if ok else "refused", "yes" if named == [f"Ida {n}"] else "NO", "–", "–"] += 1
-        if told or named != [f"Ida {n}"]: wrong.append(f"a dialog in the window they are in, round {n}: {'a key is told of that never was; ' * told}renamed to {named}: {out[:600]}")
+        if there != ours or told or named != [f"Ida {n}"]: wrong.append(f"a dialog in the window they are in, round {n}: {there} was in front; {'a key is told of that never was; ' * told}renamed to {named}: {out[:600]}")
     # This one comes without the front in Win32: its window stays there, switched off, and takes nothing they type. So they count as being in the dialog. Not in
     # a window that isn't its own, nor if its window is still on, nor once they are in another.
     name = ("type", "New name", "Uwe"); use = [name, ("click", "Use this name")]; on = lambda: u.EnableWindow(t.HWND(u.FindWindowW(None, ours)), True)
