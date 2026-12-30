@@ -4,7 +4,7 @@
 use std::sync::Mutex;
 
 use engine::chord::Chord;
-use engine::hands::{Answer, Ticket, What};
+use engine::hands::{Answer, Moment, Ticket, What};
 use engine::landing::{Field, Unseen};
 use engine::place::Place;
 use engine::view::{Control, Role};
@@ -147,13 +147,29 @@ fn page(s: &Session, control: &Control) -> Option<Key> {
 }
 
 /// Read before the cursor is asked for the last time, so that nothing comes between that and the key. Nothing if it is judged for no page.
-pub(crate) fn before(s: &Session, at: Option<&Control>, window: isize, key: &Chord) -> Option<Before> {
+/// The front is lent meanwhile, so a page that takes longer is left without a sign, and the key goes all the same.
+pub(crate) fn before(
+    s: &Session,
+    at: Option<&Control>,
+    window: isize,
+    key: &Chord,
+    until: Moment,
+) -> Option<Before> {
     let at = at.filter(|c| c.in_page())?;
     let (page, node) = (page(s, at), s.nodes.get(&at.id)?);
-    let (puts, few) = (key.puts(), s.nodes.len() <= MOST);
-    let secrets = if puts && few { secrets(window) } else { None };
-    let told = secrets.as_ref().is_some_and(|all| all.iter().all(|s| s.1.is_some()));
-    let gives = if told && at.role.writes() { field(&node.element) } else { None };
+    let (of, writes, began) = (node.element.clone(), at.role.writes(), clock::now());
+    let read = move || {
+        let secrets = secrets(window)?;
+        let told = writes && secrets.iter().all(|s| s.1.is_some());
+        Some((if told { field(&of) } else { None }, secrets))
+    };
+    let reads = key.puts() && s.nodes.len() <= MOST;
+    let found = if reads { clock::in_time(until.min(began + quirks::READS), read) } else { None };
+    if reads {
+        let took = clock::now().since(began).as_millis();
+        clock::trace(&format!("the page was read in {took} ms for its sign: {}", found.is_some()));
+    }
+    let (gives, secrets) = found.unwrap_or_default();
     Some(Before {
         page: page.map_or(Meant::Untold, Meant::Page),
         key: key.clone(),
@@ -161,7 +177,7 @@ pub(crate) fn before(s: &Session, at: Option<&Control>, window: isize, key: &Cho
         field: node.element.clone(),
         gives: gives.as_ref().map(|f| f.after(key)).unwrap_or_default(),
         replaces: gives.map_or(0, |f| f.to - f.from),
-        secrets: secrets.unwrap_or_default(),
+        secrets,
     })
 }
 

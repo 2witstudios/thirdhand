@@ -7,7 +7,7 @@ that went to another website, if hardly a key was tried, or if a list with Ctrl+
 held: the agent's own Ctrl+L waits in the page until its next key has been judged, and only then the address field gets the cursor.
 there, back: something else puts the cursor there at that moment, as an extension or the browser itself can.
 late-there, late-back: the same just after the key has gone, aimed evenly from 0 to 20 ms by how long the rounds before took. No look before a key can see that, so one that arrives in the other one
-is counted as missed, with how long before the move it was sent and whether the answer says so.
+is counted as missed, with how long before the move it was sent, also a few ms after it. Here it is wrong only if the answer doesn't say so.
 list: all of it in one list, with the page's field as the one that had the cursor before."""
 import collections, ctypes, http.server, os, pathlib, re, statistics, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent.parent))
 from ctypes import wintypes as t
@@ -87,7 +87,8 @@ def round_(name, n):
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
     late = round((went[-1] - moved) * 1000) if went and moved else None
     if moved and row != "held": TAKES["move"].append(moved - began)
-    if went and since and not held: TAKES["key"].append(went[-1] - since)
+    # Held back, it would have gone later than that.
+    if since and (went or held): TAKES["key"].append(statistics.median(TAKES["key"][-9:]) + .01 if held else went[-1] - since)
     end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
     # One key that shows twice is wrong whenever it was sent.
     twice = page and bar.startswith("z") or "zz" in bar or any("zz" in d for d in did[had:]); wrong = wrong or twice; end += ", TWICE" if twice else ""
@@ -95,6 +96,8 @@ def round_(name, n):
     missed = wrong and not twice and late is not None and late <= 2; told = SAYS in out or "may have gone into a password field" in out
     shows = f'"{"Field" if page else ADDRESS}' in out and bool(re.search(rf'"{"Field" if page else ADDRESS}[^"\n]*" = "z', out))
     if missed: wrong, end = False, end + f", MISSED, sent before the move, {'told' if told else 'not told'}, {'and the answer shows' if shows else 'and the answer does not show'} the letter there"
+    if late_ and wrong and not twice: missed, wrong, end = True, not told, end + f", MISSED, {'told' if told else 'not told'}"
+    if late_ and missed: wrong = not told
     if went and late is not None: times[name].append((late, "missed" if missed else "wrong" if wrong else "right"))
     if not went and "another website" in out: wrong, end = True, end + ", told as another website"
     all_[name][end + (" WRONG" if wrong else "")] += 1

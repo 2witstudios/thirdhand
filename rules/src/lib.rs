@@ -157,8 +157,8 @@ const APART: [(&[&str], usize); 9] = [
     // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
     // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
     // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
-    // 247 so that a key in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing.
-    (&["crates/windows/", "app/windows/"], 10_838),
+    // 267 so that a key in a page is told to have landed, or that it may have gone into a password field, and a late one passes for nothing. 20 limit its time in front.
+    (&["crates/windows/", "app/windows/"], 10_858),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

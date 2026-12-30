@@ -47,6 +47,10 @@ pub(crate) const REDRAWN: Duration = Duration::from_millis(200);
 /// proof. Not a wait by itself: nothing waits for it, and it ends when the field shows the key. Test: `web/landed.py`.
 pub(crate) const LANDS: Duration = Duration::from_secs(1);
 
+/// Chrome 159. To read what a key can give, and the password fields, takes a while with the front lent. Longer than this it isn't waited for.
+/// Test: `web/landed.py`, which prints how long it took.
+pub(crate) const READS: Duration = Duration::from_millis(100);
+
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);

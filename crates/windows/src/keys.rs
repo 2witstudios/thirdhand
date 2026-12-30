@@ -131,7 +131,7 @@ pub(crate) fn press(
         let open: Vec<_> = open.filter(|w| desk::shown(*w)).collect();
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
-        let lands = landed::before(s, at, front, chord);
+        let lands = landed::before(s, at, front, chord, until);
         if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
