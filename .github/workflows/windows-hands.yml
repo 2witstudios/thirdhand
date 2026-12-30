@@ -5,6 +5,8 @@ run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tes
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
   push:
+    # A tag has no paths, so it would start this for nothing. With branches named, none does.
+    branches: ["**"]
     paths: ["crates/windows/**", "app/windows/**", "proof/apps/windows/**", "crates/server/**", "crates/asking/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
   schedule: [{ cron: "23 3 * * *" }]
   workflow_dispatch:
@@ -58,7 +60,7 @@ jobs:
     needs: what
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
+    timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -98,6 +100,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 5
         run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
+      - name: A key of theirs that went to the agent's app is told
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p windows-hands --locked --test typed -- --ignored --nocapture
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3
@@ -114,6 +120,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+      - name: Every character of a long name in a question is on the screen
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test in_sight -- --ignored --nocapture --test-threads 1
 
   # The prototype's checks, on the new program. Its test apps are used as they are.
   build:
@@ -213,6 +223,10 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
         timeout-minutes: 10
         run: python app/windows/suite/left.py ${{ matrix.app }}
+      - name: A text is taken by its app before Save is pressed, or Save isn't pressed
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 8
+        run: python app/windows/suite/unleft.py ${{ matrix.app }} 3
       - name: A field that gets the focus brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 5

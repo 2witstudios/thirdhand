@@ -31,7 +31,7 @@ class Web:
             def do_POST(self):
                 if self.path == "/did": web.did.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.send_response(204); return self.end_headers()
                 web.asked.append((round(time.time(), 3), "its state")); came = time.perf_counter(); web.state = {**json.loads(self.rfile.read(int(self.headers["Content-Length"]))), "came": came}; web.posts.append((time.time(), web.state)); self.send_response(204); self.end_headers()
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         if not quiet(): raise SystemExit("someone is using the computer, and a new Chrome would come forward")
         pid, hand_back = chrome_up(self.profile, self.url + page, **browser)

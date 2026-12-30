@@ -39,7 +39,14 @@ TESTS = {
     "silent-lost": ("landed::tests::a_key_that_may", "landed.rs", "        Answer::Silent => Answer::Silent,\n", ""),
     "own-uncounted": ("landed::tests::a_key_judged", "landed.rs", "alone && !untold", "(alone || true) && !untold"),
     "gone-counts": ("landed::tests::a_password", "landed.rs", "was.is_some() && now.is_some() && was", "was.is_some() && was"),
+    "clipped": ("question::plan::tests::no_name_is_wider", "question/plan.rs", "DRAW_TEXT_FORMAT(DT_WORDBREAK.0 | DT_EDITCONTROL.0)", "DT_WORDBREAK"),
+    "higher-than-the-screen": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && height <= screen.bottom - screen.top", ""),
+    "wider-than-the-screen": ("question::plan::tests::a_screen_that_is_too_narrow", "question/plan.rs", "width <= screen.right - screen.left && ", ""),
+    "not-measured": ("question::plan::tests::a_question_that_the_screen", "question/plan.rs", " && heading.len() + words.len() < 20_000", ""),
+    "another-key-unsaid": ("person::tests::the_key_that_was_taken", "person.rs", "free(*held | MOD_NOREPEAT, *key))", "free(*held | MOD_NOREPEAT, *key)).map(|_| 0)"),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
+    "opened-by-the-key": ("keys::tests::a_window_that_the_key", "keys.rs", "|| open.contains(&now.0))", "|| now.0 != 0)"),
+    "only-what-was-there": ("keys::tests::another_app_may", "keys.rs", "(now.1 != to.1 || ", "("),
 }
 
 

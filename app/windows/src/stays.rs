@@ -28,11 +28,15 @@ struct Screen {
 
 impl Window for Screen {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> guard::Said {
-        Signs::ask(self, question, &server::words(question), over)
+        Signs::ask(self, question, &server::words(question, false), over)
     }
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
+    }
+
+    fn stop_key(&self, _at_work: bool) -> Option<&'static str> {
+        person::lost_key()
     }
 
     fn signs(&self) -> Option<&dyn Signs> {
@@ -145,6 +149,8 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         drop(taken);
         person::end();
     });
+    // Two that start at once would take the key from each other, and only one stays.
+    pipe::OURS.wait();
     person::stop_key(|| {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();

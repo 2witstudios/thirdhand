@@ -54,7 +54,7 @@ pub const LONGEST_FILE: usize = 400;
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 23 for a client that speaks for the person
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
-/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 18 for quitting in the middle
+/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to. And 18 for quitting in the middle
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 352 for a
 /// question that stands at the person's phones and in the window at once, where the phone signs its answer: what both show,
 /// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. And 285 to connect a phone by its code and take it
@@ -64,12 +64,25 @@ pub const LONGEST_FILE: usize = 400;
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time. And 36 so that a page may call itself something else while the person reads the question, and
-/// a tab is told without its memory on every system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't
-/// read whole, and a name that says whom something is for or what a sum is for.
+/// answer hears that nobody was asked this time.
+/// And 423 for choosing that file.
+/// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
+/// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
+/// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
+/// window came, and one question is enough to look through a person's folders.
+/// And 17 so that a row is never called by what another website's frame in it says, one way for all systems.
+/// And 36 so that a page may call itself something else while the person reads the question, and a tab is told without its memory on every
+/// system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't read whole, and a name that says whom something
+/// is for or what a sum is for.
+/// And 9 so that an agent hears which browser to use instead of one whose pages are never told, and isn't sent to a new tab there.
+/// And 20 so that a yes for once to a frame of another website shows that frame, and its question says how much it is for.
+/// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
+/// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered.
+/// And 7 so that a question speaks of a yes that lasts only where the person can give one.
 /// And 95 for where a key landed: the field it was judged for shows just what the key gives, or a password field in that window
-/// grew, and a key still on its way in a page that is held up never passes for a later one. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_227;
+/// grew, and a key still on its way in a page that is held up never passes for a later one.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_717;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -104,12 +117,16 @@ pub const MOST_SHIPPED: usize = 16_227;
 /// And 3 so that no other program can say in our name that all news of windows was heard.
 /// And 84 more: Chrome names an open list as the window its page is drawn in, 192 of 194 times that a page was refused in ordinary use. Our
 /// preview comes once as we begin, not twice, which kept a covered page busy. And a page that no window's walk took is said to be missing.
-const APART: [(&[&str], usize); 8] = [
+/// And 4 to say in the settings what the PC needs so that the person can answer from elsewhere, and what that costs.
+const APART: [(&[&str], usize); 9] = [
+    // What people run to have it on their PC. Each release has it as a file of its own, as the Mac's below.
+    (&["app/windows/install.ps1"], 77),
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
-    // 14 are a clipboard, on which something else can be copied at any moment.
-    (&["crates/hands/"], 2_591),
+    // 14 are a clipboard, on which something else can be copied at any moment. 1 is a browser whose pages are never told.
+    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does be tried.
+    (&["crates/hands/"], 2_640),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
@@ -129,15 +146,23 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 10 for an option of a list that a page draws and keeps open: told as a row, it sent, left or deleted at Ask, and nobody was asked.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
+    // And 11 tell which page asked for such a window, by the rule that both systems share now. 1 says that no other browser is named yet.
+    // 121 to tell the agent of each key that the person typed into an app that was lent the front.
+    // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
-    // 6 so that a control which says of itself that it has the cursor is believed only if Windows names the same one: two can say it at
-    // once. 2 of them write down whom a key was judged for, or a test could tell nothing of it.
+    // 55 so that a button isn't pressed before the app has taken the text in the fields that we never entered or left: it saved the old one.
+    // 8 of those are for a dialog that opened without taking the front: its buttons go on working while the person types.
     // 152 so that a page in a frame is told as its own website's also where the website around it has the browser keep quiet about the
     // frame, and one that can be written in as a whole is a page all the same.
+    // 5 so that an agent in Firefox hears what to use instead, and one in a mail program with the same windows doesn't.
+    // 15 so that no name in a question is clipped, and what the screen has no room for is not asked. 5 of them are for its width.
+    // 7 so that a control that says it has the cursor is believed only if Windows names the same one: two can say it at once.
+    // 33 so that the person and the agent hear of it if another app has the stop key, and which way to stop is left.
+    // 40 so that fewer keys go to a window of theirs that comes just then, and the agent is told of one that does: 8 and 32.
     // 200 so that a letter in a page is told to have landed, or that it may have gone into a password field: the field is read before the key
     // and after it, up to a length, and a page that takes a key late passes for nothing.
-    (&["crates/windows/", "app/windows/"], 10_541),
+    (&["crates/windows/", "app/windows/"], 10_791),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -156,8 +181,24 @@ const APART: [(&[&str], usize); 8] = [
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
     // And 18 for ctrl, where an app can go by the Control character: ctrl+Y was Control-Z on a Polish one.
+    // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
+    // 319 are for the system's windows for files: a text set as an agent's step sets one renamed the person's file (run 52485152516), and by
+    // the code a key or a menu could too. So what is known goes there and nothing else, looked at right before each.
+    // 29 look at what has the cursor before another field takes it: the name could be taken half written.
+    // 618 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
+    // meanwhile, and which windows of an app the person used last. About 60 are convenience: a file is chosen in its rows from behind, so
+    // the person isn't interrupted.
+    // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
+    // say what it is costs nobody the whole read.
+    // 194 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
+    // told and used as the page's own.
+    // 22 because two files are in two parts: they were longer than 400 lines.
     // And 1 for a tab that is told without its memory.
-    (&["crates/mac/"], 8_521),
+    // And 54 so that a long list is told as far as it was read: its windows say what they are before the rows out of view, but not while
+    // the app has the front for us.
+    // 33 are for Safari's own lists, which a click or a key opened over the person's work.
+    // 13 are for a page that a browser was silent about: it is waited for once, and not twice.
+    (&["crates/mac/"], 9_898),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
@@ -246,8 +287,10 @@ pub fn check(root: &Path) -> Vec<String> {
             found.extend(manifest::check(&f.path, &f.text));
         }
         found.extend(personal(&f.path, &f.text));
+        found.extend(started(f));
     }
     found.extend(targets::check(&files));
+    found.extend(watched(&files));
     if shipped > MOST_SHIPPED {
         found.push(format!("{shipped} shipped lines in the shared code, and {MOST_SHIPPED} is the most"));
     }
@@ -260,11 +303,33 @@ pub fn check(root: &Path) -> Vec<String> {
     found
 }
 
+/// What a hosted test waits for, one path on each line. One that is gone would keep it from running, and nobody would see.
+const WATCHED: &str = "crates/mac/tests/mac/files.txt";
+
+fn watched(files: &[File]) -> Vec<String> {
+    let there =
+        |path: &str| files.iter().any(|f| f.path == path || path.ends_with('/') && f.path.starts_with(path));
+    let list = files.iter().find(|f| f.path == WATCHED).map_or("", |f| f.text.as_str());
+    let gone = (1..).zip(list.lines()).filter(|(_, l)| !l.is_empty() && !l.starts_with('#') && !there(l));
+    gone.map(|(n, path)| format!("{WATCHED}:{n}: {path} is no longer there")).collect()
+}
+
 /// The fake desktop is counted too, though nobody gets it, and has a limit of its own. An app's tests aren't, nor are
 /// the scripts in its folder `suite`. Anything else there could be built into the program.
 fn ships(path: &str) -> bool {
     let tests = path.contains("/tests/") || path.split('/').nth(2) == Some("suite") && path.ends_with(".py");
     path.starts_with("app/") && !tests || path.starts_with("crates/") && path.contains("/src/")
+}
+
+/// A tag has no paths, so it starts every workflow that names paths alone.
+fn started(f: &File) -> Option<String> {
+    let said = f.text.lines().filter(|l| !l.trim_start().starts_with('#'));
+    let mut lines = said.skip_while(|l| !l.starts_with("  push:"));
+    let push = lines.next()?.to_owned() + &lines.take_while(|l| l.starts_with("   ")).collect::<String>();
+    let names = |what: &str| push.contains(what);
+    let any =
+        f.path.starts_with(".github/workflows/") && names("paths") && !names("branches:") && !names("tags:");
+    any.then(|| format!("{}: every tag would start it, as it names paths and no branches", f.path))
 }
 
 /// What git tracks, and what it would if it were added. Going by a folder's name would let anything hide

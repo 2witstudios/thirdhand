@@ -20,3 +20,13 @@ fn it_is_locked_if_the_session_says_so() {
     // Unlocked, it isn't there.
     assert!(!says("kCGSSessionOnConsoleKey", CFBoolean::new(true).as_ref()));
 }
+
+#[test]
+fn a_pop_up_is_a_pages_button_only_if_both_signs_say_so() {
+    assert!(!browsers_own(Some(true), false));
+    // A page can have its list say so too.
+    assert!(browsers_own(Some(true), true));
+    for says in [Some(false), None] {
+        assert!(browsers_own(says, false) && browsers_own(says, true), "{says:?}");
+    }
+}

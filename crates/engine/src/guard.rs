@@ -9,25 +9,25 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 use crate::clipboard::{self, Pastes};
 pub use crate::deed::{Case, No};
-use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
 use crate::folders::looks_into;
 use crate::forbidden::forbidden;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
-use crate::handing::{Given, withheld};
+use crate::handing::{self, Given, withheld};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held;
 use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
+use crate::question::question;
 pub use crate::question::{Ask, Question, Said};
 use crate::reason::{NOT_ALL, hint};
 use crate::risk::{self, Risk};
-use crate::rules::{Answer, By, Caller, What, Where};
+use crate::rules::{Answer, By, What, Where};
 use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
-use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Id};
 
@@ -178,7 +178,7 @@ impl Guard {
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place)),
+            None => arrives(table, app, &reading(app, place), place.sites().get(1).copied()),
         }
     }
 
@@ -220,7 +220,7 @@ impl Guard {
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there) {
+        if let Err(verdict) = arrives(table, app, &there, None) {
             return verdict;
         }
         let no = forbidden(app, action, view, table.puts());
@@ -238,6 +238,10 @@ impl Guard {
                     table.rule(&Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() });
             }
             what = Some(words);
+        }
+        // What it shows already it may select, and with one yes it may look through this window.
+        if handing::may_look(table, action, view, &ruling) && !marked {
+            return go(vec![By::here(PERSON)], None, String::new());
         }
         // A rule that asks about this very button isn't for the one that commits it.
         let waits = |found: &Option<Found>| {
@@ -280,14 +284,17 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                let whole = question.what.len();
                 question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
+                let folder = found.given.as_ref().and_then(Given::folder).is_some();
+                question.lasts = (question.what.len() - whole, folder);
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
+                handing::looked(table, action, view);
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 go(ruling.by, Some(Box::new(question)), along)
             }
@@ -315,14 +322,14 @@ impl Guard {
                 table.hear(&yes);
                 Ok(yes)
             }
-            said => Err(said.no()),
+            said => Err(handing::no(&question, said)),
         }
     }
 }
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
-/// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
+/// say so. `around`: the page around it, for a question about one that can't be told.
+fn arrives(table: &Table, app: &App, deed: &Deed, around: Option<&Site>) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),
@@ -331,7 +338,12 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     };
     let reads = need.what.is_some();
     let what = match &need.spot {
-        Where::Site(site) => format!("{} {site}", if reads { "read" } else { "open and use" }),
+        Where::Site(site) => {
+            // Any number of parts can't be told, and nothing tells them apart: a yes is for all of them.
+            let of = around.filter(|_| !matches!(site, Site::Host(_)));
+            let part = of.map(|of| format!("every part of {of} on ")).unwrap_or_default();
+            format!("{} {part}{site}", if reads { "read" } else { "open and use" })
+        }
         // It gives itself that name.
         _ => format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)),
     };
@@ -345,28 +357,6 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
-}
-
-/// What to ask the person, with what can be said of any step.
-fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
-    let Caller { name, job, until_closed, .. } = table.caller();
-    Question {
-        app: plainly(&app.name),
-        window: String::new(),
-        risk,
-        hint: None,
-        first: what.clone(),
-        what,
-        caller: clip(&plainly(name), 40),
-        always: offer.always,
-        for_job: offer.for_job.filter(|_| job.is_some()),
-        until_closed: *until_closed,
-        never: offer.never,
-        each_time: offer.each_time,
-        now: None,
-        open: Vec::new(),
-        exactly,
-    }
 }
 
 /// No list of options that we opened stays open.

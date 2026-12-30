@@ -6,8 +6,8 @@ use objc2_core_graphics::{
     CGWindowListOption, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID,
 };
 
-/// A place on the screen where a window of this app is on top, but not where one of the others has its window.
-pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
+/// The windows on the screen in the usual layer, front to back: whose each is, and where.
+fn windows() -> Option<Vec<(u32, CGRect)>> {
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
@@ -21,7 +21,21 @@ pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
         let known = unsafe { CGRectMakeWithDictionaryRepresentation(found.downcast_ref(), &raw mut at) };
         (known && number(layer)? == 0).then_some((number(owner)? as u32, at))
     });
-    let windows: Vec<_> = windows.collect();
+    Some(windows.collect())
+}
+
+/// Prints where each window is, for a page that is told to be covered.
+pub(crate) fn lies(run: i32) {
+    println!("       the display: {:?}", CGDisplayBounds(CGMainDisplayID()));
+    for (of, at) in windows().unwrap_or_default() {
+        let its = if i64::from(of) == i64::from(run) { ", the browser's" } else { "" };
+        println!("       front to back, a window of {of}{its}: {at:?}");
+    }
+}
+
+/// A place on the screen where a window of this app is on top, but not where one of the others has its window.
+pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
+    let windows = windows()?;
     let holds = |r: &CGRect, p: &CGPoint| {
         let (x, y) = (p.x - r.origin.x, p.y - r.origin.y);
         x > 4.0 && y > 4.0 && x < r.size.width - 4.0 && y < r.size.height - 4.0

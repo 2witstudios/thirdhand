@@ -78,7 +78,7 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
         clock::trace("the front: the window worked in came over theirs, and theirs is put back");
         front::ask_for(theirs);
         if ears::touched_since(since) {
-            ears::tell(app, What::KeyWent);
+            ears::tell(app, What::KeyWent, clock::now());
         }
     }
 }

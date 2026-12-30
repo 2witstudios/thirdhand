@@ -6,7 +6,8 @@ use std::time::Duration;
 use hands::contract::{ALL, Stage};
 use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, Widget, apps};
 use hands::{
-    Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
+    Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Place, Scope, Trouble,
+    View,
 };
 
 /// The desktop, and what works only in front on it.
@@ -138,7 +139,7 @@ fn the_interface_is_small() {
     let text = include_str!("../../engine/src/hands.rs");
     let (_, after) = text.split_once("pub trait Hands").unwrap();
     let (body, _) = after.split_once("\n}").unwrap();
-    assert_eq!(body.matches("\n    fn ").count(), 13);
+    assert_eq!(body.matches("\n    fn ").count(), 14);
 }
 
 /// What is wrong with a platform.
@@ -214,6 +215,9 @@ impl Hands for Faulty {
             _ => {}
         }
         person
+    }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.0.awaits(app, page);
     }
     fn give_back(&self) {
         let app = self.find("Contract").unwrap();

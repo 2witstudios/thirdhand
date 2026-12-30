@@ -16,9 +16,14 @@ const QUIT: Pressed = Pressed::Choice(4);
 /// Beside "Never ask me".
 const EVERY: &str = "This counts for every program on this PC that uses thirdhand, until thirdhand ends. Rules you made \
     in PurePoint don’t hold for other programs. A rule that says never still refuses.";
+/// What an agent needs of the PC while the person is away, and what that costs.
+const AWAY: &str = "While this PC is locked nothing is done. For web pages its display has to be on as well. \
+    To keep it so, turn off in Windows’ Settings: sleep and screen timeouts (System › Power & battery), the screen saver \
+    (Personalization › Lock screen), and signing in again after a while and Dynamic lock (Accounts › Sign-in options). \
+    Whoever is at your PC can use it then.";
 
 /// How many phones stand in one window, so that all of it fits on a small screen.
-const PAGE: usize = 4;
+const PAGE: usize = 3;
 const MORE: Pressed = Pressed::Choice(usize::MAX);
 
 /// Something to put to the person: the heading, the words, the buttons, and whether these words are out of date. Then it
@@ -57,9 +62,9 @@ fn turn(host: &Host, put: Put<'_>) -> bool {
     let shown = now();
     let (phones, never, stopped) = (&shown.0, shown.1, shown.2);
     let words = format!(
-        "{}\n{}\nWhile this PC is locked nothing is done. It has to stay unlocked for agents to go on while you are \
-         away.\nPhones that can answer for you, until thirdhand ends: {}{}",
+        "{}{}\n{}\n{AWAY}\nPhones that can answer for you, until thirdhand ends: {}{}",
         if stopped { "Agents are stopped." } else { "Agents can use this PC’s apps." },
+        host.stop_key().map(|lost| format!("\n{lost}")).unwrap_or_default(),
         if never {
             "“Never ask me” is on: they do it unasked."
         } else {

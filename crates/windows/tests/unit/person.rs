@@ -78,3 +78,26 @@ fn only_a_rule_that_is_off_or_not_there_leaves_it_to_the_person() {
     // Whatever can't be read or understood may be one.
     assert!(on(ERROR_ACCESS_DENIED, &[]) && on(ERROR_SUCCESS, &text("yes")) && is_on(ERROR_MORE_DATA, None));
 }
+
+/// Another app has the first key, and then every one, with `MOD_NOREPEAT` as we take it or without. Each has a number of its own: a
+/// second key under the same number lets go of the first.
+#[test]
+fn the_key_that_was_taken_is_the_one_that_is_said() {
+    // The keys that it takes go with its thread.
+    let said = || std::thread::spawn(|| lost(take())).join().unwrap();
+    assert_eq!(said(), None, "a thirdhand that runs here has the key: quit it first");
+    for form in [HOT_KEY_MODIFIERS(0), MOD_NOREPEAT] {
+        let theirs = |id, (held, key): (HOT_KEY_MODIFIERS, VIRTUAL_KEY)| {
+            // SAFETY: the key belongs to this thread.
+            unsafe { RegisterHotKey(None, id, held | form, key.0.into()) }.unwrap();
+        };
+        theirs(0, KEYS[0]);
+        let words = said().unwrap();
+        assert!(words.ends_with(" Press Ctrl+Alt+Shift+Escape to stop agents."), "{form:?}: {words}");
+        theirs(1, KEYS[1]);
+        let words = said().unwrap();
+        assert!(words.contains(" click thirdhand's icon beside the clock"), "{form:?}: {words}");
+        // SAFETY: they are this thread's own.
+        (0..2).for_each(|id| unsafe { UnregisterHotKey(None, id) }.unwrap());
+    }
+}

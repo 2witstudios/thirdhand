@@ -6,13 +6,19 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::Moment;
+use objc2_application_services::AXError;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
+use crate::drawn::WEBKIT;
+use crate::panels;
 use crate::walk::{Facts, Rows, Tree, Unread};
 
+mod sorts;
+pub(crate) use sorts::Sorts;
+
 /// Asked of everything in a window, in the order of [`facts`].
-pub(crate) const FACTS: [&str; 12] = [
+pub(crate) const FACTS: [&str; 13] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -28,7 +34,12 @@ pub(crate) const FACTS: [&str; 12] = [
     "AXLoaded",
     // The text that it says is its name: all that SwiftUI names a form's lists by (run 52197548466).
     "AXTitleUIElement",
+    MARK,
 ];
+/// Where the text of the page begins that something is in.
+const MARK: &str = "AXStartTextMarker";
+/// Chrome's elements name this, and its pages don't, whatever a page says of itself.
+const ELEMENTS: &str = "AXFocusableAncestor";
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
 /// What an empty field says in place of a name. Left out of a question about a whole window: the few fields without a name
@@ -37,6 +48,7 @@ const HINT: &str = "AXPlaceholderValue";
 const TEXT: &str = "AXStaticText";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
+const DESCRIPTION: usize = 3;
 const VALUE: usize = 5;
 const ADDRESS: usize = 9;
 const LOADED: usize = 10;
@@ -70,6 +82,8 @@ pub(crate) struct Asking<'a> {
     pub(crate) early: RefCell<Option<Early>>,
     /// The texts read so far in this window, and what they say. Never from an earlier read.
     pub(crate) texts: RefCell<HashMap<El, String>>,
+    /// What each window and dialog said it is before the rows out of view were read. Nothing where none is to be asked for that.
+    pub(crate) met: Option<RefCell<HashMap<El, [Option<String>; 3]>>>,
 }
 
 /// The answer about all of a window, on its way in a thread of its own. The app gets that question together with the
@@ -110,7 +124,7 @@ pub(crate) const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _] =
+    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _, mark] =
         all.get(..FACTS.len())?
     else {
         return None;
@@ -121,6 +135,7 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
         address: address.text(),
+        begins: mark.mark(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         loading: loaded.unclear() || loaded.flag() == Some(false),
@@ -129,11 +144,19 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
             // A worse name than the one it couldn't tell would be taken for it.
             name: names.iter().take_while(|n| n.text().is_empty()).any(Value::unclear),
             value: value.unclear(),
+            fails: fails(all),
             inside: children.unclear(),
             address: address.unclear(),
         },
         children: children.elements(),
     })
+}
+
+/// Whether it failed to say what describes it, and that is all it couldn't say or left out. So does the picture beside a file's
+/// name in the window for files, every time (run 52330135417).
+fn fails(all: &[Value]) -> bool {
+    let other = |(at, v): (usize, &Value)| at != DESCRIPTION && (v.unclear() || v.missing());
+    all[DESCRIPTION].error() == Some(AXError::Failure) && !all[..FACTS.len()].iter().enumerate().any(other)
 }
 
 /// Whether it says that it has no title. Then the text that it says is its name is one, even if it can't tell what
@@ -149,48 +172,9 @@ fn silent(all: &[Value], about: &Facts<El>) -> bool {
     let speaks = matches!(about.role.as_str(), TEXT | "AXHeading");
     let wordless = speaks && about.label.is_empty() && about.value.is_empty();
     wordless && missing(TITLE.start..VALUE + 1)
+        || about.role == "AXImage" && about.unread.name && missing(0..FACTS.len())
         || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
         || about.role == "AXWebArea" && missing(LOADED..LOADED + 1)
-}
-
-/// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
-#[derive(Default)]
-pub(crate) struct Sorts {
-    plain: HashMap<String, bool>,
-    /// Whether anything here left its sort out, so that the names are worth asking for.
-    pub(crate) left_out: bool,
-}
-
-impl Sorts {
-    /// Learns from a field that was asked by itself. Only what it said clearly makes its name one for plain
-    /// fields, and one for a password with the same name undoes that for good.
-    fn learn(&mut self, all: &[Value]) {
-        let ([role, subrole, ..], Some(name)) = (all, all.get(FACTS.len())) else { return };
-        let name = name.text();
-        if name.is_empty() || !FIELDS.contains(&role.text().as_str()) {
-            return;
-        }
-        let plain = !role.unclear() && !subrole.unclear() && subrole.text() != SECRET;
-        *self.plain.entry(name).or_insert(plain) &= plain;
-    }
-
-    fn plain(&self, name: &str) -> bool {
-        self.plain.get(name) == Some(&true)
-    }
-
-    /// Makes sense of an answer about many things. That leaves out, without a word, that a field is of no special
-    /// sort (Chrome does so for every one), and it could as well be leaving out that it is for a password. So such a
-    /// field counts only if the app calls it what it calls its plain ones.
-    fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
-        let named = || all.get(FACTS.len()).is_some_and(|name| self.plain(&name.text()));
-        facts(all).filter(|f| !f.role.is_empty() && !silent(all, f) && (!Sorts::left_out(all) || named()))
-    }
-
-    /// Whether this is a field that says nothing of its sort, not even that it has none.
-    fn left_out(all: &[Value]) -> bool {
-        let field = all.first().is_some_and(|role| FIELDS.contains(&role.text().as_str()));
-        field && all.get(1).is_none_or(Value::missing)
-    }
 }
 
 impl Asking<'_> {
@@ -213,7 +197,13 @@ impl Asking<'_> {
                 Some(words) => Some(words.clone()),
                 None => words(
                     || text.get("AXRole", self.until).map(|role| role.text()),
-                    || Ok(window(&text, self.until)? == window(el, self.until)?),
+                    || {
+                        let role = |el: &El| el.get("AXRole", self.until).map(|role| role.text());
+                        let [one, other] = [&text, el];
+                        together([one, other].map(|el| window(el, self.until)), |n| {
+                            sheet([one, other][n], |el| self.parent(el), role)
+                        })
+                    },
                     || text.get("AXValue", self.until),
                 )?,
             },
@@ -235,9 +225,51 @@ impl Asking<'_> {
     }
 }
 
+/// How far up a window or a sheet is looked for.
+const LEVELS: usize = 16;
+
+/// Whether two things are in the same window, by what each says is its own. In the system's window for saving neither tells one
+/// (run 52471467890): then by what each is in. If only one of them tells, it isn't known.
+fn together<W: PartialEq>(
+    told: [Result<W, Lost>; 2],
+    sheet: impl Fn(usize) -> Result<W, Lost>,
+) -> Result<bool, Lost> {
+    match told {
+        [Err(Lost::Unclear | Lost::Nothing), Err(Lost::Unclear | Lost::Nothing)] => {
+            Ok(sheet(0)? == sheet(1)?)
+        }
+        [one, other] => Ok(one? == other?),
+    }
+}
+
+/// The first window or sheet around this. One on the way that can't tell its role could be one.
+fn sheet<W>(
+    el: &W,
+    up: impl Fn(&W) -> Result<W, Lost>,
+    role: impl Fn(&W) -> Result<String, Lost>,
+) -> Result<W, Lost> {
+    let mut at = up(el)?;
+    for _ in 0..LEVELS {
+        match role(&at)?.as_str() {
+            "" => break,
+            "AXWindow" | "AXSheet" => return Ok(at),
+            _ => at = up(&at)?,
+        }
+    }
+    Err(Lost::Unclear)
+}
+
 /// The window that this is in.
 pub(crate) fn window(el: &El, until: Moment) -> Result<El, Lost> {
     el.get("AXWindow", until)?.element().ok_or(Lost::Unclear)
+}
+
+/// An answer, or none if it has none to give. Only without the time or the right to ask there is no going on.
+fn answered<A>(said: Result<A, Lost>) -> Result<Option<A>, Lost> {
+    match said {
+        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost),
+        said => Ok(said.ok()),
+    }
 }
 
 /// What names something, by the role of what it says is its name, whether that is in the same window, and its value. None
@@ -266,6 +298,12 @@ fn text(all: &[Value]) -> Option<String> {
 
 impl Tree for Asking<'_> {
     type El = El;
+
+    fn met(&self, window: &El) -> Result<(), Lost> {
+        let Some(met) = &self.met else { return Ok(()) };
+        met.borrow_mut().insert(window.clone(), panels::about(Some(window.clone()), self.until)?);
+        Ok(())
+    }
 
     fn facts(&self, el: &El) -> Result<Facts<El>, Lost> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {
@@ -315,6 +353,27 @@ impl Tree for Asking<'_> {
 
     fn place(&self, row: &El) -> Option<usize> {
         row.get("AXIndex", self.until).ok()?.text().parse().ok()
+    }
+
+    fn file(&self, row: &El) -> Option<String> {
+        crate::files::file(row, self.until)
+    }
+
+    fn begins(&self, el: &El) -> Result<Vec<u8>, Lost> {
+        answered(el.get(MARK, self.until)).map(|mark| mark.map(|m| m.mark()).unwrap_or_default())
+    }
+
+    fn is_webkit(&self, page: &El) -> Result<bool, Lost> {
+        match page.get(WEBKIT, self.until) {
+            Err(Lost::Nothing) => Ok(false),
+            // One that couldn't say is taken for the sort that hides more.
+            said => answered(said).map(|_| true),
+        }
+    }
+
+    fn is_page(&self, group: &El) -> Result<Option<bool>, Lost> {
+        let names = answered(group.names(self.until))?.filter(|names| !names.is_empty());
+        Ok(names.map(|names| !names.iter().any(|name| name == ELEMENTS)))
     }
 
     fn parent(&self, el: &El) -> Result<El, Lost> {

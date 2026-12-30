@@ -4,13 +4,13 @@
 //! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
-use crate::hands::{Action, Answer, App, Moment, Person, Ticket, What};
+use crate::hands::{Action, Answer, App, Moment, Person, Ticket, Trouble, What};
 use crate::record::Window;
 use crate::set::in_list;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
-use crate::watch::{Acted, Heard, Seen};
+use crate::watch::{Acted, GONE, HANGS, Heard, Seen};
 
 /// The four ways a step ends.
 #[derive(Clone, PartialEq, Debug)]
@@ -213,7 +213,8 @@ impl Evidence {
         let took = acted.answer == Answer::Handled || heard.said(What::Handled(acted.ticket));
         let aim = aim(&acted.action);
         // It may show this only because something earlier was put there behind its app's back.
-        let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
+        let old_news =
+            already(acted) || acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
         let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
         if heard.said(What::Landed(acted.ticket)) {
@@ -223,8 +224,8 @@ impl Evidence {
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
             return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
-        // What has a state to show is judged by that alone.
-        let changed = shows_elsewhere(acted) && took && changed;
+        // What has a state to show is judged by that alone. That a window for files is gone isn't seen of the page.
+        let changed = shows_elsewhere(acted) && took && changed && taken(acted, seen).is_none();
         changed.then(|| proves("The app took it, and the window changed.", false)).flatten()
     }
 
@@ -252,6 +253,12 @@ impl Evidence {
     pub fn proves(&self) -> Option<Ticket> {
         self.proves
     }
+}
+
+/// Whether what was clicked to be chosen already was. That it still is says nothing of a click that the app may never have heard.
+fn already(acted: &Acted) -> bool {
+    let aim = aim(&acted.action);
+    matches!(aim, Aim::Selected(_) | Aim::Tick(..)) && matches!(look(&aim, &acted.before), Look::AsAsked(_))
 }
 
 /// Whether only the app's word can prove it.
@@ -284,12 +291,22 @@ pub(crate) fn can_answer(before: &View, now: &View) -> bool {
     !before.loading && page(before) == page(now) && !as_it_was()
 }
 
+/// Whether the window for files whose button was pressed is gone, with a file that it showed. Nothing for any other step.
+fn taken(acted: &Acted, seen: &View) -> Option<bool> {
+    let Action::Press(c) = &acted.action else { return None };
+    acted.before.file_windows.iter().find(|w| w.open == c.id)?.files.as_ref()?;
+    Some(seen.get(c.id).is_none())
+}
+
 /// Whether evidence could still come if we wait.
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
+    if let Some(gone) = taken(acted, seen) {
+        return !gone;
+    }
     let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
-        Answer::Told => !by_word || heard.said(What::Handled(acted.ticket)),
+        Answer::Told => !by_word && !already(acted) || heard.said(What::Handled(acted.ticket)),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
     }
@@ -315,10 +332,14 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
                     .stopping(),
             );
         }
+        _ if taken(acted, seen) == Some(true) => {
+            "The window for files took it and closed. Only the page can show that it has it."
+        }
         (Look::Otherwise(words), _) => return Receipt::Failed(Reason::new(words).done()),
         (Look::AsAsked(_), _) if matches!(acted.action, Action::Write(..)) => {
             "The field shows the text, but its app may not have been told."
         }
+        (Look::AsAsked(_), _) if already(acted) => "It already was selected.",
         (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
         _ if took && changed => "The app took it. What the window shows now doesn't tell what came of it.",
         _ if took => "The app took it, and nothing visible changed.",
@@ -326,4 +347,13 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };
     Receipt::Sent(Reason::new(said).done())
+}
+
+/// Why there is no answer to what was read.
+pub(crate) fn unread(why: Trouble) -> Receipt {
+    match why {
+        Trouble::Gone => failed(GONE),
+        Trouble::Cannot(why) => failed(format!("It can't be read: {}.", why.trim_end_matches('.'))),
+        _ => failed(HANGS),
+    }
 }

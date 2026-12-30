@@ -75,23 +75,26 @@ def astray(name, tries):
 class _Last(ctypes.Structure): _fields_ = [("size", ctypes.c_uint), ("at", ctypes.c_uint)]
 def idle():
     l = _Last(8, 0); ctypes.windll.user32.GetLastInputInfo(ctypes.byref(l)); return ((ctypes.windll.kernel32.GetTickCount() - l.at) & 0xFFFFFFFF) / 1000
-def front_app():
-    time.sleep(.005); u, k = ctypes.windll.user32, ctypes.windll.kernel32; p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(u.GetForegroundWindow()), ctypes.byref(p))
-    k.OpenProcess.restype = ctypes.c_void_p; h = k.OpenProcess(0x1000, False, p); b = ctypes.create_unicode_buffer(600); n = ctypes.c_ulong(600)
+def front_pid():
+    u, p = ctypes.windll.user32, ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(u.GetForegroundWindow()), ctypes.byref(p)); return p.value
+def program(pid):
+    k = ctypes.windll.kernel32; k.OpenProcess.restype = ctypes.c_void_p; h = k.OpenProcess(0x1000, False, pid); b = ctypes.create_unicode_buffer(600); n = ctypes.c_ulong(600)
     if h: k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, b, ctypes.byref(n)); k.CloseHandle(ctypes.c_void_p(h))
-    return f"{b.value} {p.value}"
+    return f"{b.value} {pid}"
+def front_app(): time.sleep(.005); return program(front_pid())
 def watch_front(names):
-    """Which of these apps came to the front, for how long, and what was being done then: an app's own start isn't a step of ours."""
+    """Which of these apps came to the front, over whom, for how long, who came after it, and what was being done then: an app's own start isn't a step of ours."""
     came = []
     def go():
-        last = None
+        last, was, left = None, 0, False
         while True:
-            p = ctypes.c_ulong(); ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(ctypes.windll.user32.GetForegroundWindow()), ctypes.byref(p))
-            now = next((n for n in names if n in ours and ours[n].pid == p.value), None)
-            if now and now != last: at, what = DOING[0]; came.append(f"{now}, {(time.time() - at) * 1000:.0f} ms after {what}")
-            if last and now != last: came[-1 if not now else -2] += f", for {(time.time() - began) * 1000:.0f} ms"
+            pid = front_pid(); now = next((n for n in names if n in ours and ours[n].pid == pid), None)
+            if now and now != last: at, what = DOING[0]; came.append(f"{now}, {(time.time() - at) * 1000:.0f} ms after {what}, over {program(was)}")
+            if last and now != last: came[-2 if now else -1] += f", for {(time.time() - began) * 1000:.0f} ms"; left = True
+            # Between two apps there can be a moment with none in front.
+            if left and pid: came[-2 if now else -1] += f", then {program(pid)}"; left = False
             if now != last: began = time.time()
-            last = now; time.sleep(.005)
+            last, was = now, pid or was; time.sleep(.005)
     threading.Thread(target=go, daemon=True).start(); return came
 def opened(name, before):
     """Remember which of an app's processes began since `before`: only those are closed again."""
@@ -130,7 +133,10 @@ def quiet(seconds=5, patience=90):
         time.sleep(.2)
     return True
 
-class Pages(http.server.ThreadingHTTPServer): pass
+class Pages(http.server.ThreadingHTTPServer):
+    """A browser that is ended cuts its connection, which is no error. Python breaks off, with every row green, if one is still being printed as it ends."""
+    def handle_error(self, *whose):
+        if not isinstance(sys.exc_info()[1], ConnectionError): super().handle_error(*whose)
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""

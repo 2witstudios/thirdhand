@@ -28,7 +28,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 # windows are open, and whether the screen is locked.
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGSession", "CGWindow", "CGWindowLevel", "libc"] }
 # Notifications, names and places.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL", "NSValue"] }
 
 [dev-dependencies]
 # The tests that every platform has to pass.
@@ -56,6 +56,18 @@ harness = false
 
 [[test]]
 name = "web"
+harness = false
+
+[[test]]
+name = "files"
+harness = false
+
+[[test]]
+name = "names"
+harness = false
+
+[[test]]
+name = "frames"
 harness = false
 
 [[test]]

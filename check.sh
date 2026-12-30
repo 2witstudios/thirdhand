@@ -13,8 +13,8 @@ windows() {
   cargo clippy --target $on -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings
 }
 rules() { cargo run --quiet --locked -p rules; }
-# Whether each fault that is planted once a week still quotes one place in the engine, and only one.
-faults() { ./faults.sh --there; }
+# Whether each fault that is planted still quotes one place, and only one: in the engine, and in the hands for the Mac.
+faults() { ./faults.sh --there && crates/mac/tests/faults.sh --there; }
 tests() { run --workspace; }
 # The same in two parts, which CI does on two machines.
 tests_engine() { run -p engine; }

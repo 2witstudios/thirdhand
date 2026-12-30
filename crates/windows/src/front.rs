@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::choice::{self, Lent, put_back};
 use crate::desk::{self, Win, at};
-use crate::{No, beside, clock, drawn, ears, held, lock, look, order, quirks};
+use crate::{No, beside, clock, drawn, ears, held, lock, look, order, quirks, typed};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -152,7 +152,7 @@ pub(crate) fn afresh() {
 /// The same for what may have been so since then.
 pub(crate) fn afresh_since(when: Moment) {
     while let Some(window) = desk::front() {
-        if came(window, when) {
+        if came(window, when, ears::ticked(when)) {
             return;
         }
     }
@@ -178,6 +178,7 @@ pub(crate) fn bring(pid: u32, windows: &[Win], ticket: Ticket) -> Result<Answer,
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return Ok(Answer::Shown);
     }
+    typed::begins(pid, ears::tick());
     let came = to_front(window);
     clock::trace(&format!("the front: lent, it came {came}"));
     if !came {
@@ -220,9 +221,11 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// and one of a try that Windows refused comes too. Taking the front back before it is gone does nothing,
 /// and nobody would look again: so this waits until it is true. Only that the person's own app is back is
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
-pub(crate) fn reported(window: isize, when: Moment) {
+pub(crate) fn reported(window: isize, at: u64) {
     let pid = desk::app_of(window);
-    if came(window, when) {
+    typed::since(pid, at);
+    let ago = Duration::from_millis(ears::tick().saturating_sub(at));
+    if came(window, Moment(clock::now().0.saturating_sub(ago)), at) {
         return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
@@ -236,19 +239,24 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// This window is in front. If it is there by our doing, and not because the person called it, the record says
 /// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
 /// that came last in front, as nobody would look again.
-fn came(window: isize, when: Moment) -> bool {
+fn came(window: isize, when: Moment, at: u64) -> bool {
     beside::came(window);
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
         state(|s| s.lent.opened(window, when));
+        typed::over();
         return true;
     }
     if choice::click_awaited(pid, when) {
+        // It can be gone again before that is over.
+        typed::begins(pid, at);
         return true;
     }
     if state(|s| s.lent.came(pid)) {
+        // Their keys are for it if they chose it, and that isn't known yet.
+        typed::begins(pid, at);
         choice::read(pid);
         return true;
     }
@@ -284,17 +292,22 @@ fn came(window: isize, when: Moment) -> bool {
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
                 s.record.behind(pid.into(), *ticket, *end);
             }
-            return Some((back, false));
+            return Some((back, false, front));
         }
         if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) {
-            return Some((None, false));
+            return Some((None, false, front));
         }
         // The person went there, so it is let go at once.
         let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        Some((None, went))
+        Some((None, went, front))
     });
-    let Some((back, went)) = noted else { return false };
+    let Some((back, went, front)) = noted else { return false };
+    if front.theirs == Some(pid.into()) {
+        typed::over();
+    } else if matches!(front.by, Who::Us(_)) {
+        typed::begins(pid, at);
+    }
     CAME.notify_all();
     if went {
         order::raise(window);

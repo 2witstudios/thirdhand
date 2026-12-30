@@ -58,7 +58,9 @@ fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Contro
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
+        silent: Vec::new(),
         named: false,
+        pages: Vec::new(),
     };
     let mut at = Spot::default();
     if walk.kept.in_row(id) {
@@ -66,7 +68,7 @@ fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Contro
         let table = around.iter().rposition(|(_, f)| is_table(f)).ok_or(Lost::Gone)?;
         let row = if table == 0 { el } else { &around[table - 1].0 };
         for (el, facts) in around[table..].iter().rev() {
-            at = walk.enter(el, facts, &at).1;
+            at = walk.enter(el, facts, &at)?.1;
         }
         tree.ahead(row, false);
         let held = walk.row(row, &at)?;
@@ -75,7 +77,7 @@ fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Contro
         return Ok((now, outermost));
     }
     for (el, facts) in around.iter().rev() {
-        at = walk.enter(el, facts, &at).1;
+        at = walk.enter(el, facts, &at)?.1;
     }
     walk.go(el, &at)?;
     let first = walk.out.first().and_then(Part::told).cloned();

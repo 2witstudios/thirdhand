@@ -19,12 +19,12 @@ use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
 use crate::view::{Control, Id, View};
-use crate::watch::{Acted, Seen, Undone, Watch};
+use crate::watch::{Acted, Seen, Watch};
 use crate::{halt::Going, handing};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
-const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+pub(crate) const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.
@@ -186,7 +186,11 @@ impl<'a> Run<'a> {
 
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
-    fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
+    pub(crate) fn permit(
+        &mut self,
+        make: &Make<'_, 'a>,
+        said: &mut (Option<Yes>, bool),
+    ) -> Result<Permit, Receipt> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
@@ -223,7 +227,8 @@ impl<'a> Run<'a> {
 
     /// The action, if it is where the step was to be done: never on another website, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
-        let mut action = make(self)?;
+        let action = make(self)?;
+        let mut action = self.opens_none(action)?;
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
@@ -289,47 +294,15 @@ impl<'a> Run<'a> {
         self.guard.judge(self.table, case, yes)
     }
 
-    /// Gets leave and does it, in front if it has to be.
-    pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
-        let (mut tries, mut said) = (0, (None, false));
-        loop {
-            tries += 1;
-            let permit = self.permit(make, &mut said)?;
-            self.refs.borrow_mut().acts();
-            self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
-            let noted = self.table.noted();
-            self.table.note(self.at, permit.by(), true);
-            let done = if self.only_in_front(permit.action()) {
-                Err(Undone::Needs { permit, front: true })
-            } else {
-                self.watch.act(permit, &self.seen)
-            };
-            let mut done = done.inspect_err(|_| self.table.take_back(noted));
-            // What takes the keyboard for a moment can still turn out to need the front.
-            while let Err(Undone::Needs { permit, front }) = done {
-                done = self.later(permit, make, front);
-            }
-            self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
-            match done {
-                Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
-                Err(Undone::Over(receipt)) => return Err(receipt),
-                // It isn't what was judged: judge what it is now.
-                Err(_) if tries < 3 => self.look(Scope::Visible)?,
-                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
-            }
-        }
-    }
-
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
-        handing::typed(self.table, &acted);
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
-            let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
+            let goes = handing::heard(&acted.goes, whole);
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
         let receipt = pasted(self.watch.hands, &acted, self.see(&acted));

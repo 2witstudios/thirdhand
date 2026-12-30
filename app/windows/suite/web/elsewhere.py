@@ -23,7 +23,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE if self.path == "/" else b"1" if self.path == "/hold" and arm[0] else b"")
     def do_POST(self): did.append(self.path[5:]); self.send_response(204); self.end_headers()
     def log_message(self, *_): pass
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); URL = f"http://127.0.0.1:{server.server_port}/"
+server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); URL = f"http://127.0.0.1:{server.server_port}/"
 EXE = {"Chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}[NAME]
 # Puts the cursor somewhere, and says whom Windows names.
 PUTS = r"""Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [Windows.Automation.AutomationElement]; $top = $A::FromHandle([IntPtr]TOP); $e = $null
@@ -73,14 +73,17 @@ def round_(row, n):
     else: said = puts("go"); moved = int(said[5:]) / 1000 if said.startswith("gone") else 0; moved or saw.append(said)
     key.join(); ok, out, ms = answer[0]; time.sleep(.5); now = traced(before); went = [at for at, l in now if l == "a key goes"]; free.set()
     # Held back, it can be looked at and judged once more, now for the other one, and go there rightly. The last judgement before it went counts.
-    held, judged = any(MOVED in l for _, l in now), judgements(now[:next((i for i, (_, l) in enumerate(now) if l == "a key goes"), None)])[-1:] or [judged]; judged = judged[0]
+    # So does the one before the last "a key goes": the first can be held back after that line, when nothing is in front for a moment. A key that did go then shows in the field.
+    goes = [i for i, (_, l) in enumerate(now) if l == "a key goes"]; first, last = judged, judgements(now[:goes[-1]] if goes else now)[-1:] or [judged]; judged = last[0]; held = any(MOVED in l for _, l in now) or len(goes) > 1
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
     late = round((went[-1] - moved) * 1000) if went and moved else None
     end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
-    # Two clocks in two programs: a key within 2 ms of the move can have been before it.
-    if wrong and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
+    # One key that shows twice is wrong whenever it was sent.
+    twice = page and bar.startswith("z") or "zz" in bar or any("zz" in d for d in did[had:]); wrong = wrong or twice; end += ", TWICE" if twice else ""
+    # Two clocks in two programs: a key within 2 ms of the move can have been before it. That explains the other field, never two letters.
+    if wrong and not twice and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
     all_[row][end + (" WRONG" if wrong else "")] += 1
-    print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}", flush=True)
+    print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}" + (f"; first judged {first}, and its trace: {[(round((at - moved) * 1000), l) for at, l in now]}" if len(goes) > 1 or wrong else ""), flush=True)
     # Tried: the cursor moved, and the key went or was held back for just that. In time: it moved before the key.
     return wrong, bool(moved and (went or held)), bool(moved and (held or late is not None and late > 2))
 def list_(n):

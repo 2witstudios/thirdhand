@@ -2,7 +2,7 @@ name: Proof on the App Store's practice copy
 # HAND-6.5 with thirdhand itself, in a Chrome behind another app. needs.json has what can't pass yet.
 on:
   workflow_dispatch:
-  push: { paths: [proof/apps/asc/**, .github/workflows/proof-app-store.yml] }
+  push: { branches: ["**"], paths: [proof/apps/asc/**, .github/workflows/proof-app-store.yml] }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-app-store-${{ github.ref }}", cancel-in-progress: true }

@@ -4,9 +4,14 @@
 
 mod clicks;
 mod heap;
+mod older;
 mod opened;
 mod pasted;
+// Only a little of it is used here.
+#[allow(dead_code)]
+mod raw;
 mod slow;
+mod unopened;
 mod whose;
 
 use std::io::{BufRead, BufReader, Write};
@@ -54,6 +59,7 @@ pub(crate) fn main() {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
     let main = MainThreadMarker::new().unwrap();
+    let _ = heap::STEP.set(22);
     LazyLock::force(&heap::END);
     front::watch(main);
     std::thread::spawn(|| {
@@ -78,6 +84,9 @@ fn answer(mut to: TcpStream, port: u16) {
         () if asked.contains("/clicks") => clicks::PAGE,
         () if asked.contains("/pasted") => pasted::PAGE,
         () if asked.contains("/opened") => opened::PAGE,
+        () if asked.contains("/older") => older::PAGE,
+        () if asked.contains("/newer") => older::NEWER,
+        () if asked.contains("/lists") => unopened::PAGE,
         () => PAGE,
     }
     .replace("PORT", &port.to_string());
@@ -207,9 +216,22 @@ fn sites(browser: &str, port: u16) {
     };
     let pasted = wrong("what is pasted", &|| {
         page("pasted");
+        // Whatever ran before this, and in whatever order.
+        until(&mac, &app, "the page to paste in", |v| {
+            !v.loading && lines(v).iter().any(|l| l.contains("Pasted 0: ready"))
+        });
+        let run = i32::try_from(app.run).unwrap();
+        raw::alone(run, "Pasted 0");
+        until(&mac, &app, "that window alone", |v| {
+            v.controls.iter().filter(|c| c.role == Role::Window && c.depth == 0).count() == 1
+        });
         pasted::tries(&mac, &app);
     });
     let opened = wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));
+    let shut = wrong("a list that is shut", &|| {
+        page("lists");
+        unopened::tries(browser, &mac, &app);
+    });
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.
@@ -219,7 +241,9 @@ fn sites(browser: &str, port: u16) {
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
     reads("reads of the page", 1200);
-    assert!(!pasted && !opened, "told above");
+    // Last, as it leaves a second window open.
+    let two = wrong("two windows", &|| older::names(browser, &mac, &app, port));
+    assert!(!pasted && !opened && !shut && !two, "told above");
 }
 
 /// Does it, with leave to do anything.

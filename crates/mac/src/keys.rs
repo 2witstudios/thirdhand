@@ -11,8 +11,9 @@ use engine::view::Control;
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
 use objc2_foundation::NSOperationQueue;
 
-use crate::act::No;
-use crate::ax::El;
+use crate::act::{No, OPENS_A_MENU};
+use crate::ax::{El, Lost};
+use crate::panels::{self, Sent};
 use crate::quirks::{CMD, CTRL};
 use crate::session::Session;
 use crate::{front, quirks};
@@ -52,6 +53,10 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
 /// In every text field of a Mac these with ctrl put in text or take some out, by the system's own list (AppKit's StandardKeyBinding.dict,
 /// macOS 27.2). The engine knows only y for such.
 const EDITS: [&str; 9] = ["h", "d", "k", "o", "t", "y", "'", "\"", "/"];
+
+/// With the cursor on it, a browser's own list opens by these, whatever is held; by f4 only in Chrome (run 52607122966). Letters
+/// choose in it while it is shut.
+const OPENS: [&str; 4] = ["up", "down", "space", "f4"];
 
 /// Whether this may go at all to what has the cursor, if that is known. One that puts in text or takes some out and has no field is judged
 /// again in front, once it is seen what has the cursor there. The others that do so the engine would offer again and again.
@@ -135,21 +140,23 @@ pub(crate) fn press(
         }
     };
     if is_for_a_dialog(s, chord, until)? {
-        return Err(No::Cannot(
-            "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
-        ));
+        // They could reach the window behind it.
+        return Err(No::Cannot(panels::NOT_NOW));
     }
     let front = front::has(s.pid);
     if at.is_none() && !front {
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
+    let focus = s.cursor(until)?;
+    // Escape closes such a window, and changes nothing in it.
+    let closes = chord.key == "escape" && !chord.commands();
+    let page = at.is_some_and(Control::in_page);
+    let goes = |s: &Session, on: Option<&El>| match closes {
+        true => Ok(()),
+        false => panels::may_go(s, on, page, Sent::by(chord), until),
     };
+    goes(s, focus.as_ref())?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -165,13 +172,15 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
+    if let Some(el) =
+        focus.as_ref().filter(|_| OPENS.contains(&&*chord.key) && at.is_none_or(|c| c.place.is_page()))
+        && s.is_browsers_list(el, until)?
+    {
+        return Err(No::Cannot(OPENS_A_MENU));
+    }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
-    let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
         return Err(No::Front);
-    }
-    if front && El::typed_into(until) != Some(s.pid) {
-        return Err(No::Changed);
     }
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
@@ -188,8 +197,23 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // All of that took a moment, in which a name can have been put into writing, or a page have brought a window for files.
+    s.files.come(until)?;
+    s.files.same(until)?;
+    goes(s, focus.as_ref())?;
+    if s.cursor(until)? != focus || front && El::typed_into(until) != Some(s.pid) {
+        return Err(No::Changed);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
+}
+
+/// An app that couldn't say isn't one where nothing has the cursor.
+pub(crate) fn known<T>(said: Result<Option<T>, Lost>) -> Result<Option<T>, No> {
+    match said {
+        Err(Lost::Nothing) => Ok(None),
+        said => Ok(said?),
+    }
 }
 
 /// Presses Escape in this app.

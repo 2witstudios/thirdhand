@@ -15,10 +15,12 @@ use crate::list::distinct;
 use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
+use crate::question::{Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, quoted_to, told};
+use crate::rules::{Answer, What};
 use crate::set::in_list;
-use crate::table::Table;
+use crate::table::{Ruling, Table};
 use crate::text::plainly;
 use crate::told::names_pages;
 use crate::view::{Control, Id, Role, View};
@@ -27,18 +29,42 @@ use crate::watch::Acted;
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FileWindow {
-    /// The field for the name of the file, if it has one.
+    /// The field for the name of the file. If it has none, writing a path to the button has the window show that file: the
+    /// answer is [`Told`](crate::hands::Answer::Told) once that one is chosen and no other, and else it is on its way.
     pub field: Option<Id>,
     /// The button that opens.
     pub open: Id,
+    /// Whether that is disabled still, though files are chosen: it can have to see them in front first, and works from behind then.
+    pub asleep: bool,
     /// The files that this button would open now, by their whole paths and with links followed. Nothing unless each of
     /// them is known to be there and to be the one.
     pub files: Option<Vec<String>>,
     /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
     pub page: Option<Place>,
+    /// Files that a press only selects, and shows nothing more by it. Nothing where a press can open one.
+    pub rows: Vec<Id>,
+    /// What only shows another folder in the same window when it is pressed: its places and plain folders, no package and
+    /// no link. Nothing where a press can open one.
+    pub folders: Vec<Id>,
+}
+
+/// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
+/// page's own button brought up: in the person's own, another file could be selected just before they open theirs.
+pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWindow, bool)> {
+    let Action::Press(c) = action else { return None };
+    let dialog = view.dialog(c.id).filter(|_| c.role == Role::Row && !c.in_page())?;
+    let its = |w: &&FileWindow| w.page.is_some() && dialog.iter().any(|o| o.id == w.open);
+    let window = view.file_windows.iter().find(its)?;
+    let leaves = window.folders.contains(&c.id);
+    (leaves || window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
 impl FileWindow {
+    /// One as it is found. Whose it is and what is in it comes after.
+    pub fn found(field: Option<Id>, open: Id, files: Option<Vec<String>>) -> FileWindow {
+        FileWindow { field, open, asleep: false, files, page: None, rows: Vec::new(), folders: Vec::new() }
+    }
+
     /// Whether this is in it. The platform knows such a window, whatever its files and folders are called.
     pub(crate) fn holds(&self, c: &Control, view: &View) -> bool {
         !c.in_page() && view.dialog(self.open).is_some_and(|all| all.iter().any(|o| o.id == c.id))
@@ -72,16 +98,20 @@ pub(crate) fn withheld(app: &App, action: &Action, view: &View, table: &Table) -
     Some(No::new(if names_pages(app, table) { why } else { NOT_NOW }, "always/withheld"))
 }
 
-/// A page may ask for files this long after something was done to it, and no longer. Browsers do much the same.
+/// Browsers let a page ask for files this long after something was done to it, and no longer. Its window can take a while to
+/// come after that.
 const ASKS: Duration = Duration::from_secs(5);
-/// And its window comes a while after that. What was done this lately on another page, or by the person, can have brought it.
-pub const COMES: Duration = Duration::from_secs(10);
 
 /// Which page asked for the files of each window that is open, by what the platform knows the window by. No system says
 /// it, and the tab that shows needn't be the one: a page can bring another in front. Where two pages could have, or the
 /// person was at it, it isn't known.
 #[derive(Debug)]
 pub struct Asked<W> {
+    /// What was done this lately on another page can have brought a window. The page itself has [`ASKS`] less, never more:
+    /// one that asked at its last moment would get another's.
+    comes: Duration,
+    /// The pages that are to bring one and haven't, however long ago that was.
+    awaited: Vec<Place>,
     /// What something was done to lately: a page, or nothing if it can be any.
     lately: Vec<(Option<Place>, Moment)>,
     /// Whether the last of it was a press, which brought no window yet.
@@ -89,17 +119,20 @@ pub struct Asked<W> {
     known: HashMap<W, Option<Place>>,
 }
 
-impl<W> Default for Asked<W> {
-    fn default() -> Asked<W> {
-        Asked { lately: Vec::new(), pressed: false, known: HashMap::new() }
-    }
-}
-
 impl<W: Clone + Eq + Hash> Asked<W> {
+    /// `comes` is how long after a press such a window comes on this platform at the latest, with some to spare.
+    pub fn new(comes: Duration) -> Asked<W> {
+        Asked { comes, awaited: Vec::new(), lately: Vec::new(), pressed: false, known: HashMap::new() }
+    }
+
+    /// This page was pressed for its window. Until one has come, none is another page's.
+    pub fn awaits(&mut self, page: &Place) {
+        self.awaited.push(page.clone());
+    }
+
     /// Something is about to be done, and a window that comes isn't from what was done before.
     pub fn before(&mut self, action: &Action, now: Moment) {
         self.pressed = false;
-        self.lately.retain(|(_, at)| now.since(*at) < COMES);
         let on = action.control();
         // What is the browser's own lets no page ask.
         if !matches!(action, Action::Front | Action::Start(_)) && on.is_none_or(Control::in_page) {
@@ -113,17 +146,19 @@ impl<W: Clone + Eq + Hash> Asked<W> {
     }
 
     /// These were seen. One that wasn't can still be there, and it stays what it was as long as it is. `theirs` is whether
-    /// the person used the app in the last [`COMES`].
-    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
+    /// the person can have brought it.
+    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: impl Fn(&W) -> bool, now: Moment) {
         self.known.retain(|window, _| there(window));
+        self.lately.retain(|(_, at)| now.since(*at) < self.comes);
         let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
         if new.is_empty() {
             return;
         }
-        let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < ASKS);
+        let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < self.comes - ASKS);
         let page = last.and_then(|(page, _)| page.clone());
-        let mut others = self.lately.iter().filter(|(other, at)| now.since(*at) < COMES && *other != page);
-        let one = others.next().is_none() && !theirs && new.len() == 1;
+        let mut others = self.lately.iter().filter(|(other, _)| *other != page);
+        let late = self.awaited.drain(..).any(|awaited| Some(awaited) != page);
+        let one = others.next().is_none() && !late && new.len() == 1 && !theirs(new[0]);
         self.known.extend(new.into_iter().map(|w| (w.clone(), page.clone().filter(|_| one))));
         self.pressed = false;
     }
@@ -141,6 +176,9 @@ const FOLDER: usize = 200;
 
 /// Between two of them.
 const AND: &str = " and the file ";
+
+/// What the person is asked once for each window, before the agent sees what is in another folder.
+pub(crate) const LOOKS: &str = "look through your files to find one for the page";
 
 /// What the person and the agent hear if a rule allows `upload`: nobody is to believe that it allows every file.
 pub const FOR_FILES: &str = ". The `upload` rule covers no file: that takes one for a folder and website";
@@ -174,6 +212,39 @@ impl Given {
             && files.iter().all(|path| path.get(..=of(path).unwrap_or(0)) == Some(folder));
         same.then(|| (folder, json!({ "folder": folder }).to_string()))
     }
+}
+
+/// Whether the person need not be asked for it: they see what it selects, or they let this agent look through that window.
+pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
+    let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
+    ruling.answer == Answer::Ask
+        && ruling.open.iter().all(|need| need.what == Some(What::Upload))
+        && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
+}
+
+/// They let it, for as long as that window is open. The next one is asked about again.
+pub(crate) fn looked(table: &Table, action: &Action, view: &View) {
+    if let Some((window, true)) = around(action, view)
+        && let Some((jobs, agent)) = table.typist()
+    {
+        jobs.typed(agent, window.open, "");
+    }
+}
+
+/// Why it isn't done, and what works when they don't want an agent to look through their files.
+pub(crate) fn no(question: &Question, said: Said) -> String {
+    let works = if question.what.contains(LOOKS) {
+        " Ask them to choose the file in that window themselves: it is still open."
+    } else {
+        ""
+    };
+    said.no() + works
+}
+
+/// What is to be said of looking around in this window. It is asked wherever giving a file is.
+pub(crate) fn looks(window: &FileWindow) -> Found {
+    let given = Given { files: Some(Vec::new()), page: window.page.clone(), button: String::new() };
+    Found { given: Some(given), sale: true, ..Found::new(Risk::Look, LOOKS) }
 }
 
 /// Where a step is done: on the page that gets the files. If it can't be told which files, it can be about the person's own
@@ -273,7 +344,7 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
     Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
 }
 
-/// Notes what an agent typed as the name of a file, so that it is told that much of the field.
+/// Notes what this agent put into a window's field for files: of that field it is told its own words alone.
 pub(crate) fn typed(table: &Table, acted: &Acted) {
     if let Action::Write(c, text) = &acted.action
         && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
@@ -288,3 +359,7 @@ pub(crate) fn heard(what: &str, whole: bool) -> String {
     let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
     if whole { what.to_owned() } else { format!("more than you may see{files}") }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/handing.rs"]
+mod tests;

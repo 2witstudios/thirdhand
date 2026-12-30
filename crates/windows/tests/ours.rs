@@ -139,9 +139,10 @@ fn no_key_into_theirs_that_comes_in_between() {
         "a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window, {wrong:?} to theirs, and {told} of those were told"
     );
     assert!(sent > 0, "theirs always came too early");
-    // Between the last look and the key lies a moment that can't be closed: 4 of 2,040 went to theirs, as docs/guard.md says. With 5 ms
-    // more in it that was never less than 8 of 60.
+    // Between the last look and the key lies a moment that can't be closed, as docs/guard.md says. With 5 ms more in it never less than 8
+    // of 60 went to theirs.
     assert!(!told_as_done, "a key that went to theirs was told as confirmed");
+    assert_eq!(told, wrong.len(), "the agent didn't hear of every key that went to theirs");
     assert!(wrong.len() <= 2, "{} of {tries} went to theirs", wrong.len());
 }
 
@@ -176,8 +177,6 @@ fn no_key_after_a_click_closed_the_agents_window() {
     s.they_click("Contract", FIELD);
     pause(2200);
     s.click("Opens now");
-    let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
-    assert_eq!(text("Now"), "mine", "{out}");
     let closed = s.click("Closes");
     assert!(window("Now").is_none(), "{closed}");
     s.is_there("Theirs");

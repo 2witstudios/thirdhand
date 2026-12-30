@@ -3,9 +3,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::asking::Exactly;
+use crate::deed::Offer;
 use crate::hands::App;
 use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
+use crate::table::Table;
+use crate::text::{clip, plainly};
 use crate::view::Id;
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
@@ -23,6 +26,8 @@ pub struct Question {
     pub what: String,
     /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.
     pub first: String,
+    /// How much of `what`, at its end, comes after what a lasting yes would be for, and whether the files' folder is known.
+    pub(crate) lasts: (usize, bool),
     /// Who asks.
     pub caller: String,
     /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
@@ -48,20 +53,23 @@ pub struct Question {
 const ALWAYS: &str = ". “Always” is for all files right in that folder, on this website";
 
 impl Question {
-    /// What a lasting yes would be for besides this very step. `folder`: where the files are that it gives a website.
-    pub(crate) fn lasts(&self, folder: bool) -> String {
-        if self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-            let lasts = if self.until_closed { "until it closes" } else { "for this job" };
-            return format!(". A yes {lasts} is one to this button also with other things filled in");
-        }
-        let folder = folder && self.always.is_some();
-        if folder { ALWAYS.to_owned() } else { String::new() }
+    /// `what`, and what a yes would be for besides this step where the person can give one for `longer`, or `always`.
+    pub fn told(&self, longer: bool, always: bool) -> String {
+        let yes = if self.until_closed { "until it closes" } else { "for this job" };
+        let (after, folder) = self.lasts;
+        let lasts = match self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
+            true if longer => format!(". A yes {yes} is one to this button also with other things filled in"),
+            false if always && folder && self.always.is_some() => ALWAYS.to_owned(),
+            _ => String::new(),
+        };
+        let (before, after) = self.what.split_at(self.what.len().saturating_sub(after));
+        [before, &lasts, after].concat()
     }
 
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it. So is the window's name.
-        let named = Question { window: now.window.clone(), ..self.clone() };
+        let named = Question { window: now.window.clone(), lasts: now.lasts, ..self.clone() };
         let Question { exactly, open, what, first, always, for_job, never, each_time, .. } = now.clone();
         let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..named };
         same == *now && self.exactly.still(&now.exactly)
@@ -157,5 +165,35 @@ impl Ask for Asking<'_> {
 
     fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
         self.person.allows(app, level, over)
+    }
+}
+
+/// What to ask the person, with what can be said of any step.
+pub(crate) fn question(
+    table: &Table,
+    app: &App,
+    risk: Risk,
+    what: String,
+    offer: Offer,
+    exactly: Exactly,
+) -> Question {
+    let Caller { name, job, until_closed, .. } = table.caller();
+    Question {
+        app: plainly(&app.name),
+        window: String::new(),
+        risk,
+        hint: None,
+        first: what.clone(),
+        what,
+        lasts: (0, false),
+        caller: clip(&plainly(name), 40),
+        always: offer.always,
+        for_job: offer.for_job.filter(|_| job.is_some()),
+        until_closed: *until_closed,
+        never: offer.never,
+        each_time: offer.each_time,
+        now: None,
+        open: Vec::new(),
+        exactly,
     }
 }

@@ -38,7 +38,7 @@ fn form() -> Desk {
         app.widgets.push(widget);
     }
     let disk = vec![(TAXES.to_owned(), TAXES.to_owned())];
-    app.opens = Some(Opens { by: (8, 9), disk, page: Some(Place::page(PAGE, None)) });
+    app.opens = Some(Opens { by: (8, 9), disk, page: Some(Place::page(PAGE, None)), ..Opens::default() });
     drop(world);
     desk
 }

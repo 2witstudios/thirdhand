@@ -7,12 +7,12 @@ mod common;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
-use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Id, Kind, Role, Tick};
+use engine::{Call, Limits};
+use hands::fake::{Does, FakeApp, Manner, Widget, w};
+use hands::{Hands, Id, Kind, Role, Tick};
 use serde_json::json;
 
 const MAILS: [&str; 2] = ["Lunch on Friday", "Tax records 2026"];
@@ -165,6 +165,42 @@ fn a_click_that_selects_one_is_seen() {
         desk.person.yes.store(true, Ordering::SeqCst);
         let out = desk.act("Post", &json!([{"do": "click", "target": MAILS[1]}]));
         assert!(out.text.contains("It is selected."), "{role:?}: {}", out.text);
+    }
+}
+
+/// It shows the same whether the click was heard or not. So the agent hears that it was chosen before, and goes on. Only an app that says
+/// it handled the click has heard it.
+#[test]
+fn a_click_on_what_already_is_selected_proves_nothing() {
+    for role in [Role::Row, Role::Option, Role::Tab, Role::Radio] {
+        let mut one = w(role, MAILS[0]);
+        if role == Role::Radio {
+            (one.control.tick, one.knows.tick) = (Some(Tick::On), Some(Tick::On));
+        } else {
+            one = selected(one);
+        }
+        let one = one.does(vec![Does::Show(4, true)]);
+        let brings = w(Role::Text, "").holds("Noon is fine.").hidden();
+        let desk = desk(vec![w(Role::Window, "Post"), one, w(role, MAILS[1]), brings]);
+        desk.person.yes.store(true, Ordering::SeqCst);
+        let says = std::mem::replace(&mut desk.fake.world().apps[0].manner, Manner::Quiet);
+        let clicks = |name: &str| desk.act("Post", &json!([{"do": "click", "target": name}]));
+        let from = desk.fake.now();
+        let out = clicks(MAILS[0]);
+        // No proof can come any more, so none is waited for once what the click brought is there.
+        assert!(desk.fake.now().since(from) < Limits::default().prove, "{role:?}: it waited");
+        let said =
+            !out.failed && out.text.contains("SENT, NOT CONFIRMED") && !out.text.contains("confirmed:");
+        assert!(said && out.text.contains("It already was selected."), "{role:?}: {}", out.text);
+        assert!(out.text.contains("Noon is fine."), "{role:?}: {}", out.text);
+        // The other one changes, and so does the first once that is chosen.
+        for name in [MAILS[1], MAILS[0]] {
+            let out = clicks(name);
+            assert!(out.text.contains("confirmed:"), "{role:?} {name}: {}", out.text);
+        }
+        desk.fake.world().apps[0].manner = says;
+        let out = clicks(MAILS[0]);
+        assert!(out.text.contains("confirmed:"), "{role:?}, the app said that it handled it: {}", out.text);
     }
 }
 

@@ -9,6 +9,8 @@ mod form;
 mod heap;
 mod order;
 mod reading;
+// Only a little of it is used here.
+#[allow(dead_code)]
 mod seen;
 mod starts;
 mod typed;
@@ -33,7 +35,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 32] = [
+const ALL: [(&str, Test); 33] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -65,6 +67,7 @@ const ALL: [(&str, Test); 32] = [
     ("the form is found by its names, and by its process", reading::finds),
     ("a long list is read, rows out of view included", reading::list),
     ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
+    ("one that hangs so while it has the front is never told as empty", reading::hangs_in_front),
     ("a long run of reads leaves nothing behind", reading::leaves_nothing),
     ("it hears of the front without working for it", idles),
 ];

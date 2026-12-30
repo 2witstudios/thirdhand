@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
-pub use crate::handing::{Asked, COMES, FileWindow};
+pub use crate::handing::{Asked, FileWindow};
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
 use crate::text::{begun, long};
@@ -34,6 +34,8 @@ pub struct View {
     pub loading: bool,
     /// The windows that should hold a page and have none to read, and aren't waited for. With a reason, in our own words, it may be old.
     pub pageless: Vec<(Id, Option<&'static str>)>,
+    /// What to use instead of this browser, if its pages are never told here: a new tab in it doesn't help either.
+    pub instead: Option<&'static str>,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
@@ -278,29 +280,29 @@ impl View {
                 || self.focus == Some(c.id)
                 || c.role == Role::Group && !(c.label.is_empty() && c.value.is_empty())
         };
-        let mut empty: Vec<Arc<Page>> = Vec::new();
+        let mut gone: Vec<Arc<Page>> = Vec::new();
         for place in self.controls.iter().flat_map(|c| c.place.pages()) {
             if let Place::Page(page) = &place
                 && page.site == Site::Untold
-                && !empty.contains(page)
+                && !gone.contains(page)
                 && !self.controls.iter().any(|c| c.place == place && shows(c))
             {
-                empty.push(Arc::clone(page));
+                gone.push(Arc::clone(page));
             }
         }
         // What wasn't read may be in it.
-        if empty.is_empty() || self.partial() {
+        if gone.is_empty() || self.partial() {
             return;
         }
-        let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
+        let within = |c: &Control| matches!(&c.place, Place::Page(page) if gone.contains(page));
         // Where it is the only page of its window, whatever is pressed there goes to it. One that is missing there may be it.
         let (mut kept, pageless) = (Vec::new(), self.without_page());
-        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
-            let whole = !pageless.contains(&window[0].id);
-            let within = |c: &Control| whole && within(c);
+        for window in self.controls.chunk_by(|_, next| next.depth > 0) {
+            let within = |c: &Control| !pageless.contains(&window[0].id) && within(c);
             let others = window.iter().any(|c| c.in_page() && !within(c));
-            window.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
-            kept.extend(window.iter().filter(|c| c.depth == 0 || !others || !within(c)).cloned());
+            // Which ones go is settled first: without the empty one around it, a page can be called just as that one was.
+            let at = |c: Control| if within(&c) { c } else { Control { place: c.place.without(&gone), ..c } };
+            kept.extend(window.iter().filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at));
         }
         self.controls = kept;
     }

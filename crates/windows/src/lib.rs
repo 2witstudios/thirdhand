@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::place::Place;
 use engine::view::View;
 
 mod act;
@@ -55,6 +56,7 @@ mod start_menu;
 mod taken;
 mod ticks;
 mod turn;
+mod typed;
 mod uia;
 mod used;
 
@@ -76,6 +78,9 @@ impl No {
     const UNTOLD: No = No::Cannot("it can't be told what the cursor is in; click the control first");
     const THEIRS: No = No::Cannot(
         "the person is in another window of this app, and its windows share one keyboard: this would take what they type, or type into their window. Nothing was done. Do it another way, or once they have left the app",
+    );
+    const UNLEFT: No = No::Cannot(
+        "Nothing was pressed. Text you typed in this window is in its field, but the app may take it only once the field is left, and that can't be done just now, for instance while the person is in another window of this app. Press again later.",
     );
     const CAME: No = No::Cannot(
         "the person came to another window of this app just as this one took the keyboard, so it ended there: what they typed in that moment may be in this window. Check it, and tell them",
@@ -236,6 +241,12 @@ impl Hands for Windows {
         let pid = u32::try_from(app.run).unwrap_or_default();
         ears::listen(pid);
         ears::events(pid, until)
+    }
+
+    fn awaits(&self, app: &App, page: &Place) {
+        if let Ok(session) = self.session(app.run) {
+            lock(&session).asked.awaits(page);
+        }
     }
 
     fn person(&self) -> Person {

@@ -119,6 +119,26 @@ fn the_question_names_the_site_and_those_around_it() {
     assert!(asked(&desk)[0].contains(" on shop.example.com"), "{:?}", asked(&desk));
 }
 
+/// A frame that can't be told, in an empty one that can't be told either. Without the empty one it is called just as that was.
+#[test]
+fn a_frame_in_an_empty_frame_is_told_and_used() {
+    let empty = Place::page("about:blank", Some(&Place::page(SHOP, None)));
+    let inner = Place::page("about:blank", Some(&empty));
+    let at = |mut widget: Widget, place: &Place| {
+        widget.control.place = place.clone();
+        widget
+    };
+    let pay = at(w(Role::Button, "Pay now").does(did("paid")), &inner);
+    let desk = browser(SHOP, vec![at(w(Role::Page, ""), &empty), at(w(Role::Page, ""), &inner), pay]);
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(desk.look("App").contains("Pay now"), "{}", desk.look("App"));
+    let out = desk.does(&[("click", "Pay now", "")]);
+    let asked = asked(&desk);
+    let on = "“Pay now” on a website that can't be told, in shop.example.com";
+    assert!(asked.len() == 1 && asked[0].contains(on), "{asked:?} {}", out.text);
+    assert_eq!(desk.record(), ["paid"], "{}", out.text);
+}
+
 #[test]
 fn keys_and_the_menu_go_to_the_page_that_has_the_cursor() {
     let mail = "https://mail.example.org/";

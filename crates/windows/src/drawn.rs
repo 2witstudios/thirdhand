@@ -22,14 +22,14 @@ use crate::read::{self, Key, Node, Walk};
 use crate::session::Session;
 use crate::sight::{self, PAGE};
 use crate::uia::{self, Element};
-use crate::{No, claim, clock, ears, pages, preview, quirks};
+use crate::{No, apps, claim, clock, ears, kinds, pages, preview, quirks};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
 /// It names no window that it is drawn in, as one that has only just come.
 const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
 /// Its pages go on being told as they last were too, and nothing it says of them that we know of tells when. Goes once something does.
-const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it, so waiting or a new tab doesn't help. Chrome and Edge can be used";
+const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it";
 /// Said to whoever kept a control from elsewhere: a look tells none of these.
 const FOX: No = No::Cannot(
     "pages in Firefox, and in browsers built on it, aren't used. Nothing was done. Chrome and Edge can be used",
@@ -42,6 +42,11 @@ const WENT: No = No::Cannot(
 /// Whether this window is Firefox's, or one of a browser built on it.
 pub(crate) fn fox(top: isize) -> bool {
     desk::class(desk::root(top)).starts_with("Mozilla")
+}
+
+/// What to use instead of an app whose pages are never told. A mail program can have the same windows, and no browser does its work.
+pub(crate) fn instead(pid: u32, windows: &[Win]) -> Option<&'static str> {
+    (windows.iter().any(|w| fox(w.handle)) && apps::runs(pid, kinds::BROWSERS)).then_some("Chrome or Edge")
 }
 
 /// The window that a page is drawn in, going up from one inside it.

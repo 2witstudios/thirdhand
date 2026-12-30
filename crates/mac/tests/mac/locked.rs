@@ -13,6 +13,7 @@ use std::time::Duration;
 use engine::guard::Permit;
 use engine::guard::{Ask, Question, Said};
 use engine::hands::{Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::place::Place;
 use engine::rules::{Caller, Level};
 use engine::view::View;
 use engine::{Call, Engine, Limits};
@@ -62,6 +63,9 @@ impl Hands for Old {
     }
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.0.events(app, until)
+    }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.awaits(app, page);
     }
     fn person(&self) -> Person {
         self.1.clone()

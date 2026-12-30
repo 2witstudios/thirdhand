@@ -1,8 +1,10 @@
 # thirdhand
 
-An MCP server that lets any agent use this Mac's apps in the background, without moving your pointer. It reads windows as text through Accessibility and runs a list of steps per call, so a job takes few model turns.
+An MCP server that lets any agent use the apps on your Mac or PC in the background, while you go on working in another one. It reads windows as text through Accessibility, on Windows through UI Automation, and runs a list of steps per call, so a job takes few model turns.
 
-**For the Mac, with macOS 15 or later.** There is no version for Windows yet. What it can't do and doesn't notice is in [known limits](docs/known-limits.md).
+What it can't do and doesn't notice is in the known limits, [for the Mac](docs/known-limits.md) and [for Windows](docs/known-limits-windows.md).
+
+**On a Mac**, with macOS 15 or later:
 
     curl -fsSL https://github.com/2witstudios/thirdhand/releases/latest/download/install.sh | sh
 
@@ -12,26 +14,32 @@ That looks first whether we signed the app and Apple checked it, and puts it int
 
 For the newest version later: `/Applications/thirdhand.app/Contents/MacOS/thirdhand update`
 
-To build the app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
+**On a PC**, with Windows 11, in PowerShell, without administrator rights:
+
+    irm https://github.com/2witstudios/thirdhand/releases/latest/download/install.ps1 | iex
+
+The programs for Windows aren't signed yet. The script compares the download with the release's checksum, which shows a broken one and not who made it. If you download the zip in a browser instead, Windows warns you before the first start. Where Smart App Control is on, Windows blocks thirdhand, and it lets nobody make an exception for one program: wait for a signed version, and leave that protection on. The script's last line says how to give thirdhand to Claude Code. For the newest version later, run the script again.
+
+To build the Mac's app yourself, signed for nobody, with Xcode's command line tools and Rust: `app/mac/bundle/build.sh out && app/mac/bundle/sign.sh out/thirdhand.app -`. macOS may then ask for the permission again after each build.
 
 ## How it fits together
 
-A small signed background app holds the Accessibility permission and speaks MCP on `~/.thirdhand/thirdhand.sock`, which only your user can open. `thirdhand mcp` joins an agent's stdin and stdout to that socket. A host such as PurePoint can connect to the socket directly: it is the same newline-delimited JSON-RPC. Protocol 2026-07-28 and the older `initialize` versions both work.
+One background process speaks MCP with all agents. On a Mac it is a small signed app that holds the Accessibility permission, on `~/.thirdhand/thirdhand.sock`; on a PC it is a program on a named pipe. Only your user can open either. `thirdhand mcp` joins an agent's stdin and stdout to it. A host such as PurePoint can connect to it directly: it is the same newline-delimited JSON-RPC. Protocol 2026-07-28 and the older `initialize` versions both work.
 
 ## Contract
 
 - `look {app?, file?, filter?}`: a window as text, opening the app if needed. Without `app`, the running apps.
 - `act {app, steps}`: steps in order, stopping at the first failure, then the window as it is afterwards. A step is `{do, target, text?, seconds?, risky?}`; `do` is click, open, type, choose, menu, press, wait or front.
-- The app stays behind the one you are using. Some apps save only from the front: that waits for a pause in your typing, takes about a second, and gives the front back.
+- The app stays behind the one you are using. Some steps work only from the front: they wait for a pause in what you do, take the front for a moment and give it back.
 - In the Mac's window for choosing a file, `choose` on its Open button takes the file's full path. It opens only that very file, told by its number on the disk, and works from behind. Names in that window are never written to.
 - Window text comes inside `<window>`, marked as the app's words and not the user's.
 - Cancelling a request, or disconnecting, stops it before the next step.
 
 ## Safety
 
-- **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder, and anything the agent marks as risky. No answer in time is a no.
-- **Off limits:** password managers, terminals, script and code editors, System Settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and apps outside the Applications folders that aren't already running.
-- **Stop key:** ctrl+option+escape.
+- **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder or the Explorer, and anything the agent marks as risky. No answer in time is a no.
+- **Off limits:** password managers, terminals, script and code editors, the system's settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and on a Mac apps outside the Applications folders that aren't already running. It goes by a list of names, so an app that isn't on it counts as any other.
+- **Stop key:** ctrl+option+escape on a Mac, ctrl+alt+escape on a PC. If another app has that one, thirdhand takes ctrl+alt+shift+escape if it can, and its settings say which way to stop is left.
 
 It is not a sandbox. Name-based checks can miss things, and an agent that also has a shell can do harm without thirdhand, or remove its stop file. A host has to guard those.
 

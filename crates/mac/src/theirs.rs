@@ -28,6 +28,11 @@ struct Seen {
     used: Vec<(El, Moment)>,
     /// When they last did something in one that isn't known.
     unknown: Option<Moment>,
+    /// Since when it is listened to.
+    began: Moment,
+    /// The windows that got the keyboard after they did something, and when they did that: it can have been meant for these.
+    /// And whether the app was in front then.
+    after: Vec<(El, Moment, bool)>,
 }
 
 /// By the number that the ears have for it.
@@ -70,7 +75,18 @@ impl Seen {
             now.since(click)
         ));
         self.from = if now.since(click) < CLICK_TOLD { click } else { now };
+        if let (Some(window), Some(at)) = (&window, self.last()) {
+            self.after.retain(|(w, ..)| w != window);
+            self.after.push((window.clone(), at, self.front));
+            let many = self.after.len().saturating_sub(MOST);
+            self.after.drain(..many);
+        }
         self.window = window;
+    }
+
+    /// When they last did something in any of its windows.
+    fn last(&self) -> Option<Moment> {
+        self.used.iter().map(|(_, at)| *at).chain(self.unknown).max()
     }
 }
 
@@ -83,6 +99,8 @@ pub(crate) fn watch(key: usize, pid: i32) {
         from: clock::now(),
         used: Vec::new(),
         unknown: None,
+        began: clock::now(),
+        after: Vec::new(),
     };
     lock(&SEEN).insert(key, new);
 }
@@ -119,7 +137,6 @@ pub(crate) fn in_front(run: Option<u64>, called: Duration, asked: bool) {
 
 /// In which windows they did something, and when, and when they last did in any of this app's, if it isn't known in which. `window` has the
 /// keyboard now. An app can tell late which one has it, so what they did since the last report counts for both.
-#[cfg_attr(not(test), expect(dead_code, reason = "a window for files is the first to ask it"))]
 pub(crate) fn uses(key: usize, window: Option<&El>) -> Vec<(Option<El>, Moment)> {
     let mut seen = lock(&SEEN);
     let Some(seen) = seen.get_mut(&key) else { return Vec::new() };
@@ -130,6 +147,24 @@ pub(crate) fn uses(key: usize, window: Option<&El>) -> Vec<(Option<El>, Moment)>
     }
     let known = seen.used.iter().map(|(w, at)| (Some(w.clone()), *at));
     known.chain(seen.unknown.map(|at| (None, at))).collect()
+}
+
+/// Whether they can have done something in this window in this time. Nothing if the app wasn't listened to for so long.
+pub(crate) fn may_have_used(key: usize, window: &El, lately: Duration) -> Option<bool> {
+    let uses = uses(key, None);
+    let recent = |at: Moment| clock::now().since(at) < lately;
+    let seen = lock(&SEEN);
+    let seen = seen.get(&key).filter(|seen| !recent(seen.began))?;
+    let after = seen.after.iter().any(|(w, at, _)| w == window && recent(*at));
+    Some(after || uses.iter().any(|(w, at)| recent(*at) && w.as_ref().is_none_or(|w| w == window)))
+}
+
+/// Whether this window got the keyboard after they did something in this time, with the app in front. Behind it one that we brought
+/// gets it as well (run 52424634220).
+pub(crate) fn may_have_brought(key: usize, window: &El, lately: Duration) -> bool {
+    let recent = |at: Moment| clock::now().since(at) < lately;
+    let seen = lock(&SEEN);
+    seen.get(&key).is_some_and(|s| s.after.iter().any(|(w, at, front)| *front && w == window && recent(*at)))
 }
 
 #[cfg(test)]

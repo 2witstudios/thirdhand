@@ -105,6 +105,11 @@ pub(crate) const REOPENS: Duration = Duration::from_millis(150);
 /// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
 pub(crate) const CLICK: Duration = Duration::from_millis(100);
 
+/// Windows, all versions. After a key was sent, the app's thread takes it only once it comes to it, and nothing tells when. A window that
+/// comes in front until then gets it, and the agent is told. This is a wait, after each key that goes to the app in front. Test:
+/// `no_key_into_theirs_that_comes_in_between`. Goes if Windows tells which window got a key.
+pub(crate) const TAKEN: Duration = Duration::from_millis(20);
+
 /// WinForms, .NET 10. A menu that has been put behind is raised once more, up to 10 ms later. Windows drops
 /// a click if that happens before its window has fetched it, so a click is sent only after this long without
 /// a change. This is a wait, of the person's click alone. Test: `whatever_the_mouse_does_stays_whole` in the

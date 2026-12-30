@@ -283,6 +283,11 @@ impl Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
+        // To look around is for the window, whatever it shows by now.
+        if let ([Risk::Look], Some((w, _))) = (&found.risks[..], handing::around(action, view)) {
+            (app.run, &app.key, action.control().map(|c| c.id), w.open, &w.page).hash(&mut all);
+            return Exactly { all: all.finish(), clocks, at: *at };
+        }
         let around = draws_on(case, found);
         let lacks = view.lacks(around);
         (app.run, &app.key, &found.risks, &found.title, lacks, &found.open).hash(&mut all);
@@ -312,14 +317,18 @@ impl Exactly {
         let in_page = in_page && used(app, action, view).is_some_and(|c| c.in_page());
         let renames =
             |c: &Control| in_page && like_the_page(c) && amounts(&c.label).is_empty() && !carries(&c.label);
-        if in_page {
+        // The question for files that are known tells nothing else, so nothing else that changes makes it another one.
+        let known = found.given.as_ref().is_some_and(|g| g.files.is_some());
+        if in_page && !known {
             let draft = Draft::of(app, action, view, around, found);
             (draft.whom, draft.sums).hash(&mut all);
-        } else {
+        } else if !found.given.as_ref().is_some_and(handing::Given::is_known) {
+            // Where the page that asked can't be told, the question names the window.
             says::title(app, action, view).hash(&mut all);
         }
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-        for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
+        let around = if known { &[] } else { around };
+        for c in view.controls.iter().filter(|c| !known && c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
         }
         for c in around {

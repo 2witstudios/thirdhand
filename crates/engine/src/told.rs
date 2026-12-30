@@ -10,6 +10,7 @@ use crate::hands::{App, Kind};
 use crate::list::distinct;
 use crate::own;
 use crate::place::{Place, Site};
+use crate::receipt::{Receipt, failed};
 use crate::report::fitting;
 use crate::rules::{Answer, By, What};
 use crate::table::{Deed, Ruling, Table, sites};
@@ -120,11 +121,17 @@ impl Told {
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
     pub(crate) fn asks_for(&self, named: Option<&str>) -> Option<Place> {
         let named = named.map(str::trim).filter(|n| !n.is_empty());
-        let is = |w: &&Withheld, name: &str| w.place.sites().first().is_some_and(|s| s.to_string() == name);
-        let this = named.and_then(|name| self.withheld.iter().find(|w| is(w, name)));
+        let this = named.and_then(|name| self.withheld.iter().find(|w| w.place.is_called(name)));
         let own = || self.withheld.iter().find(|w| w.place.pages().len() == 1);
         let page = this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask));
         page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
+    }
+
+    /// Leaves only what is at the place that the person was asked about, or lies in it. For a window's own page that is all.
+    pub(crate) fn only(&mut self, page: &Place) -> Result<(), Receipt> {
+        self.view.controls.retain(|c| page.pages().len() == 1 || c.place.pages().contains(page));
+        let any = (!self.controls.is_empty()).then_some(());
+        any.ok_or_else(|| failed("That page isn't told now. Look again."))
     }
 
     /// What the agent is told of the pages that it can't see.

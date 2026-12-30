@@ -52,3 +52,64 @@ fn nothing_counts_while_the_app_is_behind() {
     assert_eq!(uses(key, Some(&El::app(1))), Vec::new());
     forget(key);
 }
+
+/// One that is listened to for long, whose last key or click was in `first`.
+fn used(key: usize, first: &El, ago: u64) {
+    let before = |ms| Moment(clock::now().0.saturating_sub(Duration::from_millis(ms)));
+    with(key, |seen| {
+        (seen.began, seen.window) = (before(3_600_000), Some(first.clone()));
+        // Nothing that is pressed on this computer meanwhile counts.
+        seen.front = false;
+        seen.used.push((first.clone(), before(ago)));
+    });
+}
+
+const LATELY: Duration = Duration::from_secs(20);
+
+#[test]
+fn only_the_window_they_were_in_counts() {
+    let (key, first, second) = (usize::MAX - 2, El::app(1), El::app(2));
+    let may = |window| may_have_used(key, window, LATELY);
+    used(key, &first, 5_000);
+    assert_eq!((may(&first), may(&second)), (Some(true), Some(false)));
+    used(key, &first, 21_000);
+    assert_eq!((may(&first), may(&second)), (Some(false), Some(false)));
+    // Where it isn't known in which, it counts for each.
+    lock(&SEEN).get_mut(&key).unwrap().unknown = Some(clock::now());
+    assert_eq!((may(&first), may(&second)), (Some(true), Some(true)));
+    // Nobody listened for so long.
+    lock(&SEEN).get_mut(&key).unwrap().began = clock::now();
+    assert_eq!((may(&first), may(&second)), (None, None));
+    forget(key);
+    assert_eq!(may(&first), None);
+}
+
+/// A click goes to another window, and the app says so two seconds later. Then a window for files comes on that one.
+#[test]
+fn what_got_the_keyboard_after_a_click_can_have_had_the_click() {
+    let (key, first, second, third) = (usize::MAX - 3, El::app(1), El::app(2), El::app(3));
+    let may = |window| may_have_used(key, window, LATELY);
+    used(key, &first, 2_000);
+    has_keys(key, second.clone());
+    assert_eq!((may(&first), may(&second), may(&third)), (Some(true), Some(true), Some(false)));
+    // As long as the click counts, and not from when it got the keyboard.
+    used(key, &first, 21_000);
+    has_keys(key, second.clone());
+    assert_eq!(may(&second), Some(false));
+    forget(key);
+}
+
+/// The app never said which window they clicked in, and then the one for files has the keyboard. Behind another app it gets that too when
+/// it is ours, and what they did there a moment before was in another window.
+#[test]
+fn a_window_that_got_the_keyboard_in_front_can_be_what_they_brought() {
+    let (key, first, panel) = (usize::MAX - 4, El::app(1), El::app(2));
+    for front in [true, false] {
+        used(key, &first, 2_000);
+        lock(&SEEN).get_mut(&key).unwrap().front = front;
+        has_keys(key, panel.clone());
+        assert_eq!(may_have_brought(key, &panel, LATELY), front);
+        assert!(!may_have_brought(key, &first, LATELY));
+    }
+    forget(key);
+}

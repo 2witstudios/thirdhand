@@ -3,7 +3,7 @@
 The page tells the test's server every key it hears. usage: chromium.py electron <electron.exe> | webview. Takes the mouse."""
 import ctypes, http.server, io, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.request, zipfile
 from ctypes import wintypes as t
-import clicks, mcp
+import clicks, here, mcp
 u, name = clicks.u, sys.argv[1]; bad, page, asked = [], [], []
 PAGE = b"<title>Keys1</title><body><input aria-label=Field value=words style='position:absolute;left:60px;top:40px'><button style='position:absolute;left:60px;top:120px' onclick=\"navigator.sendBeacon('/key','pressed')\">Go on</button><script>addEventListener('keydown',e=>navigator.sendBeacon('/key',e.key))</script>"
 MAIN = "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({x:20,y:20,width:640,height:440}).loadURL(process.argv[process.argv.length-1]))"
@@ -40,7 +40,7 @@ def tap(*keys): [u.keybd_event(k, 0, 0, 0) for k in keys]; [u.keybd_event(k, 0, 
 at = pathlib.Path(tempfile.mkdtemp()).resolve()  # by its long name
 if name == "electron": (at / "main.js").write_text(MAIN); (at / "package.json").write_text('{"name":"keys","main":"main.js"}'); run = [str(pathlib.Path(sys.argv[2]).resolve()), str(at)]
 else: run = [str(host(at))]
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
+server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
 subprocess.run(["clip"], input=b"z", check=True); subprocess.Popen([*run, f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 40
 while not windows() and time.time() < end: time.sleep(.1)
 window = windows()[0]; kind = text(u.GetClassNameW, window); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value); end = time.time() + 40
@@ -52,10 +52,15 @@ def heard(since, letter): return len([1 for when, k in page if when >= since and
 # First that the page hears each key at all, with the app in front and staying there.
 [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(300, 300); time.sleep(.5)
 # WebView2 can stand still for a moment after it began: a key was heard after 850 ms (run 52604673362), and thirdhand isn't running yet.
+hears = []
 for key, (code, letter) in KEYS.items():
     since = time.time(); tap(*([0x11, code] if "+" in key else [code]))
     while not heard(since, letter) and time.time() < since + 3: time.sleep(.01)
-    took = round((time.time() - since) * 1000); time.sleep(.2); check(heard(since, letter) == 1, f"the page hears {key} with its app in front, after {took} ms")
+    took = round((time.time() - since) * 1000); time.sleep(.2)
+    # The test pressed this itself, so a page that doesn't hear it says nothing of thirdhand, and no row with that key would show anything.
+    if heard(since, letter) == 1: hears.append(key); print(f"ok     the page hears {key} with its app in front, after {took} ms", flush=True)
+    else: print(f"NOT SHOWN: {key} was heard {heard(since, letter)} times in {took} ms, before thirdhand was started", flush=True)
+check(len(hears) * 2 > len(KEYS), f"the page heard {len(hears)} of the {len(KEYS)} keys"); UNHEARD = [k for k in KEYS if k not in hears]; KEYS = {k: v for k, v in KEYS.items() if k in hears}
 person.front(); time.sleep(2.5); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
 person.front(); time.sleep(2.3); looks = [agent.look(app) for _ in range(5)]; told = sum('button "Go on"' in l[1] for l in looks); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
@@ -76,4 +81,4 @@ for key, (_, letter) in KEYS.items():
         there or bad.append("the person's window wasn't in front")
     seen = f"{arrived} of 3 arrived, refused {sum(told)} times, {strayed} in the person's window, the front {'was' if away else 'was never'} elsewhere"
     check(not strayed and (arrived == 0 and all(told) and not away if name == "electron" else arrived == 3 and not any(told)), f"{key} from behind: {seen}")
-print("bad:", bad, flush=True); mcp.stop(); person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True); os._exit(bool(bad))
+print("bad:", bad, "| keys that the page didn't hear, so nothing is shown of them:", UNHEARD or "none", flush=True); mcp.stop(); person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True); os._exit(bool(bad))

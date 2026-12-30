@@ -146,7 +146,7 @@ int main(int n, char **args) {
 }
 C
 clang -fblocks -o "$w/introduce" "$w/introduce.c"
-refusal="vouched 0: this copy of Third Hand isn't signed by a team"
+refusal="vouched 0: this copy of thirdhand isn't signed by a team"
 is "one that doesn't run is started and answers" "$("$w/introduce" $id.introduce)" "$refusal"
 is "one that runs answers" "$("$w/introduce" $id.introduce)" "$refusal"
 "$hand" quit > /dev/null; is "and the next one" "$("$w/introduce" $id.introduce)" "$refusal"

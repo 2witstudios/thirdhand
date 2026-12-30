@@ -246,13 +246,16 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         let without = match focus::window(&node, until) {
             Err(No::CAME) => return Err(No::CAME),
             Err(No::Hung) => return Ok(Answer::Silent),
-            has => has.is_err(),
+            has => has != Ok(true),
         };
         // That can have taken a while: see `press_unfocused`.
         person::can_work(false)?;
         let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
+        if without || !own {
+            classic::unleft(&node, field, until);
+        }
         if without {
-            ears::tell(s.pid, What::LeaveUnheard);
+            ears::tell(s.pid, What::LeaveUnheard, clock::now());
         }
         return Ok(answer);
     }
@@ -267,7 +270,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))?;
     // A field that WPF or WinUI binds to the app's data hands its text over when the focus leaves it, and it hasn't had it.
     if ["WPF", "XAML"].contains(&focus::framework(&node).as_str()) {
-        ears::tell(s.pid, What::LeaveUnheard);
+        ears::tell(s.pid, What::LeaveUnheard, clock::now());
     }
     Ok(answer)
 }

@@ -3,7 +3,7 @@ name: Proof on the Mac
 # How many keys its openings may take is judged only when started by hand: FINDINGS.md says why it is over the limit now and then.
 on:
   workflow_dispatch: { inputs: { runs: { description: How many runs of the witness, default: "6" } } }
-  push: { paths: [Sources/**] }
+  push: { branches: ["**"], paths: [Sources/**] }
 permissions: { contents: read }
 concurrency: { group: "proof-mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:

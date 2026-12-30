@@ -156,6 +156,9 @@ fn owner(pipe: HANDLE) -> Result<String> {
     }
 }
 
+/// Set once this process is the one that serves.
+pub static OURS: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
 /// Gives each connection to `each`, on this thread. Comes back at once if another process already does.
 pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
     let me = me()?;
@@ -190,6 +193,7 @@ pub fn listen(each: impl Fn(Pipe)) -> io::Result<()> {
             continue;
         }
         first = FILE_FLAGS_AND_ATTRIBUTES(0);
+        let _ = OURS.set(());
         let pipe = Pipe(Arc::new(Handle(h)));
         // SAFETY: the state outlives the wait, which `io` makes. Somebody who was quicker than this
         // sets no event, so it is set for them.
