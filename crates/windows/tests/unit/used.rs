@@ -28,6 +28,28 @@ fn a_touch_counts_for_the_app_that_got_it_and_for_all_if_nobody_knows() {
     assert!(since(UNKNOWN, at + 20) && !since(UNKNOWN, at + 21), "while the front changes it can be any");
     touched(Some(0), at + 30);
     assert!(since(UNKNOWN, at + 30) && !since(UNKNOWN, at + 31), "a window that is gone was any app's");
+    in_another_window_of_the_browser_it_isnt_one_in_this(at + 1_000);
+}
+
+/// A file window belongs to one window of a browser, and only a page in that one can have asked for it.
+fn in_another_window_of_the_browser_it_isnt_one_in_this(at: u64) {
+    // Numbers that no window has.
+    const APP: u32 = u32::MAX - 7;
+    let (this, other) = (1, 2);
+    touched(Some(APP), at);
+    note((APP, other), at);
+    assert!(may_be_since(APP, at) && !may_be_in(APP, Some(this), at), "they were in the other one");
+    assert!(may_be_in(APP, Some(other), at) && !may_be_in(APP, Some(other), at + 1));
+    assert!(may_be_in(APP, None, at), "a file window that belongs to none: any touch in the app counts");
+
+    note((APP, 0), at + 1);
+    assert!(may_be_in(APP, Some(this), at + 1), "a list or a question can be any window's");
+    assert!(!may_be_in(APP - 1, Some(this), at + 1), "but not another app's");
+    touched_in(0, at + 2);
+    assert!(may_be_in(APP, Some(this), at + 2), "nobody knows where that was");
+
+    note((APP, this), at + 3 + KEPT);
+    assert_eq!(lock(&IN).keys().filter(|(app, _)| *app == APP).count(), 1, "what is long ago is forgotten");
 }
 
 #[test]

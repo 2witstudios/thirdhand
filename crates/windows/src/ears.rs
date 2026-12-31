@@ -372,6 +372,10 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 touched(true, Some(window));
                 choice::clicked(window, spot);
             }
+            // 2, 8 and 32: one of them went up.
+            if buttons & 42 != 0 {
+                used::touched_in(clicks::under_the_pointer().1, tick());
+            }
         }
         note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
@@ -384,6 +388,7 @@ fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
     claim::person(window);
     used::touched(window.map(desk::app_of), tick());
+    window.inspect(|w| used::touched_in(*w, tick()));
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)

@@ -9,10 +9,12 @@ use std::time::Duration;
 use engine::hands::Moment;
 use engine::view::{Asked, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
-use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOTOWNER, GetAncestor, IDOK, WM_GETTEXT, WM_GETTEXTLENGTH,
+};
 use windows::core::HSTRING;
 
-use crate::desk::{ask, class, id_in_parent, parent};
+use crate::desk::{ask, at, class, id_in_parent, parent};
 use crate::read::Node;
 use crate::{classic, clock, ears, used};
 
@@ -50,10 +52,19 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
-    let theirs = used::may_be_since(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
-    asked.seen(&seen, there, |_| theirs, clock::now());
+    // A page asks in its own window, so what they did in another one of the browser's has brought none here.
+    let lately = ears::tick().saturating_sub(COMES.as_millis() as u64);
+    let theirs = |window: &isize| used::may_be_in(pid, whose(*window), lately);
+    asked.seen(&seen, there, theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
+}
+
+/// The window that a dialog belongs to in the end, if it belongs to one.
+fn whose(dialog: isize) -> Option<isize> {
+    // SAFETY: takes a handle; for one that is gone it gives none.
+    let last = unsafe { GetAncestor(at(dialog), GA_ROOTOWNER) }.0 as isize;
+    Some(last).filter(|w| *w != 0 && *w != dialog)
 }
 
 /// What the field itself holds: the box around it can say something older.
