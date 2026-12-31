@@ -1,0 +1,27 @@
+name: Trial
+# Not to merge: the released 0.3.3 as somebody gets it, by the lines in its notes. No secrets.
+on: { push: { branches: [pu/open-signed-033] } }
+permissions: { contents: read }
+env: { VERSION: "0.3.3", MAC: "42b7f57afa84ff1e2bfa3f63efe5972163c48543a75cb5dd74ed8d801834ac16", X64: "53fdece6d66df38d771596490148c95597ddc46c9cb61f7eec651aefbe6e57d0", ARM64: "cc940cb31010cf497f2d8d80cce53a1e146e39b45c9a01c9b6f39c1f7418849f" }
+jobs:
+  mac:
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { os: [macos-15, macos-26, macos-15-intel, xcode-27], what: [open, update] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - env: { FROM: "0.3.2", OLD: "1" }
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/out"; cd "$RUNNER_TEMP/out"; at=https://github.com/2witstudios/thirdhand/releases/latest/download
+          for f in install.sh install.ps1 thirdhand-mac.zip thirdhand-windows-x64.zip thirdhand-windows-arm64.zip SHA256SUMS; do curl -fsSLO "$at/$f"; done
+          shasum -a 256 -c SHA256SUMS; echo "$MAC  thirdhand-mac.zip" | shasum -a 256 -c -
+          cd "$GITHUB_WORKSPACE"; cmp app/mac/install.sh "$RUNNER_TEMP/out/install.sh"; cmp app/windows/install.ps1 "$RUNNER_TEMP/out/install.ps1"
+          if [ "${{ matrix.what }}" = open ]; then trial/open.sh "$RUNNER_TEMP/out/thirdhand-mac.zip"; else trial/update.sh; fi
+  windows:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], shell: [powershell, pwsh], include: [{ os: windows-2025, chip: X64 }, { os: windows-11-arm, chip: ARM64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: python trial/line.py ${{ matrix.shell }} ${{ matrix.chip }}
