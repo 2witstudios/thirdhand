@@ -19,7 +19,7 @@ jobs:
       - run: |
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory out | Out-Null; Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe, target/release/contract-form.exe, target/release/examples/vouching.exe out
+          New-Item -ItemType Directory out | Out-Null; Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe, target/release/examples/vouching.exe out
       - name: The unit tests of the hands that this touches
         if: matrix.which == 'this'
         run: "cargo test --release --locked -p windows-hands --lib -- used:: files:: claim:: ears::"
