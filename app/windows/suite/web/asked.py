@@ -19,8 +19,8 @@ def until(ready, seconds=5):
 def called(h): text = ctypes.create_unicode_buffer(200); u.GetWindowTextW(t.HWND(h), text, 200); return text.value
 def kind(h): style = lambda n: u.GetWindowLongW(t.HWND(h), n) & 0xFFFFFFFF; return f"titled {style(-16) & 0xC00000 == 0xC00000}, on top of all {bool(style(-20) & 8)}, owned {bool(u.GetWindow(t.HWND(h), 4))}"
 def spot(h):
-    """Where nothing lies over this window, in its page, once it is on top."""
-    u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.2); r = t.RECT(); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
+    """Where nothing lies over this window, in its page, once it is on top. One that lies behind the window in front isn't let over it, but it is above all others for a moment and stays there after that."""
+    [u.SetWindowPos(t.HWND(h), t.HWND(above), 0, 0, 0, 0, 0x13) for above in (-1, -2)]; time.sleep(.2); r = t.RECT(); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
     return next(((x, y) for x, y in itertools.product(range(r.right - 40, r.left + 60, -40), range(r.bottom - 40, r.top + 90, -40)) if at(x, y) == h), None)
 def on(h): x = spot(h); return bool(x) and click(*x) == h
 def button(code): u.mouse_event(code, 0, 0, 0, clicks.MARK)
