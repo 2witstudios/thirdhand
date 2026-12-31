@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::chord::Stays;
 use crate::guard::Verdict;
 use crate::handing::MORE;
-use crate::hands::{Action, Answer, Kind, Scope};
+use crate::hands::{Action, Answer, Attaches, Kind, Scope};
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{MOVED, Run};
@@ -118,8 +118,9 @@ impl Run<'_> {
 
     /// Presses the page's button, and has the window that comes of it open the file.
     fn bring(&mut self, of: &Control, path: &str) -> Result<Receipt, Receipt> {
-        let one = self.watch.hands.attaches(path);
-        self.table.with = one.then(|| With::new(self.table, &self.watch.app, of, path));
+        let file = self.table.looked_up(path);
+        let one = file != Attaches::No;
+        self.table.with = one.then(|| With::new(self.table, &self.watch.app, of, file));
         self.carry_out(&|run| Ok(Action::Press(run.able(of.clone())?)))?;
         let with = self.table.with.take();
         let open = match self.window_of(of) {
@@ -185,7 +186,7 @@ impl Run<'_> {
                 Err(failed(MOVED))
             }
             Some(w) if w.files == files && run.table.with.as_ref().is_none_or(|with| with.shows(w)) => {
-                if run.table.with.as_ref().is_some_and(|with| !with.is_there()) {
+                if run.table.with.as_ref().is_some_and(|with| !with.is_there(run.table)) {
                     return Err(failed(SWAPPED));
                 }
                 Ok(Action::Press(run.able(run.seen.get(open.id).unwrap_or(open).clone())?))
@@ -234,7 +235,8 @@ impl Run<'_> {
         let Some(window) = self.opens(open) else { return };
         // Whoever has chosen something else in there is using it.
         let other = window.files.is_some() && window.files != *first;
-        let chose = other && !shows(window, path, leads(path).as_deref());
+        let its = |file| matches!((file, window.files.as_deref()), (Attaches::File(real, _), Some([one])) if real == *one);
+        let chose = other && !its(self.table.looked_up(path));
         let refuses = |c: &&Control| {
             let its = c.id != open && Some(c.id) != window.field;
             its && window.holds(c, &self.seen) && window.asks_with(c, &self.seen)
@@ -277,7 +279,7 @@ impl Run<'_> {
         };
         let at = self.seen.get(field.unwrap_or(open.id)).ok_or_else(|| failed(NOT_IT))?.clone();
         if field.is_none() {
-            self.table.steers(open.id);
+            self.table.steers(self.watch.app.run, open.id, &self.seen);
         }
         let (mut told, mut end) = (None, None);
         loop {

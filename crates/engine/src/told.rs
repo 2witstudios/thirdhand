@@ -207,24 +207,37 @@ fn shown(seen: &View, app: &App, table: &Table) -> HashMap<Id, Shown> {
 /// Takes out what a window for files shows that was brought somewhere for an agent, as long as the person hasn't let this one
 /// look through it: it would read a folder that nobody showed it, and where a link leads. One row stays, without a name, for
 /// a click to ask them. Gives what is said of it.
+///
+/// It goes by the window itself: that the platform doesn't say this once that it is one for files, or which button opens, tells
+/// nothing. Where a look was cut before it, all dialogs of the app are left out until one shows that none is there.
 fn veil_files(view: &mut View, seen: &View, app: &App, table: &Table) -> Option<&'static str> {
     let mut said = None;
-    for w in seen.file_windows.iter().filter(|w| table.hides(w.open)) {
-        let page = w.page.clone().unwrap_or_else(|| Place::page("", None));
+    for mut one in table.steered().into_iter().filter(|one| one.run == app.run) {
+        let panel = seen.part(one.panel).or_else(|| seen.get(one.open).map(|c| seen.around(c.id)));
+        let dialog = |c: &Control| c.role == Role::Dialog || seen.dialog(c.id).is_some();
+        one.lost = panel.is_none() && (one.lost || seen.cut);
+        let there = panel.is_some()
+            || one.lost && (seen.cut || seen.controls.iter().any(|c| !c.in_page() && dialog(c)));
+        table.notes(one, there);
+        let its = |c: &Control| panel.is_some_and(|all| all.iter().any(|o| o.id == c.id));
+        let window = seen.file_windows.iter().find(|w| seen.get(w.open).is_some_and(its));
+        let page = window.and_then(|w| w.page.clone()).unwrap_or_else(|| Place::page("", None));
         let gives = Deed { whats: vec![What::Upload], gives: true, ..reading(app, &page) };
-        if table.rule(&gives).answer == Answer::Allow {
+        let lets = table.lets(window.map_or(one.open, |w| w.open));
+        if !there || lets || table.rule(&gives).answer == Answer::Allow {
             continue;
         }
-        let all = seen.dialog(w.open).unwrap_or_default();
-        let row = all.iter().map(|c| c.id).find(|id| w.rows.contains(id) || w.folders.contains(id));
+        let shows = |c: &Control| window.is_some_and(|w| w.rows.contains(&c.id) || w.folders.contains(&c.id));
+        let row = seen.controls.iter().find(|c| shows(c)).map(|c| c.id);
         view.controls.retain_mut(|c| {
-            if w.asks_with(c, seen) || !all.iter().any(|o| o.id == c.id) {
+            let hidden = !c.in_page() && (its(c) || one.lost && dialog(c));
+            if !hidden || window.is_some_and(|w| w.asks_with(c, seen)) {
                 return true;
             }
+            said = Some(UNTOLD);
             *c = Control { id: c.id, role: c.role, depth: c.depth, ..Control::default() };
             c.role == Role::Dialog || Some(c.id) == row
         });
-        said = view.get(w.open).map(|_| UNTOLD).or(said);
     }
     said
 }

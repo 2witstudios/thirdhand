@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 pub use crate::clipboard::{Clipboard, Holds};
 use crate::guard::Permit;
+pub use crate::handing::Attaches;
 use crate::place::Place;
 use crate::record::Front;
 use crate::rules::today;
@@ -84,12 +85,10 @@ pub trait Hands: Sync {
     /// come, however late, none is another page's.
     fn awaits(&self, app: &App, page: &Place);
 
-    /// Whether a window for files without a field for the path can be brought to this file, as [`FileWindow::field`] says, and
-    /// the file may be looked up before the person is asked: then one question is for the page's button and the file.
-    ///
-    /// [`FileWindow::field`]: crate::view::FileWindow::field
-    fn attaches(&self, _path: &str) -> bool {
-        false
+    /// Whether a page's window for files can be brought to this file, and which one it is, before the person is asked: then one
+    /// question is for the page's button and the file. It can hang as long as the disk does, and is called on a thread of its own.
+    fn attaches(&self, _path: &str) -> Attaches {
+        Attaches::No
     }
 
     /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a

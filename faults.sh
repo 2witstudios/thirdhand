@@ -579,8 +579,9 @@ return-as-if-the-browsers@page_renamed ~ asking.rs ~ chord.key == "return" || !c
 page-named-by-whom-it-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom.len(), draft.sums)
 page-named-by-what-a-sum-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom, draft.sums.len())
 memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
-file-swapped-after-the-yes@file_window_together ~ giving.rs ~ is_some_and(|with| !with.is_there()) ~ is_some_and(|with| false && !with.is_there())
-file-told-by-its-name@file_window_together ~ together.rs ~ looked_up(&file.0).as_ref() == Some(file) ~ looked_up(&file.0).is_some_and(|now| now.0 == file.0)
+file-swapped-after-the-yes@file_window_together ~ giving.rs ~ is_some_and(|with| !with.is_there(run.table)) ~ is_some_and(|with| false && !with.is_there(run.table))
+file-told-by-its-name@file_window_together ~ together.rs ~ table.looked_up(real) == Attaches::File(real.clone(), *number) ~ matches!(table.looked_up(real), Attaches::File(now, _) if now == *real)
+file-waits-for-the-disk@file_window_together ~ together.rs ~ told.recv_timeout(SOON).ok()? ~ told.recv().ok()?
 file-of-the-persons-own-goes@file_window_together ~ giving.rs ~ Some(w) if w.files == files && run.table.with.as_ref().is_none_or(|with| with.shows(w)) => { ~ Some(_) => {
 file-to-another-pages-window@file_window_together ~ giving.rs ~ w.page.as_ref() == Some(&of.place); ~ w.page.as_ref() == Some(&of.place) || true;
 file-yes-for-a-second-press@file_window_together ~ giving.rs ~ self.table.with = None; ~ let _ = &self.table.with;
@@ -598,10 +599,14 @@ file-folder-rule-by-the-buttons-name@file_window_together ~ together.rs ~ exactl
 file-window-closed-by-a-page-button@file_window_together ~ giving.rs ~ its && window.holds(c, &self.seen) && ~ its &&
 file-pressed-is-not-said@file_window_together ~ giving.rs ~ format!("{PRESSED} {}", self.became(open)) ~ self.became(open).to_owned()
 file-refused-after-the-press-untold@file_window_together ~ receipt.rs ~ Sent(reason) | Refused(reason), Some(why)) ~ Sent(reason), Some(why))
-steered-window-told@file_window_steered ~ told.rs ~ .filter(|w| table.hides(w.open)) ~ .filter(|w| false && table.hides(w.open))
-steered-window-hidden-for-good@file_window_steered ~ jobs.rs ~ !lets && self.jobs ~ (!lets || true) && self.jobs
+steered-window-told@file_window_steered ~ told.rs ~ if !there || lets || ~ if true || !there || lets ||
+steered-window-hidden-for-good@file_window_steered ~ told.rs ~ if !there || lets || ~ if !there ||
 steered-window-told-after-a-stop@file_window_steered ~ jobs.rs ~ kept.stops += 1; ~ kept.steered.clear(); kept.stops += 1;
-steered-window-looked-through-unasked@file_window_steered ~ handing.rs ~ !leaves && !table.hides(window.open) || ~ !leaves ||
+steered-window-looked-through-unasked@file_window_steered ~ handing.rs ~ !leaves && !table.hides(window.open, view) || ~ !leaves ||
+steered-window-told-without-its-button@file_window_steered ~ told.rs ~ seen.part(one.panel).or_else(|| ~ None.or_else(||
+steered-window-told-while-unlisted@file_window_steered ~ told.rs ~ .filter(|one| one.run == app.run) ~ .filter(|one| one.run == app.run && !seen.file_windows.is_empty())
+steered-window-told-after-a-cut-look@file_window_steered ~ told.rs ~ (one.lost || seen.cut); ~ (one.lost || seen.cut) && false;
+steered-window-never-gone@file_window_steered ~ told.rs ~ table.notes(one, there); ~ table.notes(one, true);
 closing-asks-for-the-front@file_window_steered ~ front.rs ~ if self.table.tidies.is_some() { ~ if self.table.tidies.is_some() && false {
 LIST
 }

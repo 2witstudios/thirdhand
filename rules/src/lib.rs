@@ -76,9 +76,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
 /// yes that lasts only where the person can give one.
 /// And 130 for where a key landed: 95 for the sign of its own field or of a password field, 35 for a cursor that is in another field after it.
-/// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more. And 457 for one question about a page's button and its file, mostly so that the yes is for that very file, page and press; 80 of them keep a window that stays open from the agent, and close it without asking anybody.
+/// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more. And 511 for one question about a page's button and its file, mostly so that the yes is for that very file, page and press; 129 of them keep a window that stays open from the agent, and close it without asking anybody.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 17_237;
+pub const MOST_SHIPPED: usize = 17_291;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -121,8 +121,8 @@ const APART: [(&[&str], usize); 9] = [
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
     // 14 are a clipboard, on which something else can be copied at any moment. 1 is a browser whose pages are never told.
-    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does be tried. 23 are for a window that is brought to a file.
-    (&["crates/hands/"], 2_663),
+    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does be tried. 39 are for a window that is brought to a file.
+    (&["crates/hands/"], 2_679),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.

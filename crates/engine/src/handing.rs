@@ -48,6 +48,18 @@ pub struct FileWindow {
     pub folders: Vec<Id>,
 }
 
+/// What a platform says of a file that a page's button is to be pressed for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Attaches {
+    /// Its windows aren't brought to a file in one step.
+    No,
+    /// They are, and it can't be told which file this is: none is there, it is on another computer, it opens another.
+    Untold,
+    /// Its whole path as the window tells it, with links followed, and the number that its disk has for it. Another file that is
+    /// put in its place has another. It says nothing of what is in the file.
+    File(String, (u64, u128)),
+}
+
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
 /// page's own button brought up: in the person's own, another file could be selected just before they open theirs.
 pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWindow, bool)> {
@@ -225,17 +237,17 @@ impl Given {
 
 /// Whether the person need not be asked for it: they see what it selects, or they let this agent look through that window.
 pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
-    let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
     ruling.answer == Answer::Ask
         && ruling.open.iter().all(|need| need.what == Some(What::Upload))
-        && around(action, view)
-            .is_some_and(|(window, leaves)| !leaves && !table.hides(window.open) || said(window.open))
+        && around(action, view).is_some_and(|(window, leaves)| {
+            !leaves && !table.hides(window.open, view) || table.lets(window.open)
+        })
 }
 
 /// They let it, for as long as that window is open. The next one is asked about again.
 pub(crate) fn looked(table: &Table, action: &Action, view: &View) {
     if let Some((window, leaves)) = around(action, view)
-        && (leaves || table.hides(window.open))
+        && (leaves || table.hides(window.open, view))
         && let Some((jobs, agent)) = table.typist()
     {
         jobs.typed(agent, window.open, "");

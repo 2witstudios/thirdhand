@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::hands::Hands;
 use crate::rules::{AT_MOST, Caller, NO_DATE, Rule, Whose};
 use crate::table::Table;
-use crate::view::Id;
+use crate::view::{Id, View};
 
 /// How many jobs are remembered. Past that the one that was allowed something longest ago asks again.
 const JOBS: usize = 100;
@@ -35,7 +35,7 @@ impl Yes {
 
 /// All that the person allowed for jobs, the latest last. It ends with the process, and when they stop everything.
 pub(crate) struct Jobs {
-    hands: Arc<dyn Hands + Send + Sync>,
+    pub(crate) hands: Arc<dyn Hands + Send + Sync>,
     kept: Mutex<Kept>,
 }
 
@@ -46,8 +46,20 @@ struct Kept {
     stops: u64,
     /// What each agent typed last into the field of a window for files. Nothing at its button: it may look through it.
     typed: Vec<(Whose, Id, String)>,
-    /// The windows for files that were brought somewhere for an agent, by their buttons. No stop ends that.
-    steered: Vec<Id>,
+    /// The windows for files that were brought somewhere for an agent. No stop ends that, but that the window is gone.
+    steered: Vec<Steered>,
+}
+
+/// A window for files that was brought somewhere for an agent.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Steered {
+    /// The run of its app.
+    pub(crate) run: u64,
+    pub(crate) panel: Id,
+    /// Its button that opens.
+    pub(crate) open: Id,
+    /// Whether a look that was cut didn't have it: it can have other numbers since.
+    pub(crate) lost: bool,
 }
 
 impl Jobs {
@@ -123,15 +135,32 @@ impl Jobs {
 }
 
 impl Table {
-    /// Notes that this window for files is brought somewhere for an agent.
-    pub(crate) fn steers(&self, open: Id) {
-        self.jobs.iter().for_each(|(jobs, _)| jobs.kept().steered.push(open));
+    /// Notes that the window for files with this button is brought somewhere for an agent.
+    pub(crate) fn steers(&self, run: u64, open: Id, view: &View) {
+        let panel = view.dialog(open).map_or(open, |all| all[0].id);
+        self.notes(Steered { run, panel, open, lost: false }, true);
     }
 
-    /// Whether what this window for files shows is still for the person alone: it was brought there, and they haven't let this
-    /// agent look through it.
-    pub(crate) fn hides(&self, open: Id) -> bool {
-        let lets = self.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
-        !lets && self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.kept().steered.contains(&open))
+    /// Notes how this one is now, or that it is gone.
+    pub(crate) fn notes(&self, one: Steered, there: bool) {
+        let Some(mut kept) = self.jobs.as_ref().map(|(jobs, _)| jobs.kept()) else { return };
+        kept.steered.retain(|w| (w.run, w.panel) != (one.run, one.panel));
+        kept.steered.extend(there.then_some(one));
+    }
+
+    pub(crate) fn steered(&self) -> Vec<Steered> {
+        self.jobs.as_ref().map_or_else(Vec::new, |(jobs, _)| jobs.kept().steered.clone())
+    }
+
+    /// Whether the person let this agent look through the window for files with this button.
+    pub(crate) fn lets(&self, open: Id) -> bool {
+        self.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""))
+    }
+
+    /// Whether what this window for files shows is still for the person alone.
+    pub(crate) fn hides(&self, open: Id, view: &View) -> bool {
+        let panel = view.dialog(open).map(|all| all[0].id);
+        let its = |w: &Steered| w.open == open || Some(w.panel) == panel;
+        !self.lets(open) && self.steered().iter().any(its)
     }
 }

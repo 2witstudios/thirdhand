@@ -185,11 +185,7 @@ impl Ask for Then<'_> {
 fn another_file_put_in_its_place_after_the_yes_does_not_go() {
     let made = Made::new();
     let desk = made.desk();
-    let swap = || {
-        // Another number for sure: the old one is there until the new one has its own.
-        std::fs::write(made.at.join("new"), "y").unwrap();
-        std::fs::rename(made.at.join("new"), &made.real).unwrap();
-    };
+    let swap = || desk.fake.world().apps[0].opens.as_mut().unwrap().number += 1;
     let person = Then(&swap, Mutex::default());
     let call = Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false };
     let out =
@@ -309,6 +305,18 @@ fn a_stop_on_the_way_leaves_the_window_and_says_so() {
     assert!(out.failed && out.text.contains("The page's button was pressed"), "{}", out.text);
     assert!(out.text.contains("The window for files can still be open"), "{}", out.text);
     assert!(presses(&desk, CANCEL) == 0 && desk.record().is_empty(), "{}", out.text);
+}
+
+/// Nobody waits for a disk that hangs, or one question would be about both: the file can't be told then, and has a question of its own once the window shows it.
+#[test]
+fn a_disk_that_hangs_holds_nothing_up() {
+    let made = Made::new();
+    let desk = made.desk();
+    desk.fake.world().apps[0].opens.as_mut().unwrap().hangs = true;
+    let out = made.choose(&desk);
+    let all = asked(&desk);
+    assert!(all.len() == 2 && !all[0].contains(&made.real) && all[1].contains(&made.real), "{all:?}");
+    assert_eq!(desk.record().len(), 1, "{}", out.text);
 }
 
 /// Where the platform doesn't bring its window to a file, all is as it was.

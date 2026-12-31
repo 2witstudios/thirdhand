@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::FakeApp;
-use crate::{Action, FileWindow, Id, Place};
+use crate::{Action, Attaches, FileWindow, Id, Place};
 
 /// Its window for opening files.
 #[derive(Clone, Debug, Default)]
@@ -24,6 +24,18 @@ pub struct Opens {
     pub sees: Option<u64>,
     /// How often its button has to be told a path before the window shows that file. Nothing if it never does.
     pub way: Option<usize>,
+    /// The number of every file, and whether the disk hangs.
+    pub number: u128,
+    #[allow(missing_docs)]
+    pub hangs: bool,
+}
+
+impl Opens {
+    /// What is known of a file before anything is pressed.
+    pub(super) fn attaches(&self, path: &str) -> Attaches {
+        let real = self.disk.iter().find(|(at, _)| at == path).map(|(_, real)| real.clone());
+        real.map_or(Attaches::Untold, |real| Attaches::File(real, (0, self.number)))
+    }
 }
 
 impl FakeApp {

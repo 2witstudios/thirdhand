@@ -10,8 +10,10 @@ use std::sync::atomic::Ordering;
 
 use common::{Desk, allows};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
+use hands::fake::w;
+use hands::{Id, Role};
 use shop::made::{CANCEL, Made, PHOTO, is_open, presses};
-use shop::{ROW, asked};
+use shop::{DIALOG, OPEN, ROW, asked};
 
 const UNTOLD: &str = "What the window for files shows isn't told";
 const TAXES: &str = "taxes 2026.pdf";
@@ -86,6 +88,64 @@ fn who_may_give_every_file_sees_where_the_window_is() {
     asks.layers[0].rules.push(Rule { answer: Answer::Ask, ..rule });
     let shown = stays(&made, Some(asks)).look("Browser");
     assert!(shown.contains(UNTOLD) && !shown.contains(TAXES), "{shown}");
+}
+
+/// Its app can be late with an answer: then the platform finds no button that opens, or doesn't know the window for one.
+#[test]
+fn a_look_that_misses_what_it_is_tells_nothing_of_it_either() {
+    let made = Made::new();
+    let desk = stays(&made, None);
+    let untold = |what: &str| {
+        let shown = desk.look("Browser");
+        assert!(shown.contains(UNTOLD) && !shown.contains(TAXES), "{what}: {shown}");
+    };
+    desk.fake.world().apps[0].nth(OPEN).unwrap().hidden = true;
+    untold("without its button");
+    desk.fake.world().apps[0].nth(OPEN).unwrap().hidden = false;
+    untold("with it again");
+    let opens = desk.fake.world().apps[0].opens.take();
+    untold("not known as one");
+    desk.fake.world().apps[0].opens = opens;
+    untold("known again");
+    // Nor by what is waited for.
+    let out = desk.does(&[("wait", TAXES, "1")]);
+    assert!(out.failed && !out.text.contains("It is there"), "{}", out.text);
+}
+
+/// Other dialogs are told as always once a look shows that it is gone. Where the look was cut they may be this one.
+#[test]
+fn it_ends_with_the_window_and_not_with_a_look_that_was_cut() {
+    let made = Made::new();
+    for cut in [false, true] {
+        let desk = stays(&made, None);
+        // The same window, with other numbers.
+        let again = |on: bool| {
+            let mut world = desk.fake.world();
+            (0..2).for_each(|n| world.apps[0].nth(9 + n).unwrap().hidden = !on);
+        };
+        let mut world = desk.fake.world();
+        let mut parts = [w(Role::Dialog, "Open"), w(Role::Row, "diary.txt")];
+        parts[1].control.depth = 1;
+        for (n, mut part) in parts.into_iter().enumerate() {
+            part.control.id = Id(1_009 + n as u64);
+            part.hidden = true;
+            world.apps[0].widgets.push(part);
+        }
+        (DIALOG..=CANCEL).for_each(|n| world.apps[0].nth(n).unwrap().hidden = true);
+        world.apps[0].cut = cut;
+        drop(world);
+        desk.look("Browser");
+        desk.fake.world().apps[0].cut = false;
+        again(true);
+        for _ in 0..2 {
+            let shown = desk.look("Browser");
+            assert_eq!((shown.contains(UNTOLD), shown.contains("diary.txt")), (cut, !cut), "{shown}");
+        }
+        again(false);
+        desk.look("Browser");
+        again(true);
+        assert!(desk.look("Browser").contains("diary.txt"), "{cut}");
+    }
 }
 
 /// Without a row to click there is only the person.

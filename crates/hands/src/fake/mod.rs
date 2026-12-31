@@ -23,8 +23,8 @@ pub use world::World;
 use world::Says;
 
 use crate::{
-    Action, Answer, App, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment, Permit,
-    Person, Place, Scope, Trouble, View, What,
+    Action, Answer, App, Attaches, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment,
+    Permit, Person, Place, Scope, Trouble, View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -137,8 +137,12 @@ impl Hands for Fake {
         self.world().awaited.push(page.clone());
     }
 
-    fn attaches(&self, _: &str) -> bool {
-        self.world().apps.iter().any(|app| app.opens.as_ref().is_some_and(|opens| opens.way.is_some()))
+    fn attaches(&self, path: &str) -> Attaches {
+        let opens = self.world().apps.iter().find_map(|app| app.opens.clone().filter(|o| o.way.is_some()));
+        if opens.as_ref().is_some_and(|opens| opens.hangs) {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        opens.map_or(Attaches::No, |opens| opens.attaches(path))
     }
 
     fn person(&self) -> Person {
