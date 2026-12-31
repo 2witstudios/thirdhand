@@ -4,7 +4,7 @@ Third Hand lets an agent, such as Claude Code, use the apps on your computer in 
 
 - **On a PC, PurePoint can ask you in the agent's chat.** With PurePoint 0.23.1 or later, Third Hand asks you once in its own window whether PurePoint may answer for you. After your yes, questions come in the chat, and PurePoint's level, rules, Always, Never and Never ask me count.
 - **A key that lands in the wrong field of a web page is mostly told now.** Before, the agent heard nothing of it. It still isn't told every time: see "Keys on web pages" below.
-- **An agent hears that an app may have saved the old text.** Some apps take a text only once its field is left. Outside web pages, the agent is now asked on a Mac too to look at what was saved, not at the field.
+- **On a Mac, an agent now hears that an app may have saved the old text.** Some apps take a text only once its field is left. After an agent writes in a field outside a web page, it is asked to look at what was saved, not at the field.
 - **Installing a newer version on a PC ends the old one**, and says so if it can't. Until now an old one could go on running without a word.
 - On a PC, a script that reads what `thirdhand status` says no longer hangs.
 
@@ -37,11 +37,11 @@ If the last line says that access is denied, wait a moment and run it once more.
 
 If you added it in PurePoint, take it out there too.
 
-Two things can stay behind. If you had stopped agents, a note of that is in the folder `.thirdhand` in your user folder, and a Third Hand that you install later is stopped too. If you used `app-store`, what it kept is in `%LOCALAPPDATA%\app-store\kept`: the texts at Apple that it replaced, so that they can be put back. Delete them if you don't want them any more.
+Three things can stay behind. If you let PurePoint answer for you, that yes stays on the PC, and a Third Hand that you install later doesn't ask again. To take it back, press Take off PurePoint in thirdhand's settings before you remove it. If you had stopped agents, a note of that is in the folder `.thirdhand` in your user folder, and a Third Hand that you install later is stopped too. If you used `app-store`, what it kept is in `%LOCALAPPDATA%\app-store\kept`: the texts at Apple that it replaced, so that they can be put back. Delete the note and those texts if you don't want them any more.
 
 **Keys on web pages, on a Mac and on a PC**
 
-If an agent presses a key just as the page moves the cursor, the key can act in another field, a password field too. Return can send a form there, and nobody asks you about that. Third Hand can't prevent it. It mostly tells the agent, but not always. In our tests on Macs, with a page in Chrome made to do this, 437 letters went into a password field. Once the agent wasn't told: it heard only that the key was sent and isn't confirmed, and nothing said that the letter may have gone into a password field. On a PC it can also hear nothing of it, above all if the page is very large or busy for more than a second. While a page is busy, have the agent wait, and for something that matters press the key yourself.
+If an agent presses a key just as the page moves the cursor, the key can act in another field, a password field too. Return can send a form there, and nobody asks you about that. Third Hand can't prevent it. It mostly tells the agent, but not always. In our tests on Macs, with a page in Chrome made to do this, 437 letters went into a password field. Once the agent wasn't told: it heard only that the key was sent and isn't confirmed, and nothing said that the letter may have gone into a password field. On a PC it can also hear nothing of it, above all if the page is very large or busy for more than a second, or if the PC is slow. While a page is busy, have the agent wait, and for something that matters press the key yourself.
 
 **Please know before you install it on a PC**
 
@@ -50,13 +50,13 @@ If an agent presses a key just as the page moves the cursor, the key can act in 
 - **It isn't signed.** Windows can't tell you who made it. If you download the zip in a browser instead and start the program with a double click, Windows says “Windows protected your PC”, since it doesn't know who made it. The PowerShell line above is the simpler way. If you still want to start that one and got it from this page, press More info, then Run anyway. Started by an agent or from a command line, it can run without that warning.
 - **It doesn't run where Smart App Control is on.** Windows blocks it there, and makes no exception for one program. Wait for a signed version, and leave that protection on.
 - **Third Hand's own window needs the mouse.** It can't be answered with the keyboard alone. We don't promise yet that you can answer from a phone when it runs on Windows.
-- **Giving a website a file in one step can fail**, above all if you have just used the same browser. No file is given then, and the agent is told. Leave that browser alone for 20 seconds and let the agent try again.
+- **Giving a website a file in one step can fail**, above all if you have just used the same browser. No file is given then, and the agent is told. Leave that browser alone for 20 seconds, and let the agent cancel that window and try again.
 
 **With PurePoint on Windows**
 
 - **Add thirdhand and allow computer use.** In PurePoint, add thirdhand as a tool that is an MCP server, with what stands after `--` in the installer's last line as its command. Then look at Computer use in PurePoint's settings. If it is **Off**, agents can't use your apps: choose **Ask me first**.
-- **Say once that PurePoint may answer for you.** You need PurePoint 0.23.1 or later, installed in its usual folder. The first time an agent there uses thirdhand, thirdhand's own window asks: "Let PurePoint answer for you from now on?" Only a click there counts. Until you say yes, the questions come in that window, each yes there is for one time only, and Never ask me set in PurePoint doesn't count. You can take the yes back in thirdhand's settings.
-- **Another program could pass itself off as PurePoint**, as Windows can't tell thirdhand who made either of them. It would have to run with your rights already, and an agent that can run commands does. If that worries you, don't let PurePoint answer for you.
+- **Say once that PurePoint may answer for you.** You need PurePoint 0.23.1 or later, installed in its usual folder. If you updated it while it ran, restart it first. The first time an agent there uses thirdhand, thirdhand's own window asks: "Let PurePoint answer for you from now on?" Only a click there counts. Until you say yes, the questions come in that window, each yes there is for one time only, and Never ask me set in PurePoint doesn't count. You can also give that yes in thirdhand's settings, and take it back there.
+- **Another program could pass itself off as PurePoint**, as Windows can't tell thirdhand who made either of them. It would have to run with your rights already, and an agent that can run commands does. Such a program could also write down that yes itself, or confirm a phone of its own in PurePoint that then answers. If that worries you, don't let PurePoint answer for you.
 - **thirdhand's settings on Windows** open from its icon beside the clock, which Windows may keep under the arrow there. Or run this in PowerShell: `& "$env:LOCALAPPDATA\Programs\thirdhand\thirdhand.exe" settings`
 
 **You stay in charge**
