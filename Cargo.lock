@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "app-store"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "asc",
  "asking",
@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "asc"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "app-store",
  "p256",
@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "asking"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde_json",
 ]
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "hands",
  "psl",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "hands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "engine",
 ]
@@ -342,7 +342,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "mac-app"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "block2",
  "libc",
@@ -356,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "mac-hands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "block2",
  "engine",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "rules"
-version = "0.3.2"
+version = "0.3.3"
 
 [[package]]
 name = "rustix"
@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "asking",
  "engine",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "thirdhand-mac"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "app-store",
  "engine",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "thirdhand-windows"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "engine",
  "hands",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "windows-hands"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "asking",
  "engine",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "xcode-build"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "rustix",
  "serde",

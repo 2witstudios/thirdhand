@@ -1,5 +1,5 @@
 //! The same program for `app/windows/suite/vouch.py`: whom it believes is decided by the shipped code, but it trusts
-//! PurePoint from 0.23.0 on as long as `SINCE` names none, and what the person presses stands in a file. Nobody else is asked, and the
+//! PurePoint from the version that `SINCE` names, and what the person presses stands in a file. Nobody else is asked, and the
 //! answer is no. Only with a file called `window` there are its questions shown. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
@@ -34,7 +34,7 @@ fn asks(folder: &std::path::Path, over: &dyn Fn() -> bool) -> windows_hands::que
 fn serve(folder: std::path::PathBuf) -> Result<String, String> {
     use callers::{Callers, Wanted};
     let said = folder.clone();
-    let wanted = Wanted::here().map(|here| Wanted { since: here.since.or(Some([0, 23, 0])), ..here });
+    let wanted = Wanted::here();
     let callers = Callers::new(wanted, "test-vouching", Box::new(move |over| asks(&said, over)));
     let host = stays::host(!folder.join("window").exists(), Box::new(callers.clone()))?;
     if folder.join("never").exists() {

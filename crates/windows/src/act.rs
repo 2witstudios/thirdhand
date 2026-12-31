@@ -47,10 +47,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
-    claim::told(s, action, &tabs, began, |s| go_on(s, action, &windows, until))
+    claim::told(s, action, &tabs, began, |s| go_on(s, permit, &windows, until))
 }
 
-fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
+fn go_on(s: &mut Session, permit: &Permit, windows: &[Win], until: Moment) -> Result<Answer, No> {
+    let action = permit.action();
     crate::person::can_work(false)?; // First: it may wait, and a page can stop being drawn meanwhile.
     drawn::before(s, action, windows)?;
     s.still_opens(action)?;
@@ -74,7 +75,7 @@ fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Re
         }
         Action::Menu(item) if menus::has_bar(windows) => menus::choose(s, windows, item, until),
         Action::Menu(item) => bars::choose(s, item, until),
-        Action::Keys(chord, at) => keys::press(s, windows, chord, at.as_ref(), until),
+        Action::Keys(chord, at) => keys::press(s, windows, (chord, permit.ticket()), at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     };

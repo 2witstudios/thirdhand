@@ -144,6 +144,14 @@ impl Ears {
         self.key
     }
 
+    /// Writes down something that we know of the app and that it doesn't say itself.
+    pub(crate) fn tell(&self, what: What) {
+        if let Some(heard) = lock(&BOOK).apps.get_mut(&self.key) {
+            heard.note(what);
+        }
+        ring();
+    }
+
     /// How many windows, sheets and menus were opened so far.
     pub(crate) fn opened(&self) -> usize {
         lock(&BOOK).apps.get(&self.key).map_or(0, |h| h.opened)
