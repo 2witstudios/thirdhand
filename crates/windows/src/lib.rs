@@ -24,6 +24,7 @@ mod clicks;
 mod clock;
 mod cursor;
 mod desk;
+mod devices;
 mod drawn;
 mod ears;
 mod files;

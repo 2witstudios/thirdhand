@@ -39,19 +39,15 @@ pub(crate) fn since(pid: u32, tick: u64) -> bool {
     [Some(pid), None].iter().any(|app| used.get(app).is_some_and(|at| *at >= tick))
 }
 
-/// The same, and yes if they touched something before we listened: it can have been this app.
-pub(crate) fn may_be_since(pid: u32, tick: u64) -> bool {
-    since(pid, tick) || BEFORE.load(SeqCst) >= tick
-}
-
 /// They touched this window, or let go over it: a tab that was dragged there came with a page they had touched elsewhere.
 pub(crate) fn touched_in(window: isize, tick: u64) {
     let app = desk::app_of(window);
     if app == 0 {
         return touched(None, tick);
     }
-    // A list or a question can belong to one window and do something in another.
-    let itself = desk::titled(window) && claim::owner(window).is_none();
+    // A list or a question can belong to one window and do something in another. So can a small one that a page keeps on top of all
+    // others: what is done there is done in the page that opened it.
+    let itself = desk::titled(window) && claim::owner(window).is_none() && !desk::always_on_top(window);
     note((app, if itself { window } else { 0 }), tick);
 }
 
@@ -61,9 +57,8 @@ fn note(place: (u32, isize), tick: u64) {
     all.insert(place, tick);
 }
 
-/// Whether they may have done something since then in this window of the app. Without one it is asked of the whole app.
-pub(crate) fn may_be_in(pid: u32, window: Option<isize>, tick: u64) -> bool {
-    let Some(window) = window else { return may_be_since(pid, tick) };
+/// Whether they may have done something since then in this window of the app. Before we listened it can have been there.
+pub(crate) fn may_be_in(pid: u32, window: isize, tick: u64) -> bool {
     let within = [window, 0].iter().any(|w| lock(&IN).get(&(pid, *w)).is_some_and(|at| *at >= tick));
     within || lock(&USED).get(&None).is_some_and(|at| *at >= tick) || BEFORE.load(SeqCst) >= tick
 }

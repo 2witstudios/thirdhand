@@ -17,8 +17,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
-    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
-    RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
+    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEHID, RIM_TYPEKEYBOARD,
+    RIM_TYPEMOUSE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
@@ -33,7 +33,9 @@ use windows::core::w;
 use crate::process::Process;
 use crate::ticks::{in_full, note};
 pub(crate) use crate::ticks::{last_input, tick, ticked};
-use crate::{choice, claim, clicks, clock, desk, front, held, keys, lock, order, quirks, sight, typed, used};
+use crate::{
+    choice, claim, clicks, clock, desk, devices, front, held, keys, lock, order, quirks, sight, typed, used,
+};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -248,15 +250,7 @@ fn run(ready: &Sender<()>) {
         CreateWindowExW(ex, class.lpszClassName, None, style, 0, 0, 0, 0, parent, None, None, None)
     };
     if let Ok(window) = window {
-        // 6 is a keyboard, 2 a mouse.
-        let device = |usage| RAWINPUTDEVICE {
-            usUsagePage: 1,
-            usUsage: usage,
-            dwFlags: RIDEV_INPUTSINK,
-            hwndTarget: window,
-        };
-        // SAFETY: the devices are passed with their size, and the window is ours.
-        let _ = unsafe { RegisterRawInputDevices(&[6, 2].map(device), size_of::<RAWINPUTDEVICE>() as u32) };
+        devices::listen(window);
     }
     // SAFETY: takes nothing.
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
@@ -372,10 +366,14 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 touched(true, Some(window));
                 choice::clicked(window, spot);
             }
-            // 2, 8 and 32: one of them went up.
+            // 2, 8 and 32: one of them went up. A tab that is dragged is let go where it lands.
             if buttons & 42 != 0 {
                 used::touched_in(clicks::under_the_pointer().1, tick());
             }
+        }
+        // A finger or a pen, which is longer than fits. Where it was isn't told.
+        if got == u32::MAX || raw.header.dwType == RIM_TYPEHID.0 {
+            used::touched(None, tick());
         }
         note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }

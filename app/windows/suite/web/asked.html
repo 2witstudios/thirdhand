@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>P</title><label>Screenshots <input type="file" id="shots"></label>
+<p>O opens another page of this site in a window of its own, S a small window that stays on top. A click in the other page asks for a file in the page that opened it.</p>
+<script>
+const who=new URLSearchParams(location.search).get("who")||"P",S={who,files:[],note:"",seen:""};document.title=who
+const send=()=>fetch("/",{method:"POST",body:JSON.stringify(S)}),shots=document.getElementById("shots")
+shots.addEventListener("change",e=>{S.files=[...e.target.files].map(f=>`${f.name} ${f.size}`);e.target.value="";send()})
+addEventListener("keydown",e=>{
+  if(e.key==="o"){S.note=open("/asked?who=Q","_blank","popup,left=380,top=60,width=560,height=480")?"opened":"blocked";send()}
+  if(e.key==="s"){if(!window.documentPictureInPicture){S.note="none here";return send()}
+    documentPictureInPicture.requestWindow({width:320,height:220}).then(w=>{w.document.body.textContent="small";S.note="small";send()
+      w.addEventListener("click",()=>{S.note="touched";S.seen=`the page that opened it may ask: ${navigator.userActivation.isActive}`;send()})},x=>{S.note=String(x);send()})}})
+addEventListener("click",()=>{if(!opener)return;try{opener.document.getElementById("shots").click();S.note="asked"}catch(x){S.note=String(x)}
+  S.seen=`Q may ask: ${navigator.userActivation.isActive}, P may ask: ${opener.navigator.userActivation.isActive}`;send()})
+send()
+</script>

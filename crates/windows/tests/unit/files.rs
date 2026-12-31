@@ -24,6 +24,22 @@ fn a_file_is_told_by_its_whole_path() {
     }
 }
 
+/// A page asks in its own window. One that comes in another was asked for by another page, whoever touched what.
+#[test]
+fn a_file_window_of_another_window_isnt_the_pressed_pages() {
+    let (pressed, other) = (1, 2);
+    let nobody = |_| false;
+    assert!(!by_another(Some(pressed), Some(pressed), nobody), "the page that was pressed brought it");
+    assert!(
+        by_another(Some(other), Some(pressed), nobody),
+        "it belongs to another window than the pressed button"
+    );
+    assert!(by_another(None, Some(pressed), nobody), "it belongs to none");
+    assert!(by_another(Some(pressed), None, nobody), "nobody knows where the button was");
+    assert!(by_another(Some(pressed), Some(pressed), |w| w == pressed), "they touched that window too");
+    assert!(!by_another(Some(pressed), Some(pressed), |w| w == other), "they were in another one");
+}
+
 #[test]
 fn what_is_not_known_to_be_one_is_not_told() {
     let at = folder("odd");

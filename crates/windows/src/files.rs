@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Component, Path, Prefix};
 use std::time::Duration;
 
-use engine::hands::Moment;
+use engine::hands::{Action, Moment};
+use engine::place::Place;
 use engine::view::{Asked, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -28,7 +29,7 @@ pub(crate) const DIALOG: &str = "#32770";
 const LINKS: u8 = 8;
 
 /// Those that are open.
-pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isize>) -> Vec<FileWindow> {
+pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asks: &mut Asks) -> Vec<FileWindow> {
     let until = clock::now() + engine::hands::LONGEST_CALL;
     // The box is in another one of the same number.
     let dialog = |mut window: isize, number: usize| {
@@ -52,19 +53,58 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
-    // A page asks in its own window, so what they did in another one of the browser's has brought none here.
     let lately = ears::tick().saturating_sub(COMES.as_millis() as u64);
-    let theirs = |window: &isize| used::may_be_in(pid, whose(*window), lately);
-    asked.seen(&seen, there, theirs, clock::now());
-    all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
+    let (pressed, used) = (asks.pressed, |window| used::may_be_in(pid, window, lately));
+    asks.pages.seen(&seen, there, |dialog| by_another(whose(*dialog), pressed, used), clock::now());
+    all.iter_mut().for_each(|(at, w)| w.page = asks.pages.by(at));
     all.into_iter().map(|(_, w)| w).collect()
+}
+
+/// Which page asked for each of them, and where something was done last.
+pub(crate) struct Asks {
+    pages: Asked<isize>,
+    /// The browser's window that it was in. Nothing if that can't be told.
+    pressed: Option<isize>,
+}
+
+impl Asks {
+    pub(crate) fn new() -> Asks {
+        Asks { pages: Asked::new(COMES), pressed: None }
+    }
+
+    /// Something is about to be done.
+    pub(crate) fn before(&mut self, action: &Action, nodes: &HashMap<Id, Node>) {
+        let node = action.control().and_then(|c| nodes.get(&c.id));
+        self.pressed = node.map(|n| outermost(n.host)).filter(|w| *w != 0);
+        self.pages.before(action, clock::now());
+    }
+
+    /// That was done.
+    pub(crate) fn after(&mut self, action: &Action) {
+        self.pages.after(action);
+    }
+
+    /// This page was pressed for its window.
+    pub(crate) fn awaits(&mut self, page: &Place) {
+        self.pages.awaits(page);
+    }
+}
+
+/// Whether another page than the one that was pressed can have brought a dialog of this window. A page asks in its own, so what the
+/// person did in another one of the browser's doesn't count.
+fn by_another(its: Option<isize>, pressed: Option<isize>, used: impl Fn(isize) -> bool) -> bool {
+    its.is_none() || its != pressed || its.is_some_and(used)
 }
 
 /// The window that a dialog belongs to in the end, if it belongs to one.
 fn whose(dialog: isize) -> Option<isize> {
+    Some(outermost(dialog)).filter(|w| *w != 0 && *w != dialog)
+}
+
+/// The window that all of this belongs to, which can be itself.
+fn outermost(window: isize) -> isize {
     // SAFETY: takes a handle; for one that is gone it gives none.
-    let last = unsafe { GetAncestor(at(dialog), GA_ROOTOWNER) }.0 as isize;
-    Some(last).filter(|w| *w != 0 && *w != dialog)
+    unsafe { GetAncestor(at(window), GA_ROOTOWNER) }.0 as isize
 }
 
 /// What the field itself holds: the box around it can say something older.

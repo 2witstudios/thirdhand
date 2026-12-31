@@ -7,7 +7,7 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use engine::hands::{Action, Moment, Scope};
-use engine::view::{Asked, Control, File, FileWindow, Id, Role, View};
+use engine::view::{Control, File, FileWindow, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
@@ -71,7 +71,7 @@ pub(crate) struct Session {
     pub(crate) waits: Option<(Key, Moment)>,
     /// The windows for opening files as they were read last, and who asked for them.
     file_windows: Vec<FileWindow>,
-    pub(crate) asked: Asked<isize>,
+    pub(crate) asked: files::Asks,
     /// The window of the control something was last done to. The keys that follow are meant for it.
     pub(crate) worked: isize,
     /// Whether the menu item that is on touches no text and nothing chosen, by the engine's list.
@@ -171,7 +171,7 @@ impl Session {
             spares: false,
             waits: None,
             file_windows: Vec::new(),
-            asked: Asked::new(files::COMES),
+            asked: files::Asks::new(),
             worked: 0,
         }
     }
@@ -188,7 +188,7 @@ impl Session {
         if files::windows(self.pid, &self.nodes, &mut self.asked) != self.file_windows {
             return Err(No::Changed);
         }
-        self.asked.before(action, clock::now());
+        self.asked.before(action, &self.nodes);
         Ok(())
     }
 
