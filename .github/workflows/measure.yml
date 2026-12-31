@@ -1,0 +1,16 @@
+name: measure
+on: { push: { branches: ["pu/measure-file-number"] } }
+permissions: { contents: read }
+jobs:
+  number:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          foreach ($one in @(@('exfat', 'X', 300), @('fat32', 'Y', 300), @('refs', 'Z', 4000), @('ntfs', 'W', 300))) {
+            $file = "$env:RUNNER_TEMP\$($one[0]).vhdx"
+            "create vdisk file=`"$file`" maximum=$($one[2]) type=expandable`nselect vdisk file=`"$file`"`nattach vdisk`ncreate partition primary`nformat fs=$($one[0]) quick`nassign letter=$($one[1])" | Set-Content "$env:RUNNER_TEMP\d.txt"
+            diskpart /s "$env:RUNNER_TEMP\d.txt" | Select-Object -Last 3
+            python -I .github/number.py "$($one[1]):\"
+          }
