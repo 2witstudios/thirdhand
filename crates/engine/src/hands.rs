@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: thirteen operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: fifteen operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 pub use crate::clipboard::{Clipboard, Holds};
 use crate::guard::Permit;
+pub use crate::handing::Attaches;
 use crate::place::Place;
 use crate::record::Front;
 use crate::rules::today;
@@ -83,6 +84,12 @@ pub trait Hands: Sync {
     /// This page was pressed for its window for files. Tell [`Asked::awaits`](crate::view::Asked::awaits): until one has
     /// come, however late, none is another page's.
     fn awaits(&self, app: &App, page: &Place);
+
+    /// Whether a page's window for files can be brought to this file, and which one it is, before the person is asked: then one
+    /// question is for the page's button and the file. It can hang as long as the disk does, and is called on a thread of its own.
+    fn attaches(&self, _path: &str) -> Attaches {
+        Attaches::No
+    }
 
     /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a
     /// call, tell the record ([`FrontRecord::answered`](crate::record::FrontRecord::answered)).

@@ -177,7 +177,7 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/app-store/src", 20);
         tree.write("crates/app-store/src/rest.rs", &"// a\n".repeat(12));
         fill("crates/hands/src", 6);
-        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(240));
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(279));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         fill("crates/asking/src", 4);
@@ -203,7 +203,7 @@ fn more_lines_in_one_part_than_allowed() {
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8013 shipped lines in crates/app-store/,");
-    one_more("hands", "crates/hands/src/last.rs", "2641 shipped lines in crates/hands/,");
+    one_more("hands", "crates/hands/src/last.rs", "2680 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
     one_more("asking", "crates/asking/src/last.rs", "1842 shipped lines in crates/asking/,");
     one_more(

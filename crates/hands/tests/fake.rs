@@ -139,7 +139,7 @@ fn the_interface_is_small() {
     let text = include_str!("../../engine/src/hands.rs");
     let (_, after) = text.split_once("pub trait Hands").unwrap();
     let (body, _) = after.split_once("\n}").unwrap();
-    assert_eq!(body.matches("\n    fn ").count(), 14);
+    assert_eq!(body.matches("\n    fn ").count(), 15);
 }
 
 /// What is wrong with a platform.

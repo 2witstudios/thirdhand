@@ -253,6 +253,10 @@ impl<'a> Run<'a> {
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         self.watch.go_on()?;
+        // Not for closing what our own press brought. Nobody hears this: that window is still open, and that is said.
+        if self.table.tidies.is_some() {
+            return Err(failed(""));
+        }
         // The question says all there is to say, which can be more than the agent may hear.
         let seen = vec![format!("asked: {}", handing::heard(&question.what, self.told.whole))];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
@@ -306,7 +310,7 @@ impl<'a> Run<'a> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
-        if acted.action.commits() && !acted.goes.is_empty() {
+        if acted.action.commits() && !acted.goes.is_empty() && self.table.tidies.is_none() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
             let goes = handing::heard(&acted.goes, whole);

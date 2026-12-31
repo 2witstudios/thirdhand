@@ -75,6 +75,7 @@ pub mod step;
 mod steps;
 pub mod table;
 mod text;
+mod together;
 mod told;
 mod turns;
 mod unfolding;

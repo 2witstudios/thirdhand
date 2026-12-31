@@ -543,10 +543,10 @@ window-that-came-called-none@file_window_told ~ giving.rs ~ Some(_) => CAME, ~ _
 goes-on-without-a-window@file_window_choose ~ giving.rs ~ Reason::new(why).done().stopping() ~ Reason::new(why).done()
 person-there-told-to-all@file_window_keys ~ steps.rs ~ theirs && self.hears(w, &c) ~ theirs
 pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = self.permit(make, &mut said)?;\n            self.still_behind(&mut lent)?; ~ let permit = self.permit(make, &mut said)?;
-chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(&open).clone())? ~ run.seen.get(open.id).unwrap_or(&open).clone()
+chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(open).clone())? ~ run.seen.get(open.id).unwrap_or(open).clone()
 disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone())? ~ { let _ = &run; of.clone() }
 window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
-link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || leads(file) ~ if file == path || false && leads(file)
+link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || real == Some(Path::new(file)) ~ if file == path || false && real == Some(Path::new(file))
 where-a-link-leads-told@file_window_rows ~ giving.rs ~ failed(self.next(window, open, path)) ~ failed(self.next(window, open, Path::new(path).canonicalize().ok().as_deref().and_then(Path::to_str).unwrap_or(path)))
 any-key-where-no-path-goes@file_window_rows ~ giving.rs ~ None => false, ~ None => true,
 space-on-the-button-that-opens@file_window_rows ~ giving.rs ~ Some(_) => cursor.is_none_or(lists), ~ Some(_) => true,
@@ -579,6 +579,35 @@ return-as-if-the-browsers@page_renamed ~ asking.rs ~ chord.key == "return" || !c
 page-named-by-whom-it-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom.len(), draft.sums)
 page-named-by-what-a-sum-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom, draft.sums.len())
 memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
+file-swapped-after-the-yes@file_window_together ~ giving.rs ~ is_some_and(|with| !with.is_there(run.table)) ~ is_some_and(|with| false && !with.is_there(run.table))
+file-told-by-its-name@file_window_together ~ together.rs ~ table.looked_up(real) == Attaches::File(real.clone(), *number) ~ matches!(table.looked_up(real), Attaches::File(now, _) if now == *real)
+file-waits-for-the-disk@file_window_together ~ together.rs ~ told.recv_timeout(SOON).ok()? ~ told.recv().ok()?
+file-of-the-persons-own-goes@file_window_together ~ giving.rs ~ Some(w) if w.files == files && run.table.with.as_ref().is_none_or(|with| with.shows(w)) => { ~ Some(_) => {
+file-to-another-pages-window@file_window_together ~ giving.rs ~ w.page.as_ref() == Some(&of.place); ~ w.page.as_ref() == Some(&of.place) || true;
+file-yes-for-a-second-press@file_window_together ~ giving.rs ~ self.table.with = None; ~ let _ = &self.table.with;
+file-window-stays-after-a-failure@file_window_together ~ giving.rs ~ self.cancel(open, first, path); ~ let _ = (first, path);
+file-window-said-to-be-closed@file_window_together ~ giving.rs ~ "The window for files is still open." ~ "The window for files is closed."
+file-window-of-the-person-closed@file_window_together ~ giving.rs ~ .find(refuses).filter(|_| !chose) ~ .find(refuses).filter(|_| !chose || true)
+file-window-closed-where-they-are@file_window_together ~ giving.rs ~ if theirs || self.look(Scope::Visible).is_err() { ~ if theirs && false || self.look(Scope::Visible).is_err() {
+file-with-a-deed@file_window_together ~ together.rs ~ let more = begins(&spaced(&readable(name))) || settles(name) || confirms(name); ~ let more = settles(name) || confirms(name);
+file-with-a-name-that-sends@file_window_together ~ together.rs ~ risks(name).iter().all(|risk| *risk == Risk::Upload) ~ true
+file-always-for-the-button@file_window_together ~ guard.rs ~ Some(_) => Offer { each_time: Some(TWO), ..Offer::default() }, ~ Some(_) => offer(&ruling, &deed, *marked, confirms, lacks),
+file-no-says-which@file_window_together ~ giving.rs ~ Receipt::Refused(why.seeing(Vec::new())) ~ Receipt::Refused(why)
+file-real-path-in-the-receipt@file_window_together ~ giving.rs ~ said.replace(real, path) ~ said.replace(real, real)
+file-never-after-the-press@file_window_together ~ guard.rs ~ .filter(|(_, file)| file.answer == Answer::Never) ~ .filter(|(_, file)| false && file.answer == Answer::Never)
+file-folder-rule-by-the-buttons-name@file_window_together ~ together.rs ~ exactly.iter().flat_map(|folder| table.called(folder)).collect(); ~ exactly.iter().flat_map(|folder| table.called(folder)).filter(|_| false).collect();
+file-window-closed-by-a-page-button@file_window_together ~ giving.rs ~ its && window.holds(c, &self.seen) && ~ its &&
+file-pressed-is-not-said@file_window_together ~ giving.rs ~ format!("{PRESSED} {}", self.became(open)) ~ self.became(open).to_owned()
+file-refused-after-the-press-untold@file_window_together ~ receipt.rs ~ Sent(reason) | Refused(reason), Some(why)) ~ Sent(reason), Some(why))
+steered-window-told@file_window_steered ~ told.rs ~ if !there || lets || ~ if true || !there || lets ||
+steered-window-hidden-for-good@file_window_steered ~ told.rs ~ if !there || lets || ~ if !there ||
+steered-window-told-after-a-stop@file_window_steered ~ jobs.rs ~ kept.stops += 1; ~ kept.steered.clear(); kept.stops += 1;
+steered-window-looked-through-unasked@file_window_steered ~ handing.rs ~ !leaves && !table.hides(window.open, view) || ~ !leaves ||
+steered-window-told-without-its-button@file_window_steered ~ told.rs ~ seen.part(one.panel).or_else(|| ~ None.or_else(||
+steered-window-told-while-unlisted@file_window_steered ~ told.rs ~ .filter(|one| one.run == app.run) ~ .filter(|one| one.run == app.run && !seen.file_windows.is_empty())
+steered-window-told-after-a-cut-look@file_window_steered ~ told.rs ~ (one.lost || seen.cut); ~ (one.lost || seen.cut) && false;
+steered-window-never-gone@file_window_steered ~ told.rs ~ table.notes(one, there); ~ table.notes(one, true);
+closing-asks-for-the-front@file_window_steered ~ front.rs ~ if self.table.tidies.is_some() { ~ if self.table.tidies.is_some() && false {
 LIST
 }
 

@@ -105,6 +105,9 @@ impl<'a> Run<'a> {
             let mut done = done.inspect_err(|_| self.table.take_back(noted));
             // What takes the keyboard for a moment can still turn out to need the front.
             while let Err(Undone::Needs { permit, front }) = done {
+                if self.table.tidies.is_some() {
+                    return Err(failed(""));
+                }
                 done = self.lent_once(permit, make, front, &mut lent);
             }
             self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
