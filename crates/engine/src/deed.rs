@@ -43,6 +43,9 @@ pub struct Case<'a> {
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
 
+/// Why there is no "always" to a question about two things.
+pub(crate) const TWO: &str = "it does more than one thing";
+
 /// What a step does, where, and with which button.
 pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found>) -> Deed {
     let harmless = match action {
@@ -217,7 +220,7 @@ pub(crate) fn offer(
         _ if marked => Some("the agent itself calls it risky"),
         _ if confirms => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
-        _ if !ruling.open.iter().all(one) => Some("it does more than one thing"),
+        _ if !ruling.open.iter().all(one) => Some(TWO),
         _ => None,
     };
     let each_time = once.or(match &need.spot {

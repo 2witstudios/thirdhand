@@ -113,6 +113,10 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     match action {
         Action::Press(c) => press(&now(c, view), view),
         Action::Open(c) => open(app, &now(c, view), view),
+        // It only has the window for files show one. What opens that is a step of its own.
+        Action::Write(c, _) if view.file_windows.iter().any(|w| w.open == c.id && w.field.is_none()) => {
+            Vec::new()
+        }
         Action::Write(c, text) => written(app, now(c, view), text.clone(), view),
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.

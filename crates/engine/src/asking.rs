@@ -123,6 +123,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     if !here.is_empty() && found.risks != [Risk::Go] {
         done += &format!(" {}", here.join(" and "));
     }
+    done += &found.with;
     for site in found.to.iter().filter(|site| !found.title.contains(&format!("open and use {site}"))) {
         done += &format!(", which opens and uses {site}");
     }
@@ -290,7 +291,7 @@ impl Exactly {
         }
         let around = draws_on(case, found);
         let lacks = view.lacks(around);
-        (app.run, &app.key, &found.risks, &found.title, lacks, &found.open).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, lacks, &found.open, &found.with).hash(&mut all);
         unseen(case).for_each(|h| h.said.hash(&mut all));
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);

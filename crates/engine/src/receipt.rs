@@ -80,7 +80,8 @@ pub(crate) fn failed(words: impl Into<String>) -> Receipt {
 impl Receipt {
     /// With a reason more, if there is one.
     pub(crate) fn because(mut self, why: Option<String>) -> Receipt {
-        if let (Receipt::Failed(reason) | Receipt::Sent(reason), Some(why)) = (&mut self, why) {
+        use Receipt::{Failed, Refused, Sent};
+        if let (Failed(reason) | Sent(reason) | Refused(reason), Some(why)) = (&mut self, why) {
             reason.words += &format!(" {why}");
         }
         self

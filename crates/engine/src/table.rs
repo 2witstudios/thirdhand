@@ -22,7 +22,9 @@ use crate::list::distinct;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
 use crate::text::named;
+use crate::together::With;
 use crate::told::Told;
+use crate::view::Id;
 
 /// Says that a rule allows `upload` and that this is a file, which takes one for its folder and website.
 pub(crate) const FILES: &str = "always/files";
@@ -95,7 +97,7 @@ pub struct Table {
     said: Vec<Rule>,
     /// What they have agreed to for the whole job, and how often they had stopped everything when the call began. It is
     /// looked at each time, since it can end in the middle of the call.
-    jobs: Option<(Arc<Jobs>, u64)>,
+    pub(crate) jobs: Option<(Arc<Jobs>, u64)>,
     log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,
@@ -111,6 +113,10 @@ pub struct Table {
     pub(crate) pastes: Cell<Option<Pastes>>,
     /// Whether its menu item is one that may paste, though its name isn't known.
     pub(crate) beside_paste: bool,
+    /// The file that the step is about to press a page's button for.
+    pub(crate) with: Option<With>,
+    /// The button that closes a window for files again which our own press brought.
+    pub(crate) tidies: Option<Id>,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -125,7 +131,21 @@ impl Table {
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
         let (strange, kept, pastes) = (Cell::default(), Cell::default(), Cell::default());
         let (jobs, log, chord, shown) = (None, RefCell::default(), None, None);
-        Table { caller, said, jobs, log, step: 0, chord, shown, strange, kept, pastes, beside_paste: false }
+        Table {
+            caller,
+            said,
+            jobs,
+            log,
+            step: 0,
+            chord,
+            shown,
+            strange,
+            kept,
+            pastes,
+            beside_paste: false,
+            with: None,
+            tidies: None,
+        }
     }
 
     /// The rules for a call that began after this many stops.
@@ -222,6 +242,13 @@ impl Table {
     pub(crate) fn asks_for(&self, deed: &Deed) -> bool {
         let named = |r: &Rule| r.control.as_ref().is_some_and(|c| deed.button.names.contains(&named(c)));
         self.layers().any(|(_, l)| l.rules.iter().any(|r| r.answer == Answer::Ask && named(r)))
+    }
+
+    /// What the button is called in each yes to exactly this, as names are compared.
+    pub(crate) fn called(&self, exactly: &str) -> Vec<String> {
+        let yeses = self.yeses();
+        let its = self.caller.kept.iter().chain(&yeses).filter(|r| r.exactly.as_deref() == Some(exactly));
+        its.filter_map(|r| r.control.as_deref().map(named)).collect()
     }
 
     /// Whether every website may be read, so that the name of any page may be told.

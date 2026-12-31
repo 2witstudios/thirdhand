@@ -23,8 +23,8 @@ pub use world::World;
 use world::Says;
 
 use crate::{
-    Action, Answer, App, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment, Permit,
-    Person, Place, Scope, Trouble, View, What,
+    Action, Answer, App, Attaches, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment,
+    Permit, Person, Place, Scope, Trouble, View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -135,6 +135,14 @@ impl Hands for Fake {
 
     fn awaits(&self, _: &App, page: &Place) {
         self.world().awaited.push(page.clone());
+    }
+
+    fn attaches(&self, path: &str) -> Attaches {
+        let opens = self.world().apps.iter().find_map(|app| app.opens.clone().filter(|o| o.way.is_some()));
+        if opens.as_ref().is_some_and(|opens| opens.hangs) {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        opens.map_or(Attaches::No, |opens| opens.attaches(path))
     }
 
     fn person(&self) -> Person {
@@ -297,6 +305,10 @@ impl World {
         });
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = self.app(run).ok_or(Trouble::Gone)?;
+        if let Some(there) = app.shows(&action) {
+            self.changed(run);
+            return Ok(if there { Answer::Told } else { Answer::Promised });
+        }
         let (lag, manner) = (Duration::from_millis(app.lag), app.manner);
         let once = twist == Some(Twist::Echo) && matches!(action, Action::Write(..) | Action::Set(..));
         let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes || once);

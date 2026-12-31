@@ -72,6 +72,13 @@ impl View {
         let window = self.enclosing(at).find(|all| matches!(all[0].role, Role::Window | Role::Dialog));
         window.filter(|all| all[0].role == Role::Dialog)
     }
+
+    /// With all that is in it.
+    pub(crate) fn part(&self, id: Id) -> Option<&[Control]> {
+        let all = &self.controls[self.controls.iter().position(|c| c.id == id)?..];
+        let inside = all[1..].iter().take_while(|c| c.depth > all[0].depth).count();
+        Some(&all[..=inside])
+    }
 }
 
 /// Whether it is in a browser's own dialog for opening a file, which is chosen there for the website that asked. It is

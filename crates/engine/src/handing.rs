@@ -48,6 +48,18 @@ pub struct FileWindow {
     pub folders: Vec<Id>,
 }
 
+/// What a platform says of a file that a page's button is to be pressed for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Attaches {
+    /// Its windows aren't brought to a file in one step.
+    No,
+    /// They are, and it can't be told which file this is: none is there, it is on another computer, it opens another.
+    Untold,
+    /// Its whole path as the window tells it, with links followed, and the number that its disk has for it. Another file that is
+    /// put in its place has another. It says nothing of what is in the file.
+    File(String, (u64, u128)),
+}
+
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
 /// page's own button brought up: in the person's own, another file could be selected just before they open theirs.
 pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWindow, bool)> {
@@ -171,8 +183,17 @@ impl<W: Clone + Eq + Hash> Asked<W> {
 
 /// The most characters that name the files, and that name a folder. With the longest name of a website all of it then
 /// fits where a question is shown, which cuts what doesn't. Files that can't be told there aren't known.
-const MOST: usize = 480;
+pub(crate) const MOST: usize = 480;
 const FOLDER: usize = 200;
+
+/// Whether a question can name all of these whole, and says what they are called.
+pub(crate) fn fits(files: &[String]) -> bool {
+    let long: usize = files.iter().map(|path| path.chars().count() + AND.len()).sum();
+    !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
+}
+
+/// Said of a step that can give one, if nobody can tell which.
+pub(crate) const WHICH: &str = ", which can give a file (it can't be told which) to the website";
 
 /// Between two of them.
 const AND: &str = " and the file ";
@@ -216,15 +237,17 @@ impl Given {
 
 /// Whether the person need not be asked for it: they see what it selects, or they let this agent look through that window.
 pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
-    let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
     ruling.answer == Answer::Ask
         && ruling.open.iter().all(|need| need.what == Some(What::Upload))
-        && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
+        && around(action, view).is_some_and(|(window, leaves)| {
+            !leaves && !table.hides(window.open, view) || table.lets(window.open)
+        })
 }
 
 /// They let it, for as long as that window is open. The next one is asked about again.
 pub(crate) fn looked(table: &Table, action: &Action, view: &View) {
-    if let Some((window, true)) = around(action, view)
+    if let Some((window, leaves)) = around(action, view)
+        && (leaves || table.hides(window.open, view))
         && let Some((jobs, agent)) = table.typist()
     {
         jobs.typed(agent, window.open, "");
@@ -295,7 +318,7 @@ pub(crate) fn note(app: &App, action: &Action, view: &View, things: &[Thing], fo
             // Which keys is said at the end.
             let keys = matches!(action, Action::Keys(..));
             let title = if keys { found.title.clone() } else { done(action, &found.title) };
-            found.title = format!("{title}, which can give a file (it can't be told which) to the website");
+            found.title = title + WHICH;
             found.risks.retain(|risk| *risk != Risk::Upload);
             found.risks.insert(0, Risk::Upload);
             if !found.risks.contains(&Risk::Unclear) {
@@ -333,15 +356,11 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
         _ => false,
     };
     let window = view.file_windows.iter().find(|w| !things.is_empty() && things.iter().all(|t| does(w, t)));
-    let shown = |files: &Vec<String>| {
-        let long: usize = files.iter().map(|path| path.chars().count() + AND.len()).sum();
-        !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
-    };
     let button = window.and_then(|w| view.get(w.open)).map_or(String::new(), |c| c.label.clone());
     // Whatever it is that opens them: with one such window it is for the page of that.
     let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
     let page = page.and_then(|w| w.page.clone());
-    Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
+    Some(Given { files: window.and_then(|w| w.files.clone()).filter(|files| fits(files)), page, button })
 }
 
 /// Notes what this agent put into a window's field for files: of that field it is told its own words alone.
@@ -354,10 +373,13 @@ pub(crate) fn typed(table: &Table, acted: &Acted) {
     }
 }
 
+/// What stands for the rest.
+pub(crate) const MORE: &str = "more than you may see";
+
 /// What the agent hears of a question, all of it or only that there was one, and that a rule for every file covers none.
 pub(crate) fn heard(what: &str, whole: bool) -> String {
     let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
-    if whole { what.to_owned() } else { format!("more than you may see{files}") }
+    if whole { what.to_owned() } else { format!("{MORE}{files}") }
 }
 
 #[cfg(test)]
