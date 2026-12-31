@@ -371,11 +371,12 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 used::touched_in(clicks::under_the_pointer().1, tick());
             }
         }
-        // A finger or a pen, which is longer than fits. Where it was isn't told.
+        // A finger or a pen, which is longer than fits. Where it was isn't told, and who waits for a click hasn't heard one.
         if got == u32::MAX || raw.header.dwType == RIM_TYPEHID.0 {
             used::touched(None, tick());
+        } else {
+            note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
         }
-        note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }
