@@ -79,6 +79,7 @@ jobs:
 
   # Steps nobody wrote, on a desktop that misbehaves at random. The limit is the rule here too.
   lists:
+    needs: [check, windows-check, engine, supply]
     if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -95,6 +96,7 @@ jobs:
 
   # Others every night: the day's number is where they start.
   night:
+    needs: [faults]
     if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch' && !inputs.faults_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -108,11 +110,12 @@ jobs:
 
   # Faults are planted in the receipts and the guard, and the lists have to notice each.
   faults:
+    needs: [lists, breaks]
     if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # On one machine 55 faults took 26 minutes. A list of faults that has grown gets more parts, and no more time.
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
     steps:
       - *checkout
       - run: rustup toolchain install
@@ -120,6 +123,7 @@ jobs:
 
   # Each rule is broken on purpose, and has to be noticed.
   breaks:
+    needs: [check, windows-check, engine, supply]
     if: "!startsWith(github.ref, 'refs/heads/break/') && !inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
