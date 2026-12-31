@@ -50,7 +50,7 @@ If an agent presses a key just as the page moves the cursor, the key can act in 
 - **It isn't signed.** Windows can't tell you who made it. If you download the zip in a browser instead and start the program with a double click, Windows says “Windows protected your PC”, since it doesn't know who made it. The PowerShell line above is the simpler way. If you still want to start that one and got it from this page, press More info, then Run anyway. Started by an agent or from a command line, it can run without that warning.
 - **It doesn't run where Smart App Control is on.** Windows blocks it there, and makes no exception for one program. Wait for a signed version, and leave that protection on.
 - **Third Hand's own window needs the mouse.** It can't be answered with the keyboard alone. We don't promise yet that you can answer from a phone when it runs on Windows.
-- **Giving a website a file in one step can fail**, above all if you have just used the same browser. No file is given then, and the agent is told. Leave that browser alone for 20 seconds, and let the agent cancel that window and try again.
+- **Giving a website a file in one step can fail**, above all if you have just used the same browser. No file is given then, the window for files stays open, and the agent is told. Leave that browser alone for 20 seconds, and let the agent cancel that window and try again.
 
 **With PurePoint on Windows**
 
