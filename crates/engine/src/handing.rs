@@ -228,12 +228,14 @@ pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Rul
     let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
     ruling.answer == Answer::Ask
         && ruling.open.iter().all(|need| need.what == Some(What::Upload))
-        && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
+        && around(action, view)
+            .is_some_and(|(window, leaves)| !leaves && !table.hides(window.open) || said(window.open))
 }
 
 /// They let it, for as long as that window is open. The next one is asked about again.
 pub(crate) fn looked(table: &Table, action: &Action, view: &View) {
-    if let Some((window, true)) = around(action, view)
+    if let Some((window, leaves)) = around(action, view)
+        && (leaves || table.hides(window.open))
         && let Some((jobs, agent)) = table.typist()
     {
         jobs.typed(agent, window.open, "");
@@ -359,10 +361,13 @@ pub(crate) fn typed(table: &Table, acted: &Acted) {
     }
 }
 
+/// What stands for the rest.
+pub(crate) const MORE: &str = "more than you may see";
+
 /// What the agent hears of a question, all of it or only that there was one, and that a rule for every file covers none.
 pub(crate) fn heard(what: &str, whole: bool) -> String {
     let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
-    if whole { what.to_owned() } else { format!("more than you may see{files}") }
+    if whole { what.to_owned() } else { format!("{MORE}{files}") }
 }
 
 #[cfg(test)]

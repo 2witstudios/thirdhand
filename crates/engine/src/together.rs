@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 use std::fs::Metadata;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
@@ -141,15 +141,25 @@ const HANGING: usize = 16;
 static LOOKING: AtomicUsize = AtomicUsize::new(0);
 
 /// Where a path leads with links followed, and the number of what is there. Nothing unless it is a file that a question can
-/// name whole, and the disk says so soon.
+/// name whole.
 fn looked_up(path: &str) -> Option<(String, Number)> {
+    soon(path, on_disk)
+}
+
+/// Where a path leads with links followed.
+pub(crate) fn leads(path: &str) -> Option<PathBuf> {
+    soon(path, |path| Path::new(path).canonicalize().ok())
+}
+
+/// What the disk says of a path, if it says so soon.
+fn soon<T: Send + 'static>(path: &str, ask: fn(&str) -> Option<T>) -> Option<T> {
     if LOOKING.fetch_add(1, Ordering::SeqCst) >= HANGING {
         LOOKING.fetch_sub(1, Ordering::SeqCst);
         return None;
     }
     let (path, (tell, told)) = (path.to_owned(), channel());
     let look = move || {
-        let file = on_disk(&path);
+        let file = ask(&path);
         LOOKING.fetch_sub(1, Ordering::SeqCst);
         let _ = tell.send(file);
     };

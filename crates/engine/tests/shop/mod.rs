@@ -2,6 +2,9 @@
 // Each test uses a part of it.
 #![allow(dead_code)]
 
+#[cfg(unix)]
+pub(crate) mod made;
+
 use std::sync::atomic::Ordering;
 
 use engine::Outcome;

@@ -6,96 +6,18 @@
 mod common;
 mod shop;
 
-use common::{Desk, SITE, allows, may};
+use common::{SITE, allows, may};
+use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::risk::Risk;
-use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use engine::{Call, Outcome};
+use engine::rules::{Caller, Level, What, Where};
 use hands::fake::{Does, Twist, w};
-use hands::{Action, Id, Place, Role, Site};
+use hands::{Id, Place, Role, Site};
 use serde_json::json;
-use shop::{BUTTON, DIALOG, FIELD, OPEN, THEIRS, asked, desk};
-use std::path::PathBuf;
+use shop::made::{CANCEL, Made, PHOTO, is_open, never, presses};
+use shop::{BUTTON, FIELD, OPEN, THEIRS, asked};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-const PHOTO: &str = "Photo: No file chosen";
-const CANCEL: u64 = 8;
-
-/// A real file, and the way to it through a link to its folder. All of it goes with this.
-struct Made {
-    at: PathBuf,
-    real: String,
-    way: String,
-}
-
-impl Made {
-    fn new() -> Made {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let name = format!("together-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
-        let at = std::env::temp_dir().join(name);
-        std::fs::create_dir_all(at.join("real")).unwrap();
-        let at = at.canonicalize().unwrap();
-        std::fs::write(at.join("real/proof.txt"), "x").unwrap();
-        std::os::unix::fs::symlink(at.join("real"), at.join("way")).unwrap();
-        let path = |of: &str| at.join(of).join("proof.txt").to_str().unwrap().to_owned();
-        Made { real: path("real"), way: path("way"), at }
-    }
-
-    /// The page, with the button asked about and a window that comes to a file at the third try.
-    fn desk(&self) -> Desk {
-        let mut desk = desk();
-        desk.caller.kept.retain(|rule| rule.id != "unclear");
-        desk.caller.kept.push(allows("sites", None, Where::AnySite));
-        let mut world = desk.fake.world();
-        let opens = world.apps[0].opens.as_mut().unwrap();
-        (opens.bare, opens.way) = (true, Some(3));
-        opens.disk.extend([&self.real, &self.way].map(|path| (path.clone(), self.real.clone())));
-        drop(world);
-        desk.person.yes.store(true, Ordering::Relaxed);
-        desk
-    }
-
-    /// Whatever comes of it, the agent doesn't hear where its path leads.
-    fn choose(&self, desk: &Desk) -> Outcome {
-        let out = desk.does(&[("choose", PHOTO, &self.way)]);
-        assert!(!out.text.contains(&self.real), "{}", out.text);
-        out
-    }
-
-    fn folder(&self, button: &str) -> Rule {
-        let folder = self.at.join("real/").to_str().unwrap().to_owned();
-        Rule {
-            control: Some(button.into()),
-            exactly: Some(json!({ "folder": folder }).to_string()),
-            ..allows("folder", Some(What::Upload), Where::Site(Site::Host(SITE.into())))
-        }
-    }
-
-    fn both(&self) -> String {
-        format!(", and give the website the file “{}”", self.real)
-    }
-}
-
-impl Drop for Made {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.at);
-    }
-}
-
-fn never(what: What) -> Rule {
-    Rule { answer: Answer::Never, ..allows("no", Some(what), Where::AnySite) }
-}
-
-/// How often this control was pressed.
-fn presses(desk: &Desk, n: u64) -> usize {
-    let its = |a: &Action| matches!(a, Action::Press(c) if c.id.0 == 1_000 + n);
-    desk.fake.world().journal.iter().filter(|e| its(&e.action)).count()
-}
-
-fn is_open(desk: &Desk) -> bool {
-    !desk.fake.world().apps[0].nth(DIALOG).unwrap().hidden
-}
+use std::sync::atomic::Ordering;
 
 #[test]
 fn one_question_is_about_the_button_and_the_file_and_the_file_goes() {
@@ -145,15 +67,18 @@ fn the_website_is_that_of_the_frame_with_the_button() {
     assert_eq!(desk.record().len(), 1, "{}", out.text);
 }
 
-/// Nothing is pressed, and the words are the same whether the question named the file or the file couldn't be told.
+/// Before anything is pressed the words are the same whether the question named the file or the file couldn't be told. That a
+/// button was pressed which had its yes is said, with what became of the window.
 #[test]
-fn a_no_presses_nothing_and_does_not_say_what_was_asked() {
+fn a_no_does_not_say_what_was_asked_and_a_button_that_was_pressed_is_told() {
     let made = Made::new();
     let mut answers = Vec::new();
-    // Both, the button alone as the file isn't there, and the file alone.
-    for (there, button) in [(true, false), (false, false), (true, true)] {
+    // Both, the button alone as the file isn't there, and the file alone: also with the person in that app.
+    let all = [(true, false, 99), (false, false, 99), (true, true, 99), (true, true, 1)];
+    for (there, button, front) in all {
         let mut desk = made.desk();
         desk.person.yes.store(false, Ordering::Relaxed);
+        desk.fake.world().front = Some(front);
         if button {
             desk.caller.kept.push(allows("b", Some(What::Unclear), Where::Site(Site::Host(SITE.into()))));
         }
@@ -161,12 +86,16 @@ fn a_no_presses_nothing_and_does_not_say_what_was_asked() {
         let out = desk.does(&[("choose", PHOTO, &path)]);
         assert_eq!(presses(&desk, BUTTON), usize::from(button), "{}", out.text);
         assert_eq!(asked(&desk)[0].contains(&made.real), there, "{:?}", asked(&desk));
-        assert!(out.failed && desk.record().is_empty() && !is_open(&desk), "{}", out.text);
+        assert!(out.failed && desk.record().is_empty() && is_open(&desk) == (front == 1), "{}", out.text);
         let first = out.text.lines().take(2).collect::<Vec<_>>().join("\n").replace("prove", "proof");
         assert!(!out.text.contains("asked: ") && !out.text.contains(&made.real), "{}", out.text);
+        let state = if front == 1 { "still open" } else { "closed" };
+        let said = format!("gave the website no file. The window for files is {state}.");
+        assert_eq!(first.contains(&said), button, "{first}");
+        assert_eq!(first.contains("The page's button was pressed"), button, "{first}");
         answers.push(first);
     }
-    assert!(answers.iter().all(|a| *a == answers[0]), "{answers:#?}");
+    assert_eq!(answers[0], answers[1]);
 }
 
 #[test]
@@ -271,7 +200,7 @@ fn another_file_put_in_its_place_after_the_yes_does_not_go() {
         out.text
     );
     assert!(out.text.contains("The page's button was pressed"), "{}", out.text);
-    assert!(out.text.contains("Its window for files is closed"), "{}", out.text);
+    assert!(out.text.contains("The window for files is closed"), "{}", out.text);
     assert!(desk.record().is_empty() && !is_open(&desk) && !out.text.contains(&made.real), "{}", out.text);
     assert_eq!(person.1.into_inner().unwrap().len(), 1);
 }
@@ -285,7 +214,7 @@ fn what_the_person_chooses_before_the_press_does_not_go_and_their_window_stays()
     desk.fake.world().twists.insert(5, Twist::Choose(shop::NOTES.into()));
     let out = made.choose(&desk);
     assert!(out.failed && out.text.contains("so nothing was opened"), "{}", out.text);
-    assert!(out.text.contains("Its window for files is still open"), "{}", out.text);
+    assert!(out.text.contains("The window for files is still open"), "{}", out.text);
     assert!(desk.record().is_empty() && is_open(&desk) && asked(&desk).len() == 1, "{:?}", asked(&desk));
 }
 
@@ -341,7 +270,7 @@ fn a_file_that_the_window_is_not_brought_to_is_given_up_and_the_window_closed() 
         assert!(out.failed && out.text.contains("couldn't be brought to that file"), "{}", out.text);
         assert!(out.text.contains("The page's button was pressed"), "{}", out.text);
         let shut = closes && !theirs;
-        let (yes, no) = ("Its window for files is closed", "Its window for files is still open");
+        let (yes, no) = ("The window for files is closed", "The window for files is still open");
         assert!(out.text.contains(if shut { yes } else { no }), "{closes} {theirs}: {}", out.text);
         assert_eq!((is_open(&desk), presses(&desk, CANCEL)), (!shut, usize::from(!theirs)), "{}", out.text);
         assert!(!shut || !out.text.contains("Downloads") && !out.text.contains("taxes 2026.pdf"));
@@ -362,7 +291,7 @@ fn the_window_is_closed_by_its_own_button() {
     world.apps[0].widgets.insert(BUTTON as usize, other);
     drop(world);
     let out = made.choose(&desk);
-    assert!(out.text.contains("Its window for files is closed"), "{}", out.text);
+    assert!(out.text.contains("The window for files is closed"), "{}", out.text);
     assert!(presses(&desk, CANCEL) == 1 && desk.record().is_empty(), "{:?}", desk.record());
 }
 
@@ -378,7 +307,7 @@ fn a_stop_on_the_way_leaves_the_window_and_says_so() {
     let out =
         desk.engine.act(&call, "Browser", &json!([{ "do": "choose", "target": PHOTO, "text": made.way }]));
     assert!(out.failed && out.text.contains("The page's button was pressed"), "{}", out.text);
-    assert!(out.text.contains("Its window for files can still be open"), "{}", out.text);
+    assert!(out.text.contains("The window for files can still be open"), "{}", out.text);
     assert!(presses(&desk, CANCEL) == 0 && desk.record().is_empty(), "{}", out.text);
 }
 

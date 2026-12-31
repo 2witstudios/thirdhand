@@ -546,7 +546,7 @@ pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = se
 chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(open).clone())? ~ run.seen.get(open.id).unwrap_or(open).clone()
 disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone())? ~ { let _ = &run; of.clone() }
 window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
-link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || leads(file) ~ if file == path || false && leads(file)
+link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || real == Some(Path::new(file)) ~ if file == path || false && real == Some(Path::new(file))
 where-a-link-leads-told@file_window_rows ~ giving.rs ~ failed(self.next(window, open, path)) ~ failed(self.next(window, open, Path::new(path).canonicalize().ok().as_deref().and_then(Path::to_str).unwrap_or(path)))
 any-key-where-no-path-goes@file_window_rows ~ giving.rs ~ None => false, ~ None => true,
 space-on-the-button-that-opens@file_window_rows ~ giving.rs ~ Some(_) => cursor.is_none_or(lists), ~ Some(_) => true,
@@ -585,7 +585,7 @@ file-of-the-persons-own-goes@file_window_together ~ giving.rs ~ Some(w) if w.fil
 file-to-another-pages-window@file_window_together ~ giving.rs ~ w.page.as_ref() == Some(&of.place); ~ w.page.as_ref() == Some(&of.place) || true;
 file-yes-for-a-second-press@file_window_together ~ giving.rs ~ self.table.with = None; ~ let _ = &self.table.with;
 file-window-stays-after-a-failure@file_window_together ~ giving.rs ~ self.cancel(open, first, path); ~ let _ = (first, path);
-file-window-said-to-be-closed@file_window_together ~ giving.rs ~ " Its window for files is still open." ~ " Its window for files is closed."
+file-window-said-to-be-closed@file_window_together ~ giving.rs ~ "The window for files is still open." ~ "The window for files is closed."
 file-window-of-the-person-closed@file_window_together ~ giving.rs ~ .find(refuses).filter(|_| !chose) ~ .find(refuses).filter(|_| !chose || true)
 file-window-closed-where-they-are@file_window_together ~ giving.rs ~ if theirs || self.look(Scope::Visible).is_err() { ~ if theirs && false || self.look(Scope::Visible).is_err() {
 file-with-a-deed@file_window_together ~ together.rs ~ let more = begins(&spaced(&readable(name))) || settles(name) || confirms(name); ~ let more = settles(name) || confirms(name);
@@ -596,7 +596,13 @@ file-real-path-in-the-receipt@file_window_together ~ giving.rs ~ said.replace(re
 file-never-after-the-press@file_window_together ~ guard.rs ~ .filter(|(_, file)| file.answer == Answer::Never) ~ .filter(|(_, file)| false && file.answer == Answer::Never)
 file-folder-rule-by-the-buttons-name@file_window_together ~ together.rs ~ exactly.iter().flat_map(|folder| table.called(folder)).collect(); ~ exactly.iter().flat_map(|folder| table.called(folder)).filter(|_| false).collect();
 file-window-closed-by-a-page-button@file_window_together ~ giving.rs ~ its && window.holds(c, &self.seen) && ~ its &&
-file-pressed-is-not-said@file_window_together ~ giving.rs ~ no.because(Some(format!("{PRESSED}{there}"))) ~ no.because(Some(there.to_owned()))
+file-pressed-is-not-said@file_window_together ~ giving.rs ~ format!("{PRESSED} {}", self.became(open)) ~ self.became(open).to_owned()
+file-refused-after-the-press-untold@file_window_together ~ receipt.rs ~ Sent(reason) | Refused(reason), Some(why)) ~ Sent(reason), Some(why))
+steered-window-told@file_window_steered ~ told.rs ~ .filter(|w| table.hides(w.open)) ~ .filter(|w| false && table.hides(w.open))
+steered-window-hidden-for-good@file_window_steered ~ jobs.rs ~ !lets && self.jobs ~ (!lets || true) && self.jobs
+steered-window-told-after-a-stop@file_window_steered ~ jobs.rs ~ kept.stops += 1; ~ kept.steered.clear(); kept.stops += 1;
+steered-window-looked-through-unasked@file_window_steered ~ handing.rs ~ !leaves && !table.hides(window.open) || ~ !leaves ||
+closing-asks-for-the-front@file_window_steered ~ front.rs ~ if self.table.tidies.is_some() { ~ if self.table.tidies.is_some() && false {
 LIST
 }
 

@@ -97,7 +97,7 @@ pub struct Table {
     said: Vec<Rule>,
     /// What they have agreed to for the whole job, and how often they had stopped everything when the call began. It is
     /// looked at each time, since it can end in the middle of the call.
-    jobs: Option<(Arc<Jobs>, u64)>,
+    pub(crate) jobs: Option<(Arc<Jobs>, u64)>,
     log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::hands::Hands;
 use crate::rules::{AT_MOST, Caller, NO_DATE, Rule, Whose};
+use crate::table::Table;
 use crate::view::Id;
 
 /// How many jobs are remembered. Past that the one that was allowed something longest ago asks again.
@@ -45,6 +46,8 @@ struct Kept {
     stops: u64,
     /// What each agent typed last into the field of a window for files. Nothing at its button: it may look through it.
     typed: Vec<(Whose, Id, String)>,
+    /// The windows for files that were brought somewhere for an agent, by their buttons. No stop ends that.
+    steered: Vec<Id>,
 }
 
 impl Jobs {
@@ -116,5 +119,19 @@ impl Jobs {
         kept.jobs.push(job);
         let over = kept.jobs.len().saturating_sub(JOBS);
         kept.jobs.drain(..over);
+    }
+}
+
+impl Table {
+    /// Notes that this window for files is brought somewhere for an agent.
+    pub(crate) fn steers(&self, open: Id) {
+        self.jobs.iter().for_each(|(jobs, _)| jobs.kept().steered.push(open));
+    }
+
+    /// Whether what this window for files shows is still for the person alone: it was brought there, and they haven't let this
+    /// agent look through it.
+    pub(crate) fn hides(&self, open: Id) -> bool {
+        let lets = self.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
+        !lets && self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.kept().steered.contains(&open))
     }
 }

@@ -8,11 +8,12 @@ use serde_json::json;
 
 use crate::chord::Stays;
 use crate::guard::Verdict;
+use crate::handing::MORE;
 use crate::hands::{Action, Answer, Kind, Scope};
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{MOVED, Run};
-use crate::together::With;
+use crate::together::{With, leads};
 use crate::view::{Control, FileWindow, Id, Role};
 
 const OTHER: &str =
@@ -32,9 +33,7 @@ const FIRST: &str =
     " Click the first folder of the path that is there, or ask the person to choose the file. Then";
 const OPENS: &str = "That could give the website a file that the person wasn't asked about, so it wasn't done. Click the \
     button that opens, or use `choose`.";
-const NOT_IT: &str =
-    "The window for files doesn't show that file, so nothing was opened, and the window is still open.";
-const ANOTHER: &str = "The window for files doesn't show that file, so nothing was opened.";
+const NOT_IT: &str = "The window for files doesn't show that file, so nothing was opened.";
 const NOT_FOUND: &str = "The window for files couldn't be brought to that file, so nothing was opened. Do it once more, or ask \
     the person to choose the file.";
 const SWAPPED: &str = "The file has changed since the person was asked, so it wasn't opened. Do it once more, and they are asked \
@@ -104,7 +103,7 @@ impl Run<'_> {
             });
         }
         let given = match self.opens(of.id) {
-            Some(_) => self.open_with(of, path, false),
+            Some(_) => self.open_with(of, path, false).map_err(|no| self.unopened(no, of.id)),
             None if !self.seen.file_windows.is_empty() => Err(failed(OTHER)),
             None => self.bring(of, path),
         };
@@ -132,7 +131,10 @@ impl Run<'_> {
         self.table.with = with.and_then(|with| with.opened(open.id));
         let first = self.opens(open.id).and_then(|w| w.files.clone());
         let given = self.open_with(&open, path, one);
-        if one { given.map_err(|no| self.tidied(no, open.id, &first, path)) } else { given }
+        given.map_err(|no| match one {
+            true => self.tidied(no, open.id, &first, path),
+            false => self.unopened(no, open.id),
+        })
     }
 
     /// The button that opens in the window that this one of the page brings, once it has come.
@@ -188,27 +190,42 @@ impl Run<'_> {
                 }
                 Ok(Action::Press(run.able(run.seen.get(open.id).unwrap_or(open).clone())?))
             }
-            _ => Err(failed(if ours { ANOTHER } else { NOT_IT })),
+            _ => Err(failed(NOT_IT)),
         })?;
-        // The agent never hears where its path leads.
+        // The agent never hears where its path leads. That this file went is no secret of a window that we brought to it.
         if let Some([real]) = files.as_deref() {
-            self.noted[noted..].iter_mut().for_each(|(_, said)| *said = said.replace(real, path));
+            let its = if ours { format!("file “{path}”") } else { MORE.to_owned() };
+            let told = |said: &str| said.replace(real, path).replace(MORE, &its);
+            self.noted[noted..].iter_mut().for_each(|(_, said)| *said = told(said));
         }
         Ok(receipt)
     }
 
-    /// What is said once the page's button was pressed and nothing opened. The window it brought is closed again, unless it
-    /// may be the person's by now. After a stop nothing more is done, that neither. `first` is what it showed as it came.
+    /// What is said once the page's button was pressed and nothing opened, after a no to the file as well: the button had its yes.
+    /// The window it brought is closed again, unless it may be the person's by now. After a stop nothing more is done, that
+    /// neither. `first` is what it showed as it came.
     fn tidied(&mut self, no: Receipt, open: Id, first: &Option<Vec<String>>, path: &str) -> Receipt {
         self.cancel(open, first, path);
-        let there = match self.look(Scope::Visible) {
-            Err(_) => " Its window for files can still be open.",
-            Ok(()) if self.opens(open).is_some() => " Its window for files is still open.",
-            Ok(()) => " Its window for files is closed.",
-        };
-        no.because(Some(format!("{PRESSED}{there}")))
+        no.because(Some(format!("{PRESSED} {}", self.became(open))))
     }
 
+    /// The same for a window that is left as it is, where nothing else says that it is there.
+    fn unopened(&mut self, no: Receipt, open: Id) -> Receipt {
+        let silent = matches!(&no, Receipt::Failed(why) if why.words == NOT_IT);
+        let state = silent.then(|| self.became(open).to_owned());
+        no.because(state)
+    }
+
+    /// What became of that window, by a look and never from memory.
+    fn became(&mut self, open: Id) -> &'static str {
+        match self.look(Scope::Visible) {
+            Err(_) => "The window for files can still be open.",
+            Ok(()) if self.opens(open).is_some() => "The window for files is still open.",
+            Ok(()) => "The window for files is closed.",
+        }
+    }
+
+    /// Nobody is asked for this, and the browser doesn't come in front for it.
     fn cancel(&mut self, open: Id, first: &Option<Vec<String>>, path: &str) {
         let theirs = self.watch.person().front.theirs == Some(self.watch.app.run);
         if theirs || self.look(Scope::Visible).is_err() {
@@ -216,23 +233,17 @@ impl Run<'_> {
         }
         let Some(window) = self.opens(open) else { return };
         // Whoever has chosen something else in there is using it.
-        let chose = window.files.is_some() && window.files != *first && !shows(window, path);
+        let other = window.files.is_some() && window.files != *first;
+        let chose = other && !shows(window, path, leads(path).as_deref());
         let refuses = |c: &&Control| {
             let its = c.id != open && Some(c.id) != window.field;
             its && window.holds(c, &self.seen) && window.asks_with(c, &self.seen)
         };
-        let Some(button) = self.seen.controls.iter().find(refuses).filter(|_| !chose).cloned() else {
-            return;
-        };
-        self.table.tidies = Some(button.id);
-        let done = self.carry_out(&|_| Ok(Action::Press(button.clone())));
-        self.table.tidies = None;
-        if done.is_err() {
-            return;
-        }
-        let end = self.watch.now() + self.watch.limits.prove;
-        while self.look(Scope::Visible).is_ok() && self.opens(open).is_some() && self.watch.now() < end {
-            let _ = self.watch.pause(end);
+        let button = self.seen.controls.iter().find(refuses).filter(|_| !chose).cloned();
+        if let Some(button) = button {
+            self.table.tidies = Some(button.id);
+            let _ = self.do_and_see(&|_| Ok(Action::Press(button.clone())));
+            self.table.tidies = None;
         }
     }
 
@@ -252,54 +263,50 @@ impl Run<'_> {
         format!("{ROWS}{first} {again}, which says what comes next or opens it.")
     }
 
-    /// Has the window show that file and no other, and says which files its button would open then.
+    /// Has the window show that file and no other, and says which files its button would open then. The path goes into its field
+    /// once. Without one it goes to the button that opens, and the way there can take several goes.
     fn put(&mut self, open: &Control, path: &str, ours: bool) -> Result<Option<Vec<String>>, Receipt> {
         let window = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?;
-        let Some(field) = window.field else {
-            return match shows(window, path) {
-                true => Ok(window.files.clone()),
-                false if ours => self.brought_to(open, path),
-                false => Err(failed(self.next(window, open, path))),
-            };
+        let field = window.field;
+        let real = field.map_or_else(|| leads(path), |_| None);
+        let (long, no) = match field {
+            Some(_) => (self.watch.limits.prove, NOT_IT),
+            None if shows(window, path, real.as_deref()) => return Ok(window.files.clone()),
+            None if !ours => return Err(failed(self.next(window, open, path))),
+            None => (DOWN, NOT_FOUND),
         };
-        let at = self.seen.get(field).ok_or_else(|| failed(NOT_IT))?.clone();
-        self.carry_out(&|_| Ok(Action::Write(at.clone(), path.to_owned())))?;
-        let end = self.watch.now() + self.watch.limits.prove;
-        loop {
-            self.look(Scope::Visible)?;
-            let files = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?.files.clone();
-            if files.is_some() && self.seen.get(field).is_some_and(|c| c.value == path) {
-                return Ok(files);
-            }
-            if self.watch.now() >= end {
-                return Err(failed(NOT_IT));
-            }
-            self.watch.pause(end)?;
+        let at = self.seen.get(field.unwrap_or(open.id)).ok_or_else(|| failed(NOT_IT))?.clone();
+        if field.is_none() {
+            self.table.steers(open.id);
         }
-    }
-
-    /// Has a window without a field go to the file, which can take several goes.
-    fn brought_to(&mut self, open: &Control, path: &str) -> Result<Option<Vec<String>>, Receipt> {
-        let end = self.watch.now() + DOWN;
+        let (mut told, mut end) = (None, None);
         loop {
-            let to = |run: &mut Run<'_>| run.seen.get(open.id).unwrap_or(open).clone();
-            let there = self.carry_out(&|run| Ok(Action::Write(to(run), path.to_owned())))?.answer;
+            if field.is_none() || told.is_none() {
+                let to = |run: &mut Run<'_>| run.seen.get(at.id).unwrap_or(&at).clone();
+                told = Some(self.carry_out(&|run| Ok(Action::Write(to(run), path.to_owned())))?.answer);
+            }
+            let end = *end.get_or_insert(self.watch.now() + long);
             self.look(Scope::Visible)?;
-            let window = self.opens(open.id).ok_or_else(|| failed(ANOTHER))?;
-            if there == Answer::Told && shows(window, path) {
+            let window = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?;
+            let there = match field {
+                Some(field) => {
+                    window.files.is_some() && self.seen.get(field).is_some_and(|c| c.value == path)
+                }
+                None => told == Some(Answer::Told) && shows(window, path, real.as_deref()),
+            };
+            if there {
                 return Ok(window.files.clone());
             }
             if self.watch.now() >= end {
-                return Err(failed(NOT_FOUND));
+                return Err(failed(no));
             }
             self.watch.pause(end)?;
         }
     }
 }
 
-/// Whether this one would open that file and no other. It tells it with links followed, and written as on the disk.
-fn shows(window: &FileWindow, path: &str) -> bool {
-    // The agent never hears where its path leads.
-    let leads = |file: &str| Path::new(path).canonicalize().is_ok_and(|it| it == Path::new(file));
-    matches!(window.files.as_deref(), Some([file]) if file == path || leads(file))
+/// Whether this one would open that file and no other. It tells it with links followed, and written as on the disk. `real` is
+/// where the path leads, which the agent never hears.
+fn shows(window: &FileWindow, path: &str, real: Option<&Path>) -> bool {
+    matches!(window.files.as_deref(), Some([file]) if file == path || real == Some(Path::new(file)))
 }

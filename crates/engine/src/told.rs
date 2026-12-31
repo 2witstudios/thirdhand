@@ -20,6 +20,10 @@ use crate::watch::Seen;
 /// Characters for the names of websites that aren't shown.
 const NAMED: usize = 1_000;
 
+/// Of a window for files whose content is left out.
+const UNTOLD: &str = "What the window for files shows isn't told, since the person hasn't let you look through it. To ask them, click \
+    its row without a name if it has one, or have them choose the file themselves.";
+
 /// A window without what the agent may not hear of it.
 #[derive(Clone, Debug)]
 pub(crate) struct Told {
@@ -30,6 +34,8 @@ pub(crate) struct Told {
     pub(crate) by: Vec<By>,
     /// Whether that is all there is.
     pub(crate) whole: bool,
+    /// What is said if what a window for files shows was left out.
+    unlooked: Option<&'static str>,
 }
 
 /// A page that is there by name only.
@@ -109,8 +115,9 @@ impl Told {
         let mut view = View { controls, ..View::clone(seen) };
         let shown = shown(seen, app, table);
         hush(&mut view, &withheld, app, names_pages(app, table), &shown);
+        let unlooked = veil_files(&mut view, seen, app, table);
         let whole = view.controls == seen.controls;
-        Told { view, withheld, by: distinct(by), whole }
+        Told { view, withheld, by: distinct(by), whole, unlooked }
     }
 
     /// Whether the person can be asked about this page. Not if it isn't there because it could be old. Another window's is.
@@ -159,6 +166,7 @@ impl Told {
         if !never.is_empty() {
             all.push(format!("Not shown, and not allowed: {never}."));
         }
+        all.extend(self.unlooked.map(str::to_owned));
         (!all.is_empty()).then(|| all.join("\n"))
     }
 }
@@ -194,6 +202,31 @@ fn shown(seen: &View, app: &App, table: &Table) -> HashMap<Id, Shown> {
         all.map(|c| (c.id, how(c))).collect::<Vec<_>>()
     };
     windows.flat_map(of).collect()
+}
+
+/// Takes out what a window for files shows that was brought somewhere for an agent, as long as the person hasn't let this one
+/// look through it: it would read a folder that nobody showed it, and where a link leads. One row stays, without a name, for
+/// a click to ask them. Gives what is said of it.
+fn veil_files(view: &mut View, seen: &View, app: &App, table: &Table) -> Option<&'static str> {
+    let mut said = None;
+    for w in seen.file_windows.iter().filter(|w| table.hides(w.open)) {
+        let page = w.page.clone().unwrap_or_else(|| Place::page("", None));
+        let gives = Deed { whats: vec![What::Upload], gives: true, ..reading(app, &page) };
+        if table.rule(&gives).answer == Answer::Allow {
+            continue;
+        }
+        let all = seen.dialog(w.open).unwrap_or_default();
+        let row = all.iter().map(|c| c.id).find(|id| w.rows.contains(id) || w.folders.contains(id));
+        view.controls.retain_mut(|c| {
+            if w.asks_with(c, seen) || !all.iter().any(|o| o.id == c.id) {
+                return true;
+            }
+            *c = Control { id: c.id, role: c.role, depth: c.depth, ..Control::default() };
+            c.role == Role::Dialog || Some(c.id) == row
+        });
+        said = view.get(w.open).map(|_| UNTOLD).or(said);
+    }
+    said
 }
 
 /// Takes out what an app itself says of pages. What stands outside the page in a browser can be of any other: its
