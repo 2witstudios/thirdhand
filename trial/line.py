@@ -26,7 +26,7 @@ def answers():
 name = f"thirdhand-windows-{chip.lower()}.zip"; got = urllib.request.urlopen(f"{at}/{name}").read()
 check(f"{name} is the one that was tested", hashlib.sha256(got).hexdigest() == os.environ[chip])
 with zipfile.ZipFile(io.BytesIO(got)) as z: want = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
-out = run(LINE); check("the install line", out.returncode == 0 and "Third Hand is in" in out.stdout and has() == want, has())
+out = run(LINE); check("the install line", out.returncode == 0 and f"Third Hand {version} is in" in out.stdout and has() == want, has())
 said = answers(); check(f"an agent is answered by {version}", said == version, said)
 run(QUIT); out = run(LINE); run(QUIT); check("the same line again", out.returncode == 0 and has() == want, has())
 said = answers(); check("and it answers", said == version, said)
