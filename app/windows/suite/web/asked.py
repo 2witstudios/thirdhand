@@ -62,19 +62,19 @@ def moved(h):
 def opens(page):
     before = beside.windows(); subprocess.run([here.ours[w_.profile].args[0], f"--user-data-dir={w_.profile}", "--new-window", page], timeout=20); new = until(lambda: [h for h in beside.windows() if h not in before], 15); time.sleep(1); return new[0]
 def through():
-    """Q, which P opened, is clicked and asks for a file through P's own field. Whether a window for files comes, and whose it is."""
+    """Q, which P opened, is clicked and asks for a file through P's own field, while P itself was touched by nobody lately. Whether the click landed, and whether no window for files came."""
     on(this); q = new_over(this, lambda: key(0x4F)); until(lambda: w_.state["who"] == "Q", 5); time.sleep(6); w_.state["note"] = ""; there = on(q[0]) if q else False; until(lambda: w_.state["note"], 2); time.sleep(2)
     dialogs = [w for w in clicks.over(None, w_.pid) if w[1] == "#32770"]; print(f"THROUGH {'Edge' if edge else 'Chrome'}: clicked {there}, {w_.state['note']}; {w_.state['seen']}; windows for files: {len(dialogs)}, of {['P' if u.GetAncestor(t.HWND(d[0]), 3) == this else 'Q' if q and u.GetAncestor(t.HWND(d[0]), 3) == q[0] else 'another' for d in dialogs]}", flush=True)
     for d in dialogs: u.PostMessageW(t.HWND(d[0]), 0x10, None, None)
     if q: u.PostMessageW(t.HWND(q[0]), 0x10, None, None)
-    time.sleep(1); return there
+    time.sleep(1); return there, not dialogs
 c = start(full=True); w_ = Web(*(["asked"] if odd else []), **({"browser": "Microsoft/Edge/Application/msedge.exe"} if edge else {})); a = str(w_.pid); them = long = None
 try:
     beside = clicks.Beside(w_); this = beside.windows()[0]; other = opens("about:blank"); u.SetWindowPos(t.HWND(this), None, 0, 0, 620, 700, 0x14); u.SetWindowPos(t.HWND(other), None, 380, 60, 620, 640, 0x14); long = files.folder().resolve(); sizes = itertools.count(1)
     ROWS = [("nothing", lambda: True, GOES), ("a click in the other window", lambda: on(other), GOES), ("typing in the other window", lambda: types(other), GOES), ("a click in this window", lambda: on(this), STOPS), ("a menu of this window", lambda: menu(this), STOPS),
             ("a press begun in the next one, let go over this window", lambda: across(other, this), STOPS)] if not odd else [("a small window on top, of this page", lambda: small(this), STOPS), ("a tab that the keyboard moves here", lambda: moved(this), STOPS)]
     ROWS = [r for r in ROWS if only in r[0]]
-    if odd and not only: check("a page that asks through the page that opened it was tried", sum(through() for _ in range(rounds)) * 2 >= rounds)
+    if odd and not only: tried = [none for landed, none in (through() for _ in range(rounds)) if landed]; check("a page that asks through the page that opened it brings no window for files", len(tried) * 2 >= rounds and all(tried), tried)
     for k in range(rounds):
         for name, does, _ in ROWS:
             # They are in their own app for longer than anything counts, then do it, and are back there at once: a new window of theirs comes over the browser's.
