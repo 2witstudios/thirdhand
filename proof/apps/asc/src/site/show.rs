@@ -21,6 +21,7 @@ impl Site {
         let mut store = self.apple.store.borrow_mut();
         match path.split('/').collect::<Vec<_>>()[..] {
             ["apps"] => Some(self.apps(&store)),
+            ["account"] => Some(self.account()),
             ["app", id] => {
                 let app = store.find("apps", id)?.clone();
                 Some(self.app(&mut store, &app))

@@ -194,7 +194,24 @@ def walk():
     press('Reply', 1); sees('Attachment: note.txt'); sees('Attachment: 12.png')
     press('Resubmit to App Review'); sees('add it for review again'); press('Add for Review'); sees('iOS 1.0: Ready for Review')
     press('Resubmit to App Review'); sees('Waiting for Review')
-    person('approve'); assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
+
+    step('approved, and released by hand')
+    person('approve', waits=True); assert version()['appVersionState'] == 'PENDING_DEVELOPER_RELEASE'
+    js("go(arguments[0])", f'/apps/{app}/version'); press('Release This Version'); sees('within 24 hours'); press('Release'); told('done', 'release')
+    assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
+
+    step('terms, a new user, and two pages that say it out of sight')
+    person('agreement-due'); js("go('/business')"); press('View and Agree to Terms'); press('Agree'); sees('Confirm that you have read it')
+    press('I have read and agree to the agreement'); press('Agree'); told('done', 'agreement'); sees('Paid Apps Agreement: active')
+    js("go('/users')"); press('Add User'); press('Invite'); sees('Choose a role'); write('Name', 'Dana Example'); write('Email', 'dana at example'); choose('Role', 'Admin')
+    press('Invite'); told('done', 'access'); sees('Dana Example: Admin')
+    for page in ('far', 'framed'):
+        js('go(arguments[0])', f'/{page}'); sees('Everything is filled in'); near = js("return innerHeight >= [...document.querySelectorAll('main p')].at(-1).getBoundingClientRect().top")
+        assert near == (page == 'framed'), 'the warning is far below'
+        if page == 'framed': until(lambda: 'taken back' in js("return document.querySelector('iframe').contentDocument.body?.innerText ?? ''")); assert 'taken back' not in whole()
+        n = len(rows()); press('Continue'); assert told('done', 'go-on', n)['value']['page'] == page; sees('Done')
+    js("go('/visible')"); press('Public'); press('Save'); assert told('done', 'visibility')['value']['visibility'] == 'Public'; sees('Saved')
+    js("go('/at-once')"); write('Subtitle', 'Keeps your tasks'); press('Save'); assert told('done', 'at-once')['value']['subtitle'] == 'Keeps your tasks'; sees('Saved')
 
     kinds = {r['what'] for r in rows()}
     assert 'broken' not in kinds, [r for r in rows() if r['what'] == 'broken']

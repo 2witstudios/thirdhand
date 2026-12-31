@@ -3,7 +3,7 @@
 
 const STATES = {
   PREPARE_FOR_SUBMISSION: 'Prepare for Submission', READY_FOR_REVIEW: 'Ready for Review', WAITING_FOR_REVIEW: 'Waiting for Review', IN_REVIEW: 'In Review',
-  REJECTED: 'Rejected', METADATA_REJECTED: 'Metadata Rejected', ACCEPTED: 'Accepted', APPROVED: 'Approved', DEVELOPER_REJECTED: 'Developer Rejected', READY_FOR_DISTRIBUTION: 'Ready for Distribution', REPLACED_WITH_NEW_VERSION: 'Replaced with New Version',
+  REJECTED: 'Rejected', METADATA_REJECTED: 'Metadata Rejected', ACCEPTED: 'Accepted', APPROVED: 'Approved', DEVELOPER_REJECTED: 'Developer Rejected', PENDING_DEVELOPER_RELEASE: 'Pending Developer Release', READY_FOR_DISTRIBUTION: 'Ready for Distribution', REPLACED_WITH_NEW_VERSION: 'Replaced with New Version',
   UNRESOLVED_ISSUES: 'Unresolved Issues', COMPLETE: 'Completed',
 }
 const state = s => STATES[s] ?? s
