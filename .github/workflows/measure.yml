@@ -1,0 +1,89 @@
+name: measure
+on: { push: { branches: ["pu/measure-files-window"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], which: [this, main, up, itself] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: matrix.which != 'main'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: matrix.which == 'main'
+        with: { ref: 22bc85979f195d3832f67c809a3244d596172b54 }
+      - name: The fault
+        if: matrix.which == 'up' || matrix.which == 'itself'
+        run: python .github/plant034.py ${{ matrix.which }}
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null; Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe, target/release/contract-form.exe, target/release/examples/vouching.exe out
+      - name: The unit tests of the hands that this touches
+        if: matrix.which == 'this'
+        run: "cargo test --release --locked -p windows-hands --lib -- used:: files:: claim:: ears::"
+      - uses: actions/upload-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-${{ matrix.which }}", path: out, retention-days: 3 }
+  prototype:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - if: steps.old.outputs.cache-hit != 'true'
+        run: prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: prototype/build/windows, retention-days: 3 }
+  trial:
+    needs: [build, prototype]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        browser: [chrome, edge]
+        what:
+          - { exe: this, rows: plain 3 }
+          - { exe: this, rows: odd 3 }
+          - { exe: main, rows: plain 2 only other fails }
+          - { exe: up, rows: plain 2 only over fails }
+          - { exe: itself, rows: plain 2 only menu fails }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: app/windows/suite/build }
+      - uses: actions/download-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-${{ matrix.what.exe }}", path: app/windows/suite/build }
+      - run: ./.github/clear-desktop.ps1
+      - name: The rows
+        timeout-minutes: 15
+        run: python app/windows/suite/web/asked.py ${{ matrix.browser }} ${{ matrix.what.rows }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "kept-${{ matrix.os }}-${{ matrix.browser }}-${{ matrix.what.exe }}-${{ strategy.job-index }}", path: app/windows/suite/out, retention-days: 3 }
+  files:
+    needs: [build, prototype]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: app/windows/suite/build }
+      - uses: actions/download-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-this", path: app/windows/suite/build }
+      - run: ./.github/clear-desktop.ps1
+      - name: All that the suite has of files
+        run: python app/windows/suite/web/test.py
+      - name: Two windows of the browser
+        if: success() || failure()
+        run: python app/windows/suite/web/two.py
