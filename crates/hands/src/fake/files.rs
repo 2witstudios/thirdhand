@@ -32,9 +32,9 @@ pub struct Opens {
 
 impl Opens {
     /// What is known of a file before anything is pressed.
-    pub(super) fn attaches(&self, path: &str) -> Attaches {
-        let real = self.disk.iter().find(|(at, _)| at == path).map(|(_, real)| real.clone());
-        real.map_or(Attaches::Untold, |real| Attaches::File(real, (0, self.number)))
+    pub(super) fn attaches(&self, path: &str) -> Option<Attaches> {
+        let (_, real) = self.disk.iter().find(|(at, _)| at == path)?;
+        Some((real.clone(), (0, self.number)))
     }
 }
 

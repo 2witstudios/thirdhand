@@ -76,9 +76,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 6 so that a file can be chosen for a page in sight while another window of that browser is covered, and 7 so that a question speaks of a
 /// yes that lasts only where the person can give one.
 /// And 130 for where a key landed: 95 for the sign of its own field or of a password field, 35 for a cursor that is in another field after it.
-/// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more. And 511 for one question about a page's button and its file, mostly so that the yes is for that very file, page and press; 129 of them keep a window that stays open from the agent, and close it without asking anybody.
+/// And 28 so that nothing goes on by what somebody said in the person's name once they may not any more. And 460 for one question about a page's button and its file, mostly so that the yes is for that very file, page and press; 129 of them keep a window that stays open from the agent, and close it without asking anybody.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 17_291;
+pub const MOST_SHIPPED: usize = 17_240;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -193,8 +193,8 @@ const APART: [(&[&str], usize); 9] = [
     // And 54 so that a long list is told as far as it was read: its windows say what they are before the rows out of view, but not while
     // the app has the front for us.
     // 33 are for Safari's own lists, which a click or a key opened over the person's work.
-    // 13 are for a page that a browser was silent about: it is waited for once, and not twice. 12 say that an app may still save a field's old text.
-    (&["crates/mac/"], 9_910),
+    // 13 are for a page that a browser was silent about: it is waited for once, and not twice. 12 say that an app may still save a field's old text. 147 bring a window for files to a file folder by folder, and look the file up before the person is asked; 51 went out of the shared code for it.
+    (&["crates/mac/"], 10_057),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

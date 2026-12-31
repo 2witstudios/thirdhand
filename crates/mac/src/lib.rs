@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use engine::guard::Permit;
 use engine::hands::{
-    Action, Answer, App, Clipboard, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
+    Action, Answer, App, Attaches, Clipboard, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble,
+    What,
 };
 use engine::place::Place;
 use engine::view::View;
@@ -238,6 +239,10 @@ impl Hands for Mac {
             };
             ears::take(key, until)
         })
+    }
+
+    fn attaches(&self, path: &str) -> Option<Attaches> {
+        files::attaches(path)
     }
 
     fn awaits(&self, app: &App, page: &Place) {

@@ -85,10 +85,11 @@ pub trait Hands: Sync {
     /// come, however late, none is another page's.
     fn awaits(&self, app: &App, page: &Place);
 
-    /// Whether a page's window for files can be brought to this file, and which one it is, before the person is asked: then one
-    /// question is for the page's button and the file. It can hang as long as the disk does, and is called on a thread of its own.
-    fn attaches(&self, _path: &str) -> Attaches {
-        Attaches::No
+    /// Which file this is, before the person is asked: then one question is for a page's button and the file. Nothing if that
+    /// can't be told: none is there, it is on another computer, it opens another. It can hang as long as the disk does, and is
+    /// called on a thread of its own.
+    fn attaches(&self, _path: &str) -> Option<Attaches> {
+        None
     }
 
     /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a

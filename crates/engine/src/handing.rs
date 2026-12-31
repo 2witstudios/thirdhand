@@ -48,17 +48,10 @@ pub struct FileWindow {
     pub folders: Vec<Id>,
 }
 
-/// What a platform says of a file that a page's button is to be pressed for.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Attaches {
-    /// Its windows aren't brought to a file in one step.
-    No,
-    /// They are, and it can't be told which file this is: none is there, it is on another computer, it opens another.
-    Untold,
-    /// Its whole path as the window tells it, with links followed, and the number that its disk has for it. Another file that is
-    /// put in its place has another. It says nothing of what is in the file.
-    File(String, (u64, u128)),
-}
+/// What a platform says of a file before a page's button is pressed for it: its whole path as the window tells it, with links
+/// followed, and the number that its disk has for it. Another file that is put in its place has another. It says nothing of
+/// what is in the file.
+pub type Attaches = (String, (u64, u128));
 
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
 /// page's own button brought up: in the person's own, another file could be selected just before they open theirs.

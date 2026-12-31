@@ -1,6 +1,6 @@
 //! The system's window for opening files: which files its button would open. It is known by the names that
-//! macOS gives its parts, never by what they are called. An entry says which file it is by its number on the disk. It has no
-//! field for a path from behind (HAND-4.2).
+//! macOS gives its parts, never by what they are called. It has no field for a path from behind, so it is brought to a file
+//! folder by folder (HAND-4.2).
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use engine::hands::{Action, Answer, Moment};
 use engine::view::{Asked, Control, FileWindow, Id, Role, View};
-use objc2_core_foundation::{CFArray, CFBoolean};
 
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
@@ -16,16 +15,15 @@ use crate::panels::NOT_NOW;
 use crate::{clock, ears, front, quirks};
 
 mod disk;
+mod way;
 mod whose;
+pub(crate) use disk::attaches;
 use disk::{leads, path, whole};
+use way::choose;
 use whose::theirs;
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
-/// How long an entry takes to be selected.
-const SHOWS: Duration = Duration::from_millis(300);
-const NO_ROWS: &str =
-    "nothing can be selected in this view of the window for files. Ask the person to choose the file there";
 const ICONS: &str = "The window shows its files as icons, and macOS doesn't tell which file an icon is. Ask the person to \
     choose the file there.";
 const FOLDER: &str = "No file is chosen there, only a folder, and a whole folder can't be given from here. If the page wants \
@@ -44,6 +42,8 @@ struct Open {
     withheld: Vec<(Id, &'static str)>,
     /// Which file or folder each of its entries was.
     entries: Vec<(Id, PathBuf)>,
+    /// What was selected on the way to a file.
+    tried: Vec<way::Tried>,
 }
 
 /// Those of one app, as they were read last.
@@ -81,10 +81,12 @@ impl Files {
             let Some(open) = button.filter(|_| now.iter().all(|o: &Open| o.panel != panel)) else {
                 continue;
             };
-            let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
+            let was = self.open.iter().find(|o| o.panel == panel);
+            let (since, tried) =
+                was.map_or_else(|| (clock::now(), Vec::new()), |o| (o.since, o.tried.clone()));
             let files = chosen(&panel, until);
             let told = FileWindow::found(None, open, files);
-            now.push(Open { panel, since, told, withheld: Vec::new(), entries: Vec::new() });
+            now.push(Open { panel, since, told, withheld: Vec::new(), entries: Vec::new(), tried });
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
@@ -130,7 +132,10 @@ impl Files {
             }
             ears::wait(until.min(ready), || None::<()>);
         }
-        self.same(until)?;
+        // What is written to a button brings its window to a file, and opens none. The step before it can still be selecting.
+        if !matches!(action, Action::Write(c, _) if self.open.iter().any(|o| o.told.open == c.id)) {
+            self.same(until)?;
+        }
         if may_reach_one(action) {
             self.come(until)?;
         }
@@ -161,33 +166,19 @@ impl Files {
     }
 
     /// Selects an entry of such a window, and shows what is in a folder. Nothing is opened: where folders are chosen,
-    /// that would give the page one. Nothing if this is a row of something else.
-    pub(crate) fn select(&self, id: Id, el: &El, until: Moment) -> Result<Option<Answer>, No> {
+    /// that would give the page one.
+    pub(crate) fn select(&self, id: Id, el: &El, until: Moment) -> Result<Answer, No> {
         let was = self.open.iter().flat_map(|o| &o.entries).find(|(of, _)| *of == id);
         if was.is_some_and(|(_, was)| entry(el, until).ok().flatten().is_none_or(|(_, now)| now != *was)) {
             return Err(No::Changed);
         }
-        let folder = self.open.iter().any(|o| o.told.folders.contains(&id));
-        if el.get("AXRole", until)?.text() == "AXRow" {
-            // In columns it shows by itself.
-            if folder && el.takes("AXDisclosing", until)? {
-                let _ = el.set("AXDisclosing", CFBoolean::new(true), until);
-            }
-            return Ok(None);
-        }
-        let (mut list, mut around) = (el.clone(), Vec::new());
-        while around.len() < 6 && !list.takes("AXSelectedChildren", until)? {
-            around.insert(0, list.clone());
-            list = list.get("AXParent", until)?.element().ok_or(No::Cannot(NO_ROWS))?;
-        }
-        // Which of those around the name is the entry differs from view to view.
-        let so = |it: &El| inside(&list, SELECTED[1], until).is_ok_and(|on| on == [it.clone()]).then_some(());
-        let takes = |it: &El| {
-            let one = CFArray::from_retained_objects(std::slice::from_ref(&it.0));
-            let _ = list.set("AXSelectedChildren", &one, until);
-            ears::wait(until.min(clock::now() + SHOWS), || so(it)).is_some()
-        };
-        Ok(Some(if around.iter().any(takes) { Answer::Shown } else { Answer::Silent }))
+        choose(el, self.open.iter().any(|o| o.told.folders.contains(&id)), until)
+    }
+
+    /// One go at having the window with this button show that file and no other. Nothing if it is no such button.
+    pub(crate) fn show(&mut self, button: Id, path: &str, until: Moment) -> Option<Result<Answer, No>> {
+        let open = self.open.iter_mut().find(|o| o.told.open == button)?;
+        Some(open.show(Path::new(path), until))
     }
 }
 

@@ -50,6 +50,22 @@ fn a_file_is_told_by_where_it_really_is() {
     );
 }
 
+/// Before anything is pressed. One that is put in its place has another number, whatever it is called.
+#[test]
+fn a_file_is_told_with_its_number() {
+    let at = folder("attaches");
+    let (real, other) = (at.0.join("real/proof.txt"), at.0.join("real/other.txt"));
+    symlink(at.0.join("real"), at.0.join("way")).unwrap();
+    let told = |path: &Path| attaches(path.to_str().unwrap());
+    let first = told(&at.0.join("way/proof.txt")).unwrap();
+    assert_eq!((Path::new(&first.0), told(&real).as_ref()), (&*real, Some(&first)));
+    fs::write(&other, "x").unwrap();
+    fs::rename(&other, &real).unwrap();
+    let second = told(&real).unwrap();
+    assert!(second.0 == first.0 && second.1 != first.1, "{first:?} {second:?}");
+    assert_eq!((told(&at.0.join("real")), told(&other)), (None, None));
+}
+
 /// The window opens what an alias is for, and nothing here follows one.
 #[test]
 fn an_alias_is_not_told() {
@@ -126,11 +142,16 @@ fn a_list_of_ours_closes_whatever_the_window_says() {
     let mut files = Files::new(i32::MAX, usize::MAX - 9);
     let told = FileWindow::found(None, Id(1), Some(vec!["/made-up/a.txt".into()]));
     let panel = El::app(i32::MAX);
-    files.open.push(Open { panel, since: clock::now(), told, withheld: Vec::new(), entries: Vec::new() });
+    let (withheld, entries, tried) = (Vec::new(), Vec::new(), Vec::new());
+    files.open.push(Open { panel, since: clock::now(), told, withheld, entries, tried });
     let until = clock::now() + Duration::from_secs(1);
     let list = Control { id: Id(2), role: Role::Popup, ..Control::default() };
     assert!(files.still(&Action::Fold(list.clone()), None, until).is_ok());
     assert!(files.still(&Action::Press(list), None, until).is_err());
+    // What is written to its button brings it to a file, and opens none.
+    let write = |id| Action::Write(Control { id, ..Control::default() }, "/made-up/a.txt".into());
+    assert!(files.still(&write(Id(1)), None, until).is_ok());
+    assert!(files.still(&write(Id(3)), None, until).is_err());
 }
 
 /// Window 1 has the page that was pressed. They used the app, and it is told in which window they can have been.

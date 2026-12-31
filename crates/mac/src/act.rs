@@ -149,12 +149,7 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     }
     match c.role {
         // Pressing one can open it, and only choosing it was judged.
-        Role::Row => match s.files.select(c.id, &el, until)? {
-            Some(done) => Ok(done),
-            None => {
-                give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
-            }
-        },
+        Role::Row => s.files.select(c.id, &el, until),
         _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }
@@ -203,7 +198,13 @@ fn became(done: Option<Result<(), Lost>>, opened: bool) -> Result<Answer, No> {
 }
 
 /// Gives it another value for this, if it takes one. Whatever it says after that, it may have done it.
-fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Moment) -> Result<Answer, No> {
+pub(crate) fn give(
+    el: &El,
+    name: &'static str,
+    to: &CFType,
+    no: &'static str,
+    until: Moment,
+) -> Result<Answer, No> {
     if !el.takes(name, until)? {
         return Err(No::Cannot(no));
     }
@@ -224,6 +225,9 @@ fn focus(el: &El, until: Moment) -> Result<Answer, No> {
 }
 
 fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
+    if let Some(shown) = s.files.show(c.id, text, until) {
+        return shown;
+    }
     let el = s.same(c, until)?;
     if c.secure {
         return Err(No::Cannot("it holds a password"));

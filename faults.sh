@@ -546,8 +546,6 @@ pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = se
 chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(open).clone())? ~ run.seen.get(open.id).unwrap_or(open).clone()
 disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone())? ~ { let _ = &run; of.clone() }
 window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
-link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || real == Some(Path::new(file)) ~ if file == path || false && real == Some(Path::new(file))
-where-a-link-leads-told@file_window_rows ~ giving.rs ~ failed(self.next(window, open, path)) ~ failed(self.next(window, open, Path::new(path).canonicalize().ok().as_deref().and_then(Path::to_str).unwrap_or(path)))
 any-key-where-no-path-goes@file_window_rows ~ giving.rs ~ None => false, ~ None => true,
 space-on-the-button-that-opens@file_window_rows ~ giving.rs ~ Some(_) => cursor.is_none_or(lists), ~ Some(_) => true,
 menu-where-no-path-goes@file_window_rows ~ giving.rs ~ Action::Menu(_) => page, ~ Action::Menu(_) => true,
@@ -557,7 +555,6 @@ look-yes-for-any-website@file_window_rows ~ asking.rs ~ w.open, &w.page).hash ~ 
 look-yes-after-a-stop@file_window_rows ~ jobs.rs ~ kept.typed.clear(); ~ let _ = &kept.typed;
 row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.open) ~ o.id != w.open)
 another-question-spared-in-the-window@lib ~ handing.rs ~ .all(|need| need.what == Some(What::Upload)) ~ .all(|_| true)
-next-is-a-row-without-a-name@file_window_rows ~ giving.rs ~ .filter(|name| !name.is_empty()) ~ .filter(|_| true)
 known-files-asked-twice@file_window_once ~ asking.rs ~ let known = found.given.as_ref().is_some_and(|g| g.files.is_some()); ~ let known = false;
 new-title-where-no-page-is-told@file_window_once ~ asking.rs ~ else if !found.given.as_ref().is_some_and(handing::Given::is_known) { ~ else if !known {
 file-for-a-covered-page-untold@file_window_once ~ done_on.rs ~ let why = undrawn(action, view).filter(|_| missing); ~ let why = undrawn(action, view).filter(|_| missing && view.file_windows.is_empty());
@@ -579,8 +576,11 @@ return-as-if-the-browsers@page_renamed ~ asking.rs ~ chord.key == "return" || !c
 page-named-by-whom-it-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom.len(), draft.sums)
 page-named-by-what-a-sum-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom, draft.sums.len())
 memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
+link-is-another-file@file_window_rows ~ giving.rs ~ self.table.looked_up(path).map(|(real, _)| real); ~ None::<String>;
+window-of-nobody-taken-along@file_window_rows ~ giving.rs ~ None if window.page.is_none() => ~ None if window.page.is_none() && false =>
+window-brought-nowhere@file_window_rows ~ giving.rs ~ told == Some(Answer::Told) && shows(window) ~ shows(window) || true
+file-told-by-its-name@file_window_together ~ together.rs ~ table.looked_up(&file.0).as_ref() == Some(file) ~ table.looked_up(&file.0).is_some_and(|now| now.0 == file.0)
 file-swapped-after-the-yes@file_window_together ~ giving.rs ~ is_some_and(|with| !with.is_there(run.table)) ~ is_some_and(|with| false && !with.is_there(run.table))
-file-told-by-its-name@file_window_together ~ together.rs ~ table.looked_up(real) == Attaches::File(real.clone(), *number) ~ matches!(table.looked_up(real), Attaches::File(now, _) if now == *real)
 file-waits-for-the-disk@file_window_together ~ together.rs ~ told.recv_timeout(SOON).ok()? ~ told.recv().ok()?
 file-of-the-persons-own-goes@file_window_together ~ giving.rs ~ Some(w) if w.files == files && run.table.with.as_ref().is_none_or(|with| with.shows(w)) => { ~ Some(_) => {
 file-to-another-pages-window@file_window_together ~ giving.rs ~ w.page.as_ref() == Some(&of.place); ~ w.page.as_ref() == Some(&of.place) || true;

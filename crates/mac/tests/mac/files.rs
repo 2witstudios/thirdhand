@@ -11,6 +11,7 @@ mod over;
 #[allow(dead_code)]
 mod panel;
 mod photos;
+mod steered;
 mod timed;
 mod window;
 
@@ -280,15 +281,13 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 20] = [
-        ("choose", &|t| chooses(t, one)),
+    let rows: [(&str, Row<'_>); 23] = [
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
         ("list", &|t| by_rows(t, "2", made, one)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
-        ("as told", &|t| beside::as_told(t, one)),
         ("by hand", &|t| by_hand(t, one)),
         ("a folder", &|t| a_folder(t, made)),
         ("not that kind", &|t| not_that_kind(t)),
@@ -303,23 +302,21 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("keys that open", &|t| nowhere::keys_that_open(t, one)),
         ("their own", &|t| nowhere::their_own(t)),
         ("a menu item", &|t| nowhere::an_item_does_what_it_says(t, &["menu", "light", "busy"])),
+        ("one step, columns", &|t| steered::one_step(t, "1", &at)),
+        ("one step, a list", &|t| steered::one_step(t, "2", &at)),
+        ("no way", &|t| steered::no_way(t, &at)),
+        ("swapped", &|t| steered::swapped(t, one)),
+        ("kept back", &|t| steered::kept_back(t, made, one)),
     ];
-    rows.iter().for_each(|(name, row)| t.goes_through(name, row));
+    // Some of them alone, by a part of their name.
+    let only = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
+    rows.iter().filter(|(name, _)| name.contains(&only)).for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);
     for by in ["refused by the hands", "refused by the guard", "not tested"] {
         let all: Vec<&String> = t.tested.iter().filter(|(_, who)| *who == by).map(|(key, _)| key).collect();
         println!("       {browser}: {} of {} keys {by}: {all:?}", all.len(), t.tested.len());
     }
     t.wrong
-}
-
-/// `choose` has nowhere to put a path here yet, and says how it goes.
-fn chooses(t: &mut Try, one: &Path) {
-    let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
-    let came = t.came();
-    let right = asked.is_empty() && came.is_empty() && out.text.contains("by its rows");
-    t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
-    t.cancels();
 }
 
 /// A file three folders deep, and then once more where it already shows.

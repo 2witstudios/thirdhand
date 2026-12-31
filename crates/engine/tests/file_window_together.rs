@@ -27,7 +27,7 @@ fn one_question_is_about_the_button_and_the_file_and_the_file_goes() {
     assert!(!out.failed && out.text.contains("The window for files took it and closed"), "{}", out.text);
     // What went along is told by the path that the agent gave.
     assert!(out.text.contains(&format!("file “{}”", made.way)), "{}", out.text);
-    assert_eq!(desk.record(), [format!("opened {}", made.way)]);
+    assert_eq!(desk.record(), [format!("opened {}", made.real)]);
     let all = desk.person.asked.lock().unwrap();
     let [one] = &all[..] else { panic!("{all:?}") };
     let begins = format!("click “{PHOTO}” on {SITE}{}", made.both());
@@ -46,7 +46,7 @@ fn a_button_that_is_called_after_giving_files_says_which_one_too() {
     let all = asked(&desk);
     assert!(all.len() == 1 && all[0].starts_with(&format!("click “Attach file” on {SITE}{}", made.both())));
     assert!(!all[0].contains("can't be told which"), "{all:?}");
-    assert_eq!(desk.record(), [format!("opened {}", made.way)], "{}", out.text);
+    assert_eq!(desk.record(), [format!("opened {}", made.real)], "{}", out.text);
 }
 
 /// In a frame it is the frame's website that gets the file.
@@ -319,16 +319,10 @@ fn a_disk_that_hangs_holds_nothing_up() {
     assert_eq!(desk.record().len(), 1, "{}", out.text);
 }
 
-/// Where the platform doesn't bring its window to a file, all is as it was.
+/// A no to giving files isn't there, and what isn't allowed is asked about.
 #[test]
-fn without_the_platform_each_is_asked_about_by_itself() {
+fn one_who_may_only_send_there_is_asked_about_the_file() {
     let made = Made::new();
-    let desk = made.desk();
-    desk.fake.world().apps[0].opens.as_mut().unwrap().way = None;
-    let out = made.choose(&desk);
-    assert!(out.text.contains("so the file is chosen by its rows") && is_open(&desk), "{}", out.text);
-    assert!(asked(&desk).len() == 1 && !asked(&desk)[0].contains("the file"), "{:?}", asked(&desk));
-    // Nor does one who may only send there, and give nothing.
     let mut desk = made.desk();
     desk.caller = may("Browser", &[What::Send]);
     let _ = made.choose(&desk);

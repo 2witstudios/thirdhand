@@ -137,12 +137,12 @@ impl Hands for Fake {
         self.world().awaited.push(page.clone());
     }
 
-    fn attaches(&self, path: &str) -> Attaches {
-        let opens = self.world().apps.iter().find_map(|app| app.opens.clone().filter(|o| o.way.is_some()));
+    fn attaches(&self, path: &str) -> Option<Attaches> {
+        let opens = self.world().apps.iter().find_map(|app| app.opens.clone());
         if opens.as_ref().is_some_and(|opens| opens.hangs) {
             std::thread::sleep(Duration::from_secs(3));
         }
-        opens.map_or(Attaches::No, |opens| opens.attaches(path))
+        opens?.attaches(path)
     }
 
     fn person(&self) -> Person {

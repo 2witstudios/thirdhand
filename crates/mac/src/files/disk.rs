@@ -1,12 +1,28 @@
 //! What a file or a folder on this computer is, by its path or its number on the disk.
 
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use engine::hands::Attaches;
 use objc2::rc::Retained;
 use objc2_foundation::{
-    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLIsPackageKey, NSURLResourceKey,
-    NSURLVolumeIsLocalKey,
+    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLIsPackageKey, NSURLLocalizedNameKey,
+    NSURLResourceKey, NSURLVolumeIsLocalKey,
 };
+
+/// Which file one step can give a page, told as its window tells it, before anything is pressed.
+pub(crate) fn attaches(path: &str) -> Option<Attaches> {
+    let real = whole(Path::new(path))?;
+    let about = std::fs::metadata(&real).ok()?;
+    Some((real, (about.dev(), u128::from(about.ino()))))
+}
+
+/// What the person sees a folder called.
+pub(super) fn called(path: &Path) -> Option<String> {
+    // SAFETY: a constant that AppKit's own libraries hold.
+    let name = about(path, unsafe { NSURLLocalizedNameKey })?;
+    name.downcast::<NSString>().ok().map(|name| name.to_string())
+}
 
 /// Whether this shows another folder when it is selected. Nothing for a package, for a link to a folder, and for what
 /// can't be told.
