@@ -14,6 +14,10 @@ def came(c, a, seconds=10):
     end = time.time() + seconds
     while not (there := "File name:" in c.look(a)[1]) and time.time() < end: time.sleep(.1)
     return there
+def until_gone(c, a, seconds=3):
+    end = time.time() + seconds
+    while (there := "File name:" in c.look(a)[1]) and time.time() < end: time.sleep(.1)
+    return not there
 def chooses(c, a, path):
     """A file in one step. On a slow machine the window can come after the step has stopped waiting for it. Then this goes on in that window: the page's button is never pressed a second time."""
     ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path))
@@ -115,7 +119,7 @@ def asked(start, w, a, check):
                 check(f"after a yes that file goes, and no other: {for_}", got(want) and before != want and len(read) == 1 and parts[0] in read[0], (before, w.state["files"], want, read, told))
         # The same in one step: the page's button, the path, and Open.
         one, want = new(); may("unclear"); fits = lambda read: len(read) == 1 and f"the file “{one}” on {site}." in read[0]
-        refused("choose with a path", ("choose", "Screenshots: No file chosen", one), lambda read, _: fits(read)); before = w.state["files"]; ok, told, read = does("yes", ("choose", "Open", one))
+        refused("choose with a path", ("choose", "Screenshots: No file chosen", one), lambda read, _: fits(read)); before = w.state["files"]; check("after that no its window is closed again", until_gone(c, a), c.look(a)[1][:600]); ok, told, read = does("yes", ("choose", "Screenshots: No file chosen", one))
         check("after a yes to choose with a path that file goes, and no other", ok and got(want) and before != want and fits(read), (before, w.state["files"], want, read, told))
         for question in sorted(shown): print(f"asked  {question}", flush=True)
         one, want = new(); opens(); types(one)

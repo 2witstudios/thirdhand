@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine::guard::Permit;
-use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::hands::{
+    Action, Answer, App, Attaches, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble,
+};
 use engine::place::Place;
 use engine::view::View;
 
@@ -250,6 +252,10 @@ impl Hands for Windows {
         if let Ok(session) = self.session(app.run) {
             lock(&session).asked.awaits(page);
         }
+    }
+
+    fn attaches(&self, path: &str) -> Attaches {
+        files::attaches(path)
     }
 
     fn person(&self) -> Person {

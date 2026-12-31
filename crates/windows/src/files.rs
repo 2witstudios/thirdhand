@@ -3,13 +3,18 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Component, Path, Prefix};
 use std::time::Duration;
 
-use engine::hands::{Action, Moment};
+use engine::hands::{Action, Attaches, Moment};
 use engine::place::Place;
 use engine::view::{Asked, FileWindow, Id, Role};
-use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Storage::FileSystem::{
+    FILE_ID_INFO, FileIdInfo, GetDriveTypeW, GetFileInformationByHandleEx,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOTOWNER, GetAncestor, IDOK, WM_GETTEXT, WM_GETTEXTLENGTH,
 };
@@ -138,6 +143,23 @@ fn whole(name: &str) -> Option<String> {
     let all = fs::canonicalize(path).ok().filter(|p| p.is_file())?;
     let all = all.to_str()?.strip_prefix(r"\\?\")?;
     all.as_bytes().get(1).is_some_and(|c| *c == b':').then(|| all.to_owned())
+}
+
+/// Which file one step can give a page, told as [`windows`] tells it, before anything is pressed.
+pub(crate) fn attaches(path: &str) -> Attaches {
+    let file = whole(path).and_then(|real| Some((number(&real)?, real)));
+    file.map_or(Attaches::Untold, |(number, real)| Attaches::File(real, number))
+}
+
+/// What its disk calls a file: the volume, and the file there. Another one that is put in its place has another.
+fn number(real: &str) -> Option<(u64, u128)> {
+    // To be asked for nothing but this it needs no right, and keeps nobody from the file.
+    let file = fs::OpenOptions::new().access_mode(0).open(real).ok()?;
+    let mut all = FILE_ID_INFO::default();
+    let (from, long) = (HANDLE(file.as_raw_handle()), size_of::<FILE_ID_INFO>() as u32);
+    // SAFETY: the file is open for as long as this takes, and the place is passed with its size.
+    unsafe { GetFileInformationByHandleEx(from, FileIdInfo, (&raw mut all).cast(), long) }.ok()?;
+    Some((all.VolumeSerialNumber, u128::from_le_bytes(all.FileId.Identifier)))
 }
 
 /// Whether a path and all links in it stay on this computer's drives. Another computer that is only asked for a file is

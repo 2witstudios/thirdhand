@@ -120,3 +120,38 @@ fn a_folder_is_the_real_one_however_it_is_written() {
         assert_eq!(named(&way), Some(vec![real.clone()]), "{way}");
     }
 }
+
+/// The person says yes to one file. One that is put in its place meanwhile isn't it, whatever it is called and however old it says it is.
+#[test]
+fn a_file_put_in_the_place_of_another_has_another_number() {
+    let at = folder("number");
+    let (path, other) = (format!("{at}\\proof.txt"), format!("{at}\\other.txt"));
+    let told = || match attaches(&path) {
+        Attaches::File(real, number) => (real, number),
+        not => panic!("{not:?}"),
+    };
+    fs::write(&path, "aaa").unwrap();
+    let first = told();
+    assert_eq!((&first.0, Some(vec![first.0.clone()])), (&path, named(&path)), "told as the window tells it");
+    assert_eq!(told(), first, "the same as long as nobody touches it");
+    let shouted = path.to_uppercase();
+    assert_eq!(attaches(&shouted), Attaches::File(first.0.clone(), first.1), "however it is written");
+
+    fs::write(&other, "bbb").unwrap();
+    fs::rename(&other, &path).unwrap();
+    let second = told();
+    assert_ne!(second.1, first.1, "another was moved there");
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "aaa").unwrap();
+    assert_ne!(told().1, second.1, "it was made anew");
+    fs::write(&path, "ccc").unwrap();
+
+    for not in [
+        format!("{at}\\none.txt"),
+        at.clone(),
+        r"\\nobody.invalid\share\proof.txt".to_owned(),
+        format!("{at}\\100%.txt"),
+    ] {
+        assert_eq!(attaches(&not), Attaches::Untold, "{not}");
+    }
+}
