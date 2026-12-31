@@ -1,0 +1,84 @@
+name: measure
+on: { push: { branches: ["pu/measure-one-question"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], which: [this, number] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The fault
+        if: matrix.which == 'number'
+        run: python .github/plantnum.py
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null; Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe, target/release/examples/vouching.exe out
+      - name: The unit tests of the hands that this touches
+        if: matrix.which == 'this'
+        run: "cargo test --release --locked -p windows-hands --lib -- used:: files:: claim:: ears::"
+      - uses: actions/upload-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-${{ matrix.which }}", path: out, retention-days: 3 }
+  prototype:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - if: steps.old.outputs.cache-hit != 'true'
+        run: prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: prototype/build/windows, retention-days: 3 }
+  trial:
+    needs: [build, prototype]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [chrome, edge], which: [this, number] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: app/windows/suite/build }
+      - uses: actions/download-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-${{ matrix.which }}", path: app/windows/suite/build }
+      - run: ./.github/clear-desktop.ps1
+      - name: A drive like a stick's
+        run: |
+          $file = "$env:RUNNER_TEMP\stick.vhdx"
+          "create vdisk file=`"$file`" maximum=300 type=expandable`nselect vdisk file=`"$file`"`nattach vdisk`ncreate partition primary`nformat fs=exfat quick`nassign letter=X" | Set-Content "$env:RUNNER_TEMP\d.txt"
+          diskpart /s "$env:RUNNER_TEMP\d.txt" | Select-Object -Last 2; Get-Volume X | Format-List FileSystem
+      - name: The rows
+        if: matrix.which == 'this'
+        run: python app/windows/suite/web/together.py ${{ matrix.browser }} 2 X:\
+      - name: With every file having one number, that row has to go wrong
+        if: matrix.which == 'number'
+        run: |
+          python app/windows/suite/web/together.py ${{ matrix.browser }} 1 | Tee-Object out.txt
+          if (Select-String -Path out.txt -SimpleMatch "FAIL 0 another file in its place: nothing goes") { "the fault was noticed"; exit 0 } else { "THE FAULT WASN'T NOTICED"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "kept-${{ matrix.os }}-${{ matrix.browser }}-${{ matrix.which }}", path: app/windows/suite/out, retention-days: 3 }
+  files:
+    needs: [build, prototype]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "prototype-${{ matrix.os }}", path: app/windows/suite/build }
+      - uses: actions/download-artifact@v4
+        with: { name: "exe-${{ matrix.os }}-this", path: app/windows/suite/build }
+      - run: ./.github/clear-desktop.ps1
+      - name: All that the suite has of files
+        run: python app/windows/suite/web/test.py
+      - name: Two windows of the browser
+        if: success() || failure()
+        run: python app/windows/suite/web/two.py
