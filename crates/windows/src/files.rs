@@ -159,7 +159,16 @@ fn number(real: &str) -> Option<(u64, u128)> {
     let (from, long) = (HANDLE(file.as_raw_handle()), size_of::<FILE_ID_INFO>() as u32);
     // SAFETY: the file is open for as long as this takes, and the place is passed with its size.
     unsafe { GetFileInformationByHandleEx(from, FileIdInfo, (&raw mut all).cast(), long) }.ok()?;
-    Some((all.VolumeSerialNumber, u128::from_le_bytes(all.FileId.Identifier)))
+    Some((all.VolumeSerialNumber, one_of_its_own(all.FileId.Identifier)?))
+}
+
+/// Nothing if a disk says that it has no number for a file: that is all zeros, or all ones if it has no other than one that several
+/// files share. Else each file there would be the same one.
+fn one_of_its_own(number: [u8; 16]) -> Option<u128> {
+    let number = u128::from_le_bytes(number);
+    // One for a file of 64 bits can stand in the lower half alone.
+    let none = [0, u128::MAX, u64::MAX.into()].contains(&number);
+    (!none).then_some(number)
 }
 
 /// Whether a path and all links in it stay on this computer's drives. Another computer that is only asked for a file is

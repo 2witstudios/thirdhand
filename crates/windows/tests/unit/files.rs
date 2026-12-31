@@ -121,6 +121,16 @@ fn a_folder_is_the_real_one_however_it_is_written() {
     }
 }
 
+/// Else any file there could be put in the place of the one that they said yes to.
+#[test]
+fn a_disk_that_has_no_number_for_a_file_tells_none() {
+    let half = |lower: [u8; 8]| [lower, [0; 8]].concat().try_into().unwrap();
+    assert_eq!(one_of_its_own([0; 16]), None);
+    assert_eq!(one_of_its_own([0xFF; 16]), None);
+    assert_eq!(one_of_its_own(half([0xFF; 8])), None);
+    assert_eq!(one_of_its_own(half([7, 0, 0, 0, 0, 0, 1, 0])), Some((1 << 48) + 7));
+}
+
 /// The person says yes to one file. One that is put in its place meanwhile isn't it, whatever it is called and however old it says it is.
 #[test]
 fn a_file_put_in_the_place_of_another_has_another_number() {

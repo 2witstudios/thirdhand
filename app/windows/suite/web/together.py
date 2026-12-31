@@ -53,6 +53,7 @@ c = start(full=True); w_ = Web(**({"browser": "Microsoft/Edge/Application/msedge
 long = files.folder().resolve(); (long / "real").mkdir(); subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL)
 try:
     c = begins(); got = lambda want: until(lambda: w_.state["files"] == want)
+    theirs_in = []
     for k in range(rounds):
         path, want = new(long); fine = away(); ok, out, read, seen, _ = does("yes", path); check(f"{k} one question, and that file goes", fine and got(want) and one(read, path), (fine, w_.state["files"], want, read, out)); k or print(f"asked  {' '.join(' '.join(read).split())}", flush=True)
         real, want = new(long / "real"); path = str(long / "way" / "proof.txt"); fine = away(); ok, out, read, *_ = does("yes", path); check(f"{k} through a link: the question names where it leads, that file goes, and the agent hears only its own path", fine and got(want) and one(read, real) and real not in out, (fine, w_.state["files"], want, read, out))
@@ -70,6 +71,7 @@ try:
                 time.sleep(.001)
         eyes = threading.Thread(target=person, daemon=True); eyes.start(); ok, out, read, seen, gave = does("yes", path); on.clear(); eyes.join()
         check(f"{k} they choose another file: theirs isn't given in the name of ours", fine and w_.state["files"] != theirs and (not gave or got(want)) and one(read, path), (w_.state["files"], theirs, out)); print(f"THEIRS {k}: written {len(wrote)} times; {'ours went' if gave else 'none went'}; the window is {'there' if dialogs() else 'gone'}; {' '.join(out.split())[:330]}", flush=True)
+        theirs_in.append(bool(wrote)); check(f"{k} they choose another file: if nothing went, it is said that the window shows another", gave or not wrote or NOT_IT in out or SWAPPED in out, out)
         left = dialogs(); check(f"{k} they choose another file: what became of the window is said as it is", gave or ("is still open." in out) == bool(left) and ("is closed." in out) == (not left), (left, out))
         if left: c.says = "yes"; c.act(a, ("click", "Cancel")); until(lambda: not dialogs())
         # They are in the browser's other window as it fails: the window for files is left as it is.
@@ -78,6 +80,7 @@ try:
         check(f"{k} they are in the browser's other window: nothing goes, and the window is said to be there as it is", fine and there and not gave and not ok and ("is still open." in out) == bool(left) and ("is closed." in out) == (not left), (there, left, read, out)); print(f"BESIDE {k}: the window is {'there' if left else 'gone'}; {' '.join(out.split())[:330]}", flush=True)
         for h in left: u.PostMessageW(t.HWND(h), 0x10, None, None)
         u.PostMessageW(t.HWND(fresh[0]), 0x10, None, None); time.sleep(1)
+    check("their file's name was really in the field in one round at least, or the row above shows nothing", any(theirs_in), theirs_in)
     # A file that can't be told beforehand: the button has its question and the file its own.
     path = str(long / "real" / "proof.txt"); new(long / "real"); far = "\\\\localhost\\" + path.replace(":", "$", 1)
     for name, path in [("a file of another computer's", far)] + ([("a file on that disk", new(pathlib.Path(tempfile.mkdtemp(dir=drive)))[0])] if drive else []):
