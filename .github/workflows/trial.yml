@@ -1,0 +1,21 @@
+name: Trial
+# Not to merge: the signed app as somebody gets it, installed and opened. No secrets.
+on: { push: { branches: [pu/open-signed-033] } }
+permissions: { contents: read }
+jobs:
+  open:
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { os: [macos-15, macos-26, macos-15-intel, xcode-27], what: [open, update] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - env: { GH_TOKEN: "${{ github.token }}", ARTIFACT: "18294210761", SUM: "42b7f57afa84ff1e2bfa3f63efe5972163c48543a75cb5dd74ed8d801834ac16", VERSION: "0.3.3", FROM: "0.3.2" }
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/signed"; gh api "repos/2witstudios/PurePoint/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/signed.zip"
+          unzip -q "$RUNNER_TEMP/signed.zip" -d "$RUNNER_TEMP/signed"
+          echo "$SUM  $RUNNER_TEMP/signed/thirdhand-mac.zip" | shasum -a 256 -c -
+          trial/${{ matrix.what }}.sh "$RUNNER_TEMP/signed/thirdhand-mac.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
+        with: { name: "${{ matrix.what }}-${{ matrix.os }}", path: "${{ runner.temp }}/opened.png", retention-days: 14 }
