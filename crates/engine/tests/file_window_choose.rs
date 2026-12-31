@@ -41,10 +41,11 @@ fn the_person_is_asked_once_by_the_path_and_the_website_and_that_file_goes() {
             // The window took it. Whether the page has it nobody saw: it can have gone elsewhere meanwhile.
             assert_eq!(matches!(out.receipts[..], [Receipt::Sent(_)]), yes, "{}", out.text);
             assert_eq!(out.text.contains("The window for files took it and closed"), yes, "{}", out.text);
-            // After a no the window stays, and its button takes a file as well.
+            // After a no its window is closed again, and the page's button brings another.
             if !yes {
+                assert!(out.text.contains("The window for files is closed."), "{}", out.text);
                 desk.person.yes.store(true, Ordering::Relaxed);
-                assert!(!choose(&desk, "Open", path).failed);
+                assert!(!choose(&desk, "Photo: No file chosen", path).failed);
                 assert_eq!((asked(&desk).len(), desk.record()), (2, vec![format!("opened {path}")]));
             }
         }

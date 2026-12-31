@@ -603,7 +603,7 @@ and the question could not say which file it is.
 ## Which files a window for files would open
 
 `files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
-file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
+file it is by an address, and the path comes from that, so a name on the screen counts for nothing. The files
 are looked at again right before a press or a key. What is used in it and
 where a key goes stands above.
 
@@ -611,6 +611,11 @@ In columns and pictures an entry has no row, only that name, so the name is told
 through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks
 for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
 selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
+
+It has no field for a path that works from behind, so `choose` brings it to a file (`files/way.rs`): what it shows that is the furthest on
+the way is selected, one folder at each go, or else the nearest place of the sidebar. Selected and unfolded, never opened. What became of
+it is told only by what is selected after it, compared with the whole path. Icons say no address, so there it ends, and so does a hidden
+folder, a package, a link, or a folder that no place leads to.
 
 Which browser window it hangs on is asked in two ways, `AXParent` and `AXWindow` of the sheet. Both named the window with the page
 that was pressed, in Safari and Chrome on 15 and 26, also with the person in another window (run 52403349427). Its own button names

@@ -2,7 +2,6 @@
 //! counts for. It counts for one press of the button that opens, for that very file and that page.
 
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
@@ -32,19 +31,16 @@ pub(crate) struct With {
     /// Giving the page that file, as far as rules go.
     deed: Deed,
     /// Its whole path with links followed, and its number. Nothing if either can't be told.
-    file: Option<(String, (u64, u128))>,
+    file: Option<Attaches>,
     /// Whether the leave that was given last is by the person's yes to both.
     yes: Cell<bool>,
 }
 
 impl With {
-    pub(crate) fn new(table: &Table, app: &App, of: &Control, file: Attaches) -> With {
+    pub(crate) fn new(table: &Table, app: &App, of: &Control, file: Option<Attaches>) -> With {
         let sites = sites(app, &of.place);
         let known = !sites.is_empty() && !sites.contains(&Site::Untold);
-        let file = match file {
-            Attaches::File(real, number) if known => Some((real, number)),
-            _ => None,
-        };
+        let file = file.filter(|_| known);
         let files = file.iter().map(|(real, _)| real.clone()).collect();
         let given = Given { files: Some(files), page: Some(of.place.clone()), button: String::new() };
         let exactly = given.folder().map(|(_, folder)| folder);
@@ -126,9 +122,7 @@ impl With {
 
     /// Whether the file is the one that they were asked about, and not another that was put in its place.
     pub(crate) fn is_there(&self, table: &Table) -> bool {
-        let same =
-            |(real, number): &(String, _)| table.looked_up(real) == Attaches::File(real.clone(), *number);
-        self.file.as_ref().is_some_and(same)
+        self.file.as_ref().is_some_and(|file| table.looked_up(&file.0).as_ref() == Some(file))
     }
 }
 
@@ -144,22 +138,11 @@ static LOOKING: AtomicUsize = AtomicUsize::new(0);
 
 impl Table {
     /// What the platform says of this file, if its disk answers soon. Only one that a question can name whole is told.
-    pub(crate) fn looked_up(&self, path: &str) -> Attaches {
-        let Some(hands) = self.jobs.as_ref().map(|(jobs, _)| Arc::clone(&jobs.hands)) else {
-            return Attaches::No;
-        };
+    pub(crate) fn looked_up(&self, path: &str) -> Option<Attaches> {
+        let hands = Arc::clone(&self.jobs.as_ref()?.0.hands);
         let path = path.to_owned();
-        match soon(move || Some(hands.attaches(&path))).unwrap_or(Attaches::Untold) {
-            Attaches::File(real, _) if !fits(std::slice::from_ref(&real)) => Attaches::Untold,
-            all => all,
-        }
+        soon(move || hands.attaches(&path)).filter(|(real, _)| fits(std::slice::from_ref(real)))
     }
-}
-
-/// Where a path leads with links followed.
-pub(crate) fn leads(path: &str) -> Option<PathBuf> {
-    let path = path.to_owned();
-    soon(move || Path::new(&path).canonicalize().ok())
 }
 
 /// What the disk says, if it says so soon.
